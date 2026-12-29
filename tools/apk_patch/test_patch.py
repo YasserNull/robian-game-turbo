@@ -70,7 +70,7 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual(len({after.value(p, "authorities") for p in providers}), 3)
             self.assertEqual(after.value(after.first("manifest"), "package"), "com.example.\u0644\u0639\u0628\u0629")
             activities = [after.value(p, "name") for p, path in after.elements() if path.endswith("/activity")]
-            self.assertEqual(activities, ["A0", "A1", "A2", "A3"])
+            self.assertEqual(activities, ["A0", "A1", "A2", "A3", patch_apk.PICK_FILE])
             for position in providers:
                 node = after.nodes[position]
                 ids = [after.ids[node.u32(at + 4)] for at in after._attributes(node)]
@@ -128,7 +128,12 @@ class RefusalTest(unittest.TestCase):
             base = patch_apk.read_part(path, path.name)
             self.assertEqual(patch_apk.earlier_engine(base), ("classes2.dex", "com.example.Parts"))
             patch_apk.engine_files(base, [], b"new dex", b"menu", patch_apk.earlier_engine(base))
-            self.assertEqual(set(base.files), {"classes2.dex", patch_apk.MENU, patch_apk.BUILT}, "the manifest stays")
+            self.assertEqual(set(base.files), {"AndroidManifest.xml", "classes2.dex", patch_apk.MENU, patch_apk.BUILT})
+            # What the first patch lacked, and no second engine.
+            updated = base.files["AndroidManifest.xml"]
+            self.assertEqual([p for _, p in axml.Manifest(updated).elements()], ["manifest", "manifest/application", *["manifest/application/activity"] * 2])
+            self.assertIsNone(patch_apk.update_manifest(updated))
+            self.assertIsNone(patch_apk.update_manifest(patch_apk.patch_manifest(raw)[0]), "the manifest stays")
             self.assertEqual(base.files["classes2.dex"], b"new dex")
             self.assertTrue(base.files[patch_apk.BUILT].startswith(b"com.example.Parts\n"))
             with zipfile.ZipFile(path, "a") as apk:
@@ -294,6 +299,12 @@ class MenuTest(unittest.TestCase):
             service = after.first("manifest/application/service")
             self.assertEqual((after.value(service, "name"), after.value(service, "process")), (patch_apk.MENU_SERVICE, patch_apk.MENU_PROCESS))
             self.assertEqual(after.value(after.first("manifest/uses-permission"), "name"), patch_apk.OVERLAY)
+            picker = [p for p, path in after.elements() if path == "manifest/application/activity"][-1]
+            self.assertEqual((after.value(picker, "name"), after.value(picker, "process")), (patch_apk.PICK_FILE, patch_apk.MENU_PROCESS))
+            self.assertEqual(after.attribute(picker, "theme")[1:], (axml.REFERENCE, 0x01030010))
+            ids = [after.ids[after.nodes[picker].u32(at + 4)] for at in after._attributes(after.nodes[picker])]
+            self.assertEqual(ids, sorted(ids), "Android searches attributes by id")
+            self.assertNotIn(patch_apk.MENU_PROCESS, patch_apk.patch_manifest(raw)[1], "no engine there")
             self.assertEqual(after.value(after.first("manifest/application"), "appComponentFactory"), patch_apk.FACTORY)
             again = axml.Manifest(patch_apk.patch_manifest(after.pack())[0])
             self.assertEqual([path for _, path in again.elements()].count("manifest/uses-permission"), 1)

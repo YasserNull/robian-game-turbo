@@ -16,6 +16,7 @@ private const val START = 0x0102
 private const val END = 0x0103
 private const val TEXT = 0x0104
 private const val UTF8 = 1 shl 8
+private const val REFERENCE = 0x01
 private const val STRING = 0x03
 private const val INT = 0x10
 private const val BOOL = 0x12
@@ -24,6 +25,7 @@ private const val ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/androi
 
 // Attribute names Android finds by resource id.
 private val IDS = mapOf(
+    "theme" to 0x01010000,
     "name" to 0x01010003,
     "hasCode" to 0x0101000C,
     "exported" to 0x01010010,
@@ -41,6 +43,9 @@ private val NAMES = IDS.entries.associate { (name, id) -> id to name }
 private fun buffer(size: Int) = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
 private fun ByteBuffer.u8(at: Int) = get(at).toInt() and 0xFF
 private fun ByteBuffer.u16(at: Int) = getShort(at).toInt() and 0xFFFF
+
+/** A value that is the [id] of a resource. */
+internal class Reference(val id: Int)
 
 internal class BinaryManifest(raw: ByteArray) {
     private class Node(val kind: Int, bytes: ByteArray) {
@@ -225,7 +230,7 @@ internal class BinaryManifest(raw: ByteArray) {
         putInt(namespace).putInt(key).putInt(raw).putShort(8).put(0).put(kind.toByte()).putInt(data)
     }
 
-    /** Adds an element at the end of [parent]; a value is a text, a number or a boolean. */
+    /** Adds an element at the end of [parent]; a value is a text, a number, a boolean or a [Reference]. */
     fun addElement(parent: Int, name: String, attributes: Map<String, Any>) {
         val ordered = attributes.entries.sortedBy { IDS.getValue(it.key) }
         // Names first: adding one moves the plain strings.
@@ -240,6 +245,7 @@ internal class BinaryManifest(raw: ByteArray) {
         for ((key, value) in ordered) {
             when (value) {
                 is Boolean -> start.putAttribute(namespace, attributeName(key), NONE, BOOL, if (value) NONE else 0)
+                is Reference -> start.putAttribute(namespace, attributeName(key), NONE, REFERENCE, value.id)
                 is Int -> start.putAttribute(namespace, attributeName(key), NONE, INT, value)
                 else -> string(value as String).let { start.putAttribute(namespace, attributeName(key), it, STRING, it) }
             }
