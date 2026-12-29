@@ -3,6 +3,7 @@
 #include "shadermods/mod.h"
 #include <algorithm>
 #include <cstring>
+#include <tuple>
 
 namespace shadermods_test {
 namespace {
@@ -78,8 +79,28 @@ std::string readsTheApps() {
     const Read read(readFile(SHADERMODS_EXAMPLE "/plan.txt"));
     if (!read.error.empty()) return read.error;
     const Mod& mod = read.mod;
-    if (mod.id != "warm-light" || mod.settings.size() != 11 || mod.patches.size() != 1 || mod.files.size() != 1)
+    if (mod.id != "warm-light" || mod.settings.size() != 11 || mod.patches.size() != 1 || mod.files.size() != 1 ||
+        mod.passes.size() != 2 || mod.textures.size() != 1)
         return "not the example";
+    const Pass &glow = mod.passes[0], &add = mod.passes[1];
+    if (!glow.world || glow.output != "glow" || glow.width != 0.25 || glow.height != 0.25 || glow.format != "rgba16f" ||
+        glow.mipmaps || !add.world || !add.output.empty())
+        return "other passes";
+    const Texture& grain = mod.textures[0];
+    if (grain.name != "grain" || grain.width != 1 || grain.height != 2 || grain.clamp || grain.nearest ||
+        grain.pixels != "low!top!")
+        return "another texture";
+    for (const auto& [chosen, first, second] :
+         {std::tuple{"", true, true},
+          {"warm-light/weather -", false, true},
+          {"warm-light/weather leaves", false, true},
+          {"warm-light/weather leaves,snow;warm-light/shadows false", true, false}})
+        if (wantsPass(mod, glow, parseValues(chosen)) != first || wantsPass(mod, add, parseValues(chosen)) != second)
+            return std::string("the wrong passes with ") + chosen;
+    const std::string pass = passSource(mod, glow, {});
+    if (pass.compare(0, 16, "#version 300 es\n") != 0 || pass.find("#define RAIN 1\n") == std::string::npos ||
+        pass.find("out vec4 robian_Color;\n//robian-line passes/10-glow.glsl 1\n") == std::string::npos)
+        return "another shader of a pass: " + pass;
     std::string source =
         "precision mediump float;\nuniform sampler2D diffuse;\nvarying vec2 uv;\nvoid main() {\r\n"
         "vec4 color = texture2D(diffuse, uv);\ngl_FragColor = color;\n}\n";

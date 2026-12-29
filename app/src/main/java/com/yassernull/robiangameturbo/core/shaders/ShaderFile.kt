@@ -8,13 +8,7 @@ internal data class ShaderEdit(val kind: String, val at: String?, val text: Stri
 
 internal data class ShaderFile(val name: String, val stage: String, val contains: List<String>, val without: List<String>, val edits: List<ShaderEdit>) {
     companion object {
-        /** Where the engine's lines about the driver's errors get a file and a line from (placeOf in engine/shadermods/edit.h). */
-        private const val MARK = "//robian-line"
-        private const val MOST_TEXT = 1 shl 20
         private const val MOST_EDITS = 256
-        private const val DEEPEST = 16
-        private val DIRECTIVE = Regex("""\s*//!\s*(\S+)\s*(.*?)\s*""")
-        private val INCLUDE = Regex("""\s*#\s*include\s+"([^"]*)"\s*(//.*)?""")
         private val WORD = Regex("""\$?\$?\w+(\$\w+)?|\S""")
         private val NAME = Regex("""\$\$?(\w+)""")
 
@@ -31,9 +25,9 @@ internal data class ShaderFile(val name: String, val stage: String, val contains
         }
     }
 
-    private class Reader(private val id: String, private val file: String, private val texts: Map<String, String>) {
-        private val lines = texts.getValue(file).removePrefix("\uFEFF").replace("\r", "").split('\n')
-        private var size = 0
+    private class Reader(id: String, private val file: String, texts: Map<String, String>) {
+        private val lines = ShaderText.lines(texts.getValue(file))
+        private val text = ShaderText(id, texts)
 
         private fun wrong(line: Int): Nothing = throw ShaderException(R.string.shader_error_line, file, line + 1, lines[line].trim())
 
@@ -45,7 +39,7 @@ internal data class ShaderFile(val name: String, val stage: String, val contains
             var at = 0
             while (at < lines.size) {
                 val line = at++
-                val (what, value) = DIRECTIVE.matchEntire(lines[line])?.destructured ?: run {
+                val (what, value) = ShaderText.DIRECTIVE.matchEntire(lines[line])?.destructured ?: run {
                     // Only a note may stand before the first change.
                     if (lines[line].isBlank() || lines[line].trimStart().startsWith("//")) return@run null
                     wrong(line)
@@ -79,7 +73,7 @@ internal data class ShaderFile(val name: String, val stage: String, val contains
             return ShaderFile(file, stage, contains, without, edits)
         }
 
-        private fun directive(line: Int): Pair<String, String>? = lines.getOrNull(line)?.let(DIRECTIVE::matchEntire)?.let { it.groupValues[1] to it.groupValues[2] }
+        private fun directive(line: Int): Pair<String, String>? = lines.getOrNull(line)?.let(ShaderText.DIRECTIVE::matchEntire)?.let { it.groupValues[1] to it.groupValues[2] }
 
         /** The next line from [at] on that is a directive, or the end. */
         private fun next(at: Int): Int = (at until lines.size).firstOrNull { directive(it) != null } ?: lines.size
@@ -108,7 +102,7 @@ internal data class ShaderFile(val name: String, val stage: String, val contains
         // Without marks: it may stand in the middle of a line.
         private fun replace(line: Int, pattern: String, from: Int, to: Int): ShaderEdit {
             if (!isPattern(pattern)) wrong(line)
-            (from until to).firstOrNull { INCLUDE.matches(lines[it]) }?.let(::wrong)
+            (from until to).firstOrNull { ShaderText.INCLUDE.matches(lines[it]) }?.let(::wrong)
             val text = lines.subList(from, to).dropWhile(String::isBlank).dropLastWhile(String::isBlank).joinToString("\n")
             names(line, pattern, text)
             return ShaderEdit("replace", pattern.trim(), text)
@@ -120,32 +114,7 @@ internal data class ShaderFile(val name: String, val stage: String, val contains
             if (NAME.findAll(text).any { it.groupValues[1] !in known }) wrong(line)
         }
 
-        private fun body(from: Int, to: Int): String = buildString {
-            append("$MARK $file ${from + 1}\n")
-            include(file, lines.subList(from, to), from, emptyList(), this)
-            append(MARK)
-        }
-
-        /** Writes [content], [name]'s from line [first] on, with what it includes in it. */
-        private fun include(name: String, content: List<String>, first: Int, open: List<String>, out: StringBuilder) {
-            content.forEachIndexed { i, line ->
-                val path = INCLUDE.matchEntire(line)?.groupValues?.get(1)
-                if (path == null) {
-                    out.append(line).append('\n')
-                    size += line.length + 1
-                    if (size > MOST_TEXT) throw ShaderException(R.string.shader_error_big)
-                    return@forEachIndexed
-                }
-                val text = texts[path] ?: throw ShaderException(R.string.shader_error_include, "$name:${first + i + 1}", path)
-                if (path in open || open.size == DEEPEST) throw ShaderException(R.string.shader_error_line, name, first + i + 1, line.trim())
-                // Once in a shader, however many files of the mod include it. The hash: a path is no name in GLSL.
-                val guard = "ROBIAN_INCLUDE_${ShaderHash.of("$id/$path".toByteArray())}"
-                out.append("#ifndef $guard\n#define $guard\n$MARK $path 1\n")
-                include(path, text.removePrefix("\uFEFF").replace("\r", "").trimEnd('\n').split('\n'), 0, open + path, out)
-                out.append("#endif\n$MARK $name ${first + i + 2}\n")
-                size += 200
-            }
-        }
+        private fun body(from: Int, to: Int): String = text.of(file, lines.subList(from, to), from)
     }
 }
 

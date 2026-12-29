@@ -5,6 +5,7 @@
 #include "edit.h"
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <utility>
@@ -34,6 +35,26 @@ struct Patch {
     std::vector<std::pair<std::string, std::string>> replace;
 };
 
+// A shader of the mod's own that draws the whole picture anew.
+struct Pass {
+    std::string name;    // its file, for the log
+    bool world = false;  // before the game's interface is drawn, or else at the end of the frame
+    std::string output;  // the name of what it draws, or "" when it changes the picture
+    // Up to 4 it is that part of the picture's, above that pixels.
+    double width = 1, height = 1;
+    std::string format = "rgba8";
+    bool mipmaps = false;
+    std::string setting;              // it draws only while this one is on, "" for always,
+    std::vector<std::string> values;  // or is at one of these
+    std::string text;
+};
+struct Texture {
+    std::string name;
+    int width = 0, height = 0;
+    bool clamp = false, nearest = false, mipmaps = false;
+    std::string pixels;  // RGBA, the lowest row first
+};
+
 struct Mod {
     std::string id;
     std::vector<Setting> settings;
@@ -41,6 +62,8 @@ struct Mod {
     std::map<uint64_t, std::vector<uint32_t>> spirv;  // the same
     std::vector<Patch> patches;
     std::vector<EditFile> files;  // after the patches, in the order the app gives them
+    std::vector<Pass> passes;
+    std::vector<Texture> textures;
 };
 
 // Reads the app's file. On a false |error| says what is wrong with it.
@@ -56,6 +79,13 @@ std::string valueOf(const Mod& mod, const Setting& setting, const Values& values
 int numbers(const Setting& setting, const std::string& value, float out[4]);
 // The text of its #define, or false when there is to be none (a toggle that is off).
 bool literal(const Setting& setting, const std::string& value, std::string& text);
+
+// Every GLSL text of |mod|.
+void eachText(const Mod& mod, const std::function<void(const std::string& text)>& visit);
+// The whole fragment shader of |pass|.
+std::string passSource(const Mod& mod, const Pass& pass, const Values& values);
+// Whether the settings have |pass| on.
+bool wantsPass(const Mod& mod, const Pass& pass, const Values& values);
 
 // What the mods make of a game's GLSL, applied one after the other. |note| gets a line for each thing
 // worth the author's notice. Returns the ids of the mods that changed it, "" for none.

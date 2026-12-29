@@ -18,6 +18,8 @@ internal data class ShaderMod(
     val packageName: String,
     val patches: List<ShaderPatch> = emptyList(),
     val rows: List<ShaderRow> = emptyList(),
+    /** By the names of its textures; those it says nothing of are not here. */
+    val textures: Map<String, ShaderTextureLook> = emptyMap(),
 ) {
     /** Its settings, wherever they stand on its page. */
     val values: List<ShaderControl.Value> get() = ShaderControl.values(rows)
@@ -36,8 +38,8 @@ internal data class ShaderMod(
         // The two sites whose pages show what a mod is; the host ends at the first slash, so nothing can hide in it.
         private val SOURCE = Regex("""https://(github|gitlab)\.com/[A-Za-z0-9._~\-]+(/[A-Za-z0-9._~\-]+)*/?""")
 
-        /** The mod of these two files; [config] is null for one without settings. */
-        fun parse(manifest: String, config: String?): ShaderMod {
+        /** The mod of these two files; [config] is null for one without settings. [asked] as in [ShaderControl.parse]. */
+        fun parse(manifest: String, config: String?, asked: Set<String>? = emptySet()): ShaderMod {
             val fields = ShaderFields.parse(MANIFEST, manifest)
             if (fields.number("format") > FORMAT) throw ShaderException(R.string.shader_error_format)
             if (fields.number("format") != FORMAT.toDouble()) fields.wrong("format")
@@ -53,8 +55,18 @@ internal data class ShaderMod(
                 },
                 packageName = fields.text("package", 255),
                 patches = fields.objects("patches", 256).map(::patch),
-                rows = config?.let(ShaderControl::parse).orEmpty(),
+                rows = config?.let { ShaderControl.parse(it, asked) }.orEmpty(),
+                textures = textures(fields),
             )
+        }
+
+        private fun textures(fields: ShaderFields): Map<String, ShaderTextureLook> = fields.inside("textures").mapValues { (_, one) ->
+            fun choice(key: String, usual: String, other: String) = when (one.text(key, 20, usual)) {
+                usual -> false
+                other -> true
+                else -> one.wrong(key)
+            }
+            ShaderTextureLook(choice("wrap", "repeat", "clamp"), choice("filter", "linear", "nearest"), one.flag("mipmaps", false))
         }
 
         private fun patch(fields: ShaderFields): ShaderPatch {

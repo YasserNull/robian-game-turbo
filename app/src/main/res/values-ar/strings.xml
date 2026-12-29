@@ -407,6 +407,7 @@
     <string name="shader_error_file">لا مكان لهذا الملف في مود الشيدر: %1$s</string>
     <string name="shader_error_line">%1$s، السطر %2$d فيه خطأ: %3$s</string>
     <string name="shader_error_include">%1$s: لا يوجد %2$s في الملف المضغوط</string>
+    <string name="shader_error_picture">%1$s ليست صورة png أو jpg أو webp بضلع لا يتجاوز %2$d بكسل.</string>
     <string name="shader_error_empty">لا يغيّر هذا المود أي شيدر.</string>
     <string name="shader_error_nothing">لا توجد شيدرات ملتقطة لاستخراجها. شغّل الالتقاط ثم أعد تشغيل اللعبة والعب قليلًا.</string>
 </resources>

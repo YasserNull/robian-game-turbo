@@ -477,8 +477,10 @@ void done_glGetProgramBinaryOES(GlesKept&, PFNGLGETPROGRAMBINARYOESPROC, GLuint&
     noBinary(room, length, format, binary);
 }
 
+void ownProgram(unsigned program) { linkedProgram(program); }
+
 void frame() {
-    if (scene::wanted()) scene::frameEnd();
+    if (scene::wanted() || wantsFrame()) scene::frameEnd();
     State* mods = active(Api::Gles) ? state() : nullptr;
     const unsigned now = mods ? mods->generation.load(std::memory_order_acquire) : 0;
     if (!now || !ready()) return;

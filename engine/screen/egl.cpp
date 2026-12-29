@@ -565,6 +565,22 @@ EGLBoolean swapped(EGLDisplay d, EGLSurface s, Call call) {
     std::unique_lock<std::mutex> renderLock;
     if (window) renderLock = std::unique_lock<std::mutex>(window->renderMutex);
 
+    // A mod's passes first: they are part of the game's picture.
+    const bool modded = robian::shader_mods::wantsFrame() && eglGetCurrentDisplay() == d &&
+                        eglGetCurrentSurface(EGL_DRAW) == s && (window ? window->gameWindow : !onHwuiRenderThread());
+    if (modded) {
+        EGLint width = 0, height = 0;
+        if (redirectFramebuffer && window) {
+            width = window->width;
+            height = window->height;
+        } else {
+            const auto query = queryEgl ? queryEgl : eglQuerySurface;  // the game is told another size
+            query(d, s, EGL_WIDTH, &width);
+            query(d, s, EGL_HEIGHT, &height);
+        }
+        robian::shader_mods::finish(redirectFramebuffer, width, height);
+    }
+
     // Upscale first (anti-aliasing runs on its smaller input): color correction and motion
     // blur then work on the full-size image. Frame generation works on the game's own
     // size and upscales what it shows.
@@ -634,7 +650,7 @@ EGLBoolean swapped(EGLDisplay d, EGLSurface s, Call call) {
         disableEglDisplayMetric(window, d, s);
         const auto session = window->frameGen;
         const int64_t swapStart = nowNs();
-        result = call(sameReadAndDraw || scaledWindow);
+        result = call(modded || sameReadAndDraw || scaledWindow);
         renderLock.unlock();
         if (result) {
             framegen::sourceQueued(session);
@@ -642,7 +658,7 @@ EGLBoolean swapped(EGLDisplay d, EGLSurface s, Call call) {
         }
     } else {
         if (!enableEglDisplayMetric(window, d, s)) disableEglDisplayMetric(window, d, s);
-        result = swapWithDisplayMetric(window, d, s, [&] { return call(sameReadAndDraw || scaledWindow); });
+        result = swapWithDisplayMetric(window, d, s, [&] { return call(modded || sameReadAndDraw || scaledWindow); });
     }
     if (result) recordFps(false);
     // The upscaler switched on or off, or the render size changed, with this frame.

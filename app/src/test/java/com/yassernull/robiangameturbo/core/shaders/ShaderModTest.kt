@@ -35,10 +35,17 @@ class ShaderModTest {
         }
     }.toByteArray()
 
+    // The pictures of these tests are text: "WIDTHxHEIGHT PIXELS".
+    private fun decode(bytes: ByteArray): ShaderPicture? {
+        val (size, pixels) = String(bytes).split(' ', limit = 2).takeIf { it.size == 2 } ?: return null
+        val (width, height) = size.split('x').map(String::toInt)
+        return ShaderPicture(width, height, pixels.toByteArray())
+    }
+
     private fun readZip(bytes: ByteArray): ShaderPackage {
         val file = File.createTempFile("mod", ".zip").also { it.writeBytes(bytes) }
         return try {
-            ShaderPackage.read(file, GAME)
+            ShaderPackage.read(file, GAME, ::decode)
         } finally {
             file.delete()
         }
@@ -66,8 +73,8 @@ class ShaderModTest {
     @Test
     fun theEngineGetsWhatItReads() {
         val shader = "gles/source/00c0ffee00c0ffee.fragment.glsl"
-        val files = listOf(shader, "patches/20-night.glsl", "lib/edge.glsl").map { it to File(example, it).readBytes() }
-        val made = read("manifest.json" to manifest, "config.json" to config, *files.toTypedArray())
+        val files = listOf(shader, "patches/20-night.glsl", "lib/edge.glsl", "passes/10-glow.glsl", "passes/20-add.glsl").map { it to File(example, it).readBytes() }
+        val made = read("manifest.json" to manifest, "config.json" to config, "textures/grain.png" to "1x2 top!low!", *files.toTypedArray())
         assertEquals(File(example, "plan.txt").readText(), String(ShaderPlan.bytes(made)))
     }
 
@@ -297,10 +304,55 @@ class ShaderModTest {
         val mods = ShaderFolder(File(folder, GAME), GAME)
         val config = "config.json" to """{"settings":[{"type":"group","title":"G","settings":[{"type":"image","image":"images/a.png"}]}]}"""
         val zipped = zip(good, config, shader to "void main() {}", "images/a.png" to byteArrayOf(1, 2), "images/other.png" to byteArrayOf(3))
-        val mod = mods.add(ByteArrayInputStream(zipped))
+        val mod = mods.add(ByteArrayInputStream(zipped), ::decode)
         assertEquals(listOf<Byte>(1, 2), mods.image(mod, ShaderControl.images(mod.rows).single()).readBytes().toList())
         assertEquals(setOf("a.png"), File(folder, "shaders/$GAME/mods/${mod.id}/images").list()!!.toSet())
         refused(R.string.shader_error_include, "images/a.png") { read(good, config, shader to "void main() {}") }
+    }
+
+    @Test
+    fun readsPasses() {
+        val code = "void main() { robian_Color = vec4(1); }"
+        fun pass(text: String) = read(good, "config.json" to config, "passes/a.glsl" to text).passes.single()
+        val bare = pass(code)
+        assertEquals(listOf(false, null, "rgba8", null), listOf(bare.world, bare.output, bare.format, bare.setting))
+        val full = pass("// Blur\n//! at world\n//! output blur_1\n//! size 256 0.5\n//! format r16f\n//! mipmaps\n//! when weather rain snow\n$code")
+        assertEquals(ShaderPass("passes/a.glsl", true, "blur_1", 256.0 to 0.5, "r16f", true, "weather" to listOf("rain", "snow"), "//robian-line passes/a.glsl 1\n// Blur\n\n\n\n\n\n\n$code\n//robian-line"), full)
+        // By line: what is not known, twice, of no setting, or of the picture that has a size already.
+        val wrongs = listOf(
+            "//! at sky", "//! output a__b", "//! output 1a", "//! size 0", "//! size a", "//! size 1 1 1", "//! format rgba32f", "//! mipmaps yes", "//! when", "//! when nothing", "//! when tone loud",
+            "//! wrap main", "//! size 0.5", "//! at world\n//! at world", "//! format r8", "//! mipmaps",
+        )
+        wrongs.forEach { refused(R.string.shader_error_line, "passes/a.glsl") { pass("$it\n$code") } }
+        refused(R.string.shader_error_line, "passes/a.glsl") { pass("//! at world") }
+        refused(R.string.shader_error_include, "lib/none.glsl") { pass("#include \"lib/none.glsl\"\n$code") }
+        // A setting may be there for a pass alone.
+        val switch = """{"settings":[{"type":"toggle","id":"glow","title":"Glow","default":true}]}"""
+        assertEquals("glow", read(good, "config.json" to switch, "passes/a.glsl" to "//! when glow\n$code").passes.single().setting!!.first)
+        refused(R.string.shader_error_field, "settings[0].uniform") { read(good, "config.json" to switch, "passes/a.glsl" to code) }
+        inTemporary { folder ->
+            val mods = ShaderFolder(File(folder, GAME), GAME)
+            mods.add(ByteArrayInputStream(zip(good, "config.json" to switch, "passes/a.glsl" to "//! when glow\n$code")), ::decode)
+            assertEquals(1, mods.list().size)
+        }
+        val glow = "//! output glow\n$code"
+        refused(R.string.shader_error_line, "passes/b.glsl") { read(good, "passes/a.glsl" to glow, "passes/b.glsl" to glow) }
+    }
+
+    @Test
+    fun readsTextures() {
+        val shader = "gles/source/00c0ffee00c0ffee.fragment.glsl" to "void main() {}"
+        fun textures(look: String, vararg files: Pair<String, Any>) = read("manifest.json" to bareManifest().replace("\"patches\": []", "\"textures\": $look"), shader, *files).textures
+        val noise = "textures/noise.png" to "2x2 abcdefghABCDEFGH"
+        val made = textures("""{"noise": {"wrap": "clamp", "filter": "nearest", "mipmaps": true}}""", noise, "textures/lut.webp" to "1x1 1234")
+        assertEquals(listOf("lut" to ShaderTextureLook(), "noise" to ShaderTextureLook(clamp = true, nearest = true, mipmaps = true)), made.map { it.name to it.look })
+        assertEquals("ABCDEFGHabcdefgh", String(made[1].upright))
+        refused(R.string.shader_error_include, "textures/other") { textures("""{"other": {}}""", noise) }
+        refused(R.string.shader_error_field, "textures.noise.wrap") { textures("""{"noise": {"wrap": "mirror"}}""", noise) }
+        refused(R.string.shader_error_picture, "textures/noise.png") { textures("{}", "textures/noise.png" to "none") }
+        refused(R.string.shader_error_file, "textures/a b.png") { textures("{}", "textures/a b.png" to "1x1 1234") }
+        refused(R.string.shader_error_file, "textures/noise.webp") { textures("{}", noise, "textures/noise.webp" to "1x1 1234") }
+        refused(R.string.shader_error_big) { textures("{}", *(1..3).map { "textures/t$it.png" to "1x1 " + "x".repeat(6 shl 20) }.toTypedArray(), *(4..6).map { "textures/t$it.png" to "1x1 " + "x".repeat(7 shl 20) }.toTypedArray()) }
     }
 
     @Test
@@ -416,7 +468,7 @@ class ShaderModTest {
         assertEquals(emptyList<ShaderMod>(), mods.list())
         fun add(id: String, name: String, config: String? = null) {
             val text = bare.replace("warm-light", id).replace("Warm light", name)
-            mods.add(ByteArrayInputStream(zip(*listOfNotNull("manifest.json" to text, config?.let { "config.json" to it }, shader to "void main() {}").toTypedArray())))
+            mods.add(ByteArrayInputStream(zip(*listOfNotNull("manifest.json" to text, config?.let { "config.json" to it }, shader to "void main() {}").toTypedArray())), ::decode)
         }
         add("b", "beta", config)
         add("a", "Alpha")

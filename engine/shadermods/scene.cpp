@@ -1,14 +1,9 @@
 #include "scene.h"
+#include "drawing.h"
+#include "passes.h"
 #include "shadermods.h"
 #include "state.h"
-#include "../renderlog/driver.h"
-#include "../renderlog/renderlog.h"
 #include <android/log.h>
-#include <EGL/egl.h>
-#include <GLES2/gl2.h>
-#undef GL_GLES_PROTOTYPES
-#define GL_GLES_PROTOTYPES 0
-#include <GLES3/gl32.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -19,130 +14,15 @@
 #include <set>
 
 namespace robian::shader_mods {
-namespace {
-void (*gOwnDrawing)(bool) = nullptr;
-}
-void setOwnDrawing(void (*around)(bool on)) { gOwnDrawing = around; }
-
 namespace scene {
 namespace {
 std::atomic<bool> gWanted{false};
 
-// By name, as in gles.cpp.
-struct Driver {
-    EGLContext(EGLAPIENTRY* currentContext)() = nullptr;
-    EGLDisplay(EGLAPIENTRY* currentDisplay)() = nullptr;
-    EGLBoolean(EGLAPIENTRY* queryContext)(EGLDisplay, EGLContext, EGLint, EGLint*) = nullptr;
-    PFNGLGETINTEGERVPROC getIntegerv = nullptr;
-    PFNGLGETFLOATVPROC getFloatv = nullptr;
-    PFNGLGETERRORPROC getError = nullptr;
-    PFNGLISENABLEDPROC isEnabled = nullptr;
-    PFNGLENABLEPROC enable = nullptr;
-    PFNGLDISABLEPROC disable = nullptr;
-    PFNGLGETPROGRAMIVPROC getProgramiv = nullptr;
-    PFNGLGETACTIVEUNIFORMPROC getActiveUniform = nullptr;
-    PFNGLGETUNIFORMLOCATIONPROC getUniformLocation = nullptr;
-    PFNGLGETUNIFORMFVPROC getUniformfv = nullptr;
-    PFNGLUNIFORM1IPROC uniform1i = nullptr;
-    PFNGLUNIFORM2IPROC uniform2i = nullptr;
-    PFNGLUNIFORM1FVPROC uniform1fv = nullptr;
-    PFNGLUNIFORM2FVPROC uniform2fv = nullptr;
-    PFNGLUNIFORM3FVPROC uniform3fv = nullptr;
-    PFNGLUNIFORM4FVPROC uniform4fv = nullptr;
-    PFNGLUNIFORMMATRIX4FVPROC uniformMatrix4fv = nullptr;
-    PFNGLACTIVETEXTUREPROC activeTexture = nullptr;
-    PFNGLGENTEXTURESPROC genTextures = nullptr;
-    PFNGLDELETETEXTURESPROC deleteTextures = nullptr;
-    PFNGLBINDTEXTUREPROC bindTexture = nullptr;
-    PFNGLBINDSAMPLERPROC bindSampler = nullptr;
-    PFNGLTEXSTORAGE2DPROC texStorage2D = nullptr;
-    PFNGLTEXPARAMETERIPROC texParameteri = nullptr;
-    PFNGLGENERATEMIPMAPPROC generateMipmap = nullptr;
-    PFNGLGENFRAMEBUFFERSPROC genFramebuffers = nullptr;
-    PFNGLBINDFRAMEBUFFERPROC bindFramebuffer = nullptr;
-    PFNGLFRAMEBUFFERTEXTURE2DPROC framebufferTexture2D = nullptr;
-    PFNGLBLITFRAMEBUFFERPROC blitFramebuffer = nullptr;
-    PFNGLCREATESHADERPROC createShader = nullptr;
-    PFNGLSHADERSOURCEPROC shaderSource = nullptr;
-    PFNGLCOMPILESHADERPROC compileShader = nullptr;
-    PFNGLDELETESHADERPROC deleteShader = nullptr;
-    PFNGLCREATEPROGRAMPROC createProgram = nullptr;
-    PFNGLATTACHSHADERPROC attachShader = nullptr;
-    PFNGLLINKPROGRAMPROC linkProgram = nullptr;
-    PFNGLUSEPROGRAMPROC useProgram = nullptr;
-    PFNGLGENVERTEXARRAYSPROC genVertexArrays = nullptr;
-    PFNGLBINDVERTEXARRAYPROC bindVertexArray = nullptr;
-    PFNGLDRAWARRAYSPROC drawArrays = nullptr;
-    PFNGLVIEWPORTPROC viewport = nullptr;
-    PFNGLDEPTHFUNCPROC depthFunc = nullptr;
-    PFNGLDEPTHMASKPROC depthMask = nullptr;
-    PFNGLCLEARBUFFERFVPROC clearBufferfv = nullptr;
-    bool complete = true;
-
-    Driver() {
-        auto find = [this](auto& function, const char* name) {
-            if (render_log::findDriver(function, name)) return;
-            complete = false;
-            log(ANDROID_LOG_ERROR, "scene: off, the driver has no %s", name);
-        };
-        find(currentContext, "eglGetCurrentContext");
-        find(currentDisplay, "eglGetCurrentDisplay");
-        find(queryContext, "eglQueryContext");
-        find(getIntegerv, "glGetIntegerv");
-        find(getFloatv, "glGetFloatv");
-        find(getError, "glGetError");
-        find(isEnabled, "glIsEnabled");
-        find(enable, "glEnable");
-        find(disable, "glDisable");
-        find(getProgramiv, "glGetProgramiv");
-        find(getActiveUniform, "glGetActiveUniform");
-        find(getUniformLocation, "glGetUniformLocation");
-        find(getUniformfv, "glGetUniformfv");
-        find(uniform1i, "glUniform1i");
-        find(uniform2i, "glUniform2i");
-        find(uniform1fv, "glUniform1fv");
-        find(uniform2fv, "glUniform2fv");
-        find(uniform3fv, "glUniform3fv");
-        find(uniform4fv, "glUniform4fv");
-        find(uniformMatrix4fv, "glUniformMatrix4fv");
-        find(activeTexture, "glActiveTexture");
-        find(genTextures, "glGenTextures");
-        find(deleteTextures, "glDeleteTextures");
-        find(bindTexture, "glBindTexture");
-        find(bindSampler, "glBindSampler");
-        find(texStorage2D, "glTexStorage2D");
-        find(texParameteri, "glTexParameteri");
-        find(generateMipmap, "glGenerateMipmap");
-        find(genFramebuffers, "glGenFramebuffers");
-        find(bindFramebuffer, "glBindFramebuffer");
-        find(framebufferTexture2D, "glFramebufferTexture2D");
-        find(blitFramebuffer, "glBlitFramebuffer");
-        find(createShader, "glCreateShader");
-        find(shaderSource, "glShaderSource");
-        find(compileShader, "glCompileShader");
-        find(deleteShader, "glDeleteShader");
-        find(createProgram, "glCreateProgram");
-        find(attachShader, "glAttachShader");
-        find(linkProgram, "glLinkProgram");
-        find(useProgram, "glUseProgram");
-        find(genVertexArrays, "glGenVertexArrays");
-        find(bindVertexArray, "glBindVertexArray");
-        find(drawArrays, "glDrawArrays");
-        find(viewport, "glViewport");
-        find(depthFunc, "glDepthFunc");
-        find(depthMask, "glDepthMask");
-        find(clearBufferfv, "glClearBufferfv");
-    }
-};
-const Driver& gl() {
-    static const Driver* found = new Driver();
-    return *found;
-}
-
 constexpr char kEnd[] = "//robian-scene-end", kDay[] = "//robian-day ", kSun[] = "//robian-sun-map ",
-               kLast[] = "robian_last_";
-constexpr int kColor = 0, kDepth = 1, kSunMap = 2, kUnits = 3;  // the texture units, from the last one down
+               kLast[] = "robian_last_", kCamera[] = "//robian-camera ", kWorld[] = "//robian-world";
+constexpr int kColor = 0, kDepth = 1, kSunMap = 2;
 const char* const kSamplers[kUnits] = {"robian_SceneColor", "robian_SceneDepth", "robian_SunMap"};
+constexpr size_t kPictures = 8;  // units below those, for the mods' own textures in the game's shaders
 
 // A uniform robian_last_<name>, and the program's own <name> where it has one.
 struct Last {
@@ -151,12 +31,15 @@ struct Last {
     std::vector<GLint> to, from;  // by element. The driver leaves out the last ones a shader does not use
 };
 struct Info {
-    bool ends = false, reads = false;
-    GLint samplers[kUnits] = {-1, -1, -1};
-    GLint size = -1, sunMatrix = -1, daySun = -1, dayLight = -1;
+    bool ends = false;
+    bool reads = false;  // the picture of the world: it is taken after what draws with it
+    bool gets = false;   // anything at all
+    Ready ready;
+    // The mods' own textures it samples, and what the passes made.
+    std::vector<std::pair<GLint, std::string>> pictures;
     std::vector<Last> last;
-    // What the map of the sun is made from: the matrix of the camera, whole or in four columns, the way to the
-    // sun, and metres above the camera.
+    // The matrix of the camera, whole or in four columns. For the map of the sun also the way to the sun, and metres
+    // above the camera.
     std::vector<GLint> matrix;
     GLint sun = -1;
     float above = 0;
@@ -174,7 +57,8 @@ struct Day {
     std::chrono::steady_clock::time_point was;
     float sun[4] = {}, light[4] = {};
 };
-Day gDay;  // under gMutex
+Day gDay;                         // under gMutex
+std::atomic<bool> gTimed{false};  // a shader of the game wants robian_Time
 
 // The sun rises in +x at 6 and sets in -x at 18, a little to the side at noon. The moon is across from it.
 void placeSun(Day& day) {
@@ -327,9 +211,6 @@ void main() {
 }
 )";
 const char kPointsPixel[] = "#version 300 es\nvoid main() {}\n";
-const char kWholeVertex[] = R"(#version 300 es
-void main() { gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0, 0.0, 1.0); }
-)";
 // The shade of a place is its own height, or that of the place uStep towards the sun less what the light falls on
 // the way. Steps of 1, 2, 4... reach every place in between.
 const char kShadePixel[] = R"(#version 300 es
@@ -378,103 +259,26 @@ struct Scene {
     bool fresh = false, toldSmall = false;
     std::map<std::string, std::vector<float>> values;  // of the uniforms <name>
     SunMap sunMap;
+    // The camera of the picture and of the one before, by their matrices. The last number of the place is 1 with one.
+    float camera[16] = {}, inverse[16] = {}, lastCamera[16] = {}, place[4] = {};
+    std::vector<std::string> pictures;  // of the mods' own textures: by unit, down from the first of the scene
+    std::chrono::steady_clock::time_point began, was;
+    float time[3] = {};  // seconds, those of the last frame, frames
 };
 // The game's thread for drawing has one context; the textures live and die with it.
 thread_local Scene tScene;
 
-// Engine calls that are not the game's, for everything that watches or changes the game's.
-class Own {
-public:
-    Own() {
-        if (gOwnDrawing) gOwnDrawing(true);
-    }
-    ~Own() {
-        if (gOwnDrawing) gOwnDrawing(false);
-    }
-    Own(const Own&) = delete;
-    Own& operator=(const Own&) = delete;
-
-private:
-    render_log::Mute mute_;
-};
-// Turns |what| off or on for as long as it lives.
-class Switched {
-public:
-    Switched(GLenum what, bool on) : what_(what), was_(gl().isEnabled(what)), on_(on) {
-        if (was_ != on_) set(on_);
-    }
-    ~Switched() {
-        if (was_ != on_) set(was_);
-    }
-    Switched(const Switched&) = delete;
-    Switched& operator=(const Switched&) = delete;
-
-private:
-    void set(bool on) { on ? gl().enable(what_) : gl().disable(what_); }
-    GLenum what_;
-    bool was_, on_;
-};
-
-GLint integer(GLenum name) {
-    GLint value = 0;
-    gl().getIntegerv(name, &value);
-    return value;
-}
-void clearErrors() {
-    for (int i = 0; i < 16 && gl().getError() != GL_NO_ERROR; ++i) {}
-}
-
-GLuint texture(int unit, GLenum format, GLint width, GLint height, bool mipmaps) {
-    GLuint made = 0;
-    gl().genTextures(1, &made);
-    gl().activeTexture(GLenum(GL_TEXTURE0 + unit));
-    gl().bindTexture(GL_TEXTURE_2D, made);
-    const int levels = mipmaps ? 1 + int(std::log2(std::max(width, height))) : 1;
-    gl().texStorage2D(GL_TEXTURE_2D, levels, format, width, height);
-    const GLint between = mipmaps ? GL_LINEAR : GL_NEAREST;
-    gl().texParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mipmaps ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST);
-    gl().texParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, between);
-    gl().texParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    gl().texParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    return made;
-}
-
-// A first copy of one buffer in each of |formats|. A multisampled one, and any depth, can only go to its own
-// format, and nothing tells which that is where the game draws straight to the window.
-bool copied(Scene& scene, GLbitfield buffer, const std::vector<GLenum>& formats, GLenum& format, GLuint& made,
-            int unit) {
-    const bool depth = buffer == GL_DEPTH_BUFFER_BIT;
-    std::vector<GLenum> order = formats;
-    if (format) order.insert(order.begin(), format);
-    for (const GLenum tried : order) {
-        clearErrors();
-        const GLuint texture_ = texture(unit, tried, scene.width, scene.height, !depth);
-        const bool stencil = tried == GL_DEPTH24_STENCIL8 || tried == GL_DEPTH32F_STENCIL8;
-        const GLenum point = !depth    ? GL_COLOR_ATTACHMENT0
-                             : stencil ? GL_DEPTH_STENCIL_ATTACHMENT
-                                       : GL_DEPTH_ATTACHMENT;
-        if (depth) gl().framebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
-        gl().framebufferTexture2D(GL_DRAW_FRAMEBUFFER, point, GL_TEXTURE_2D, texture_, 0);
-        gl().blitFramebuffer(0, 0, scene.width, scene.height, 0, 0, scene.width, scene.height, buffer, GL_NEAREST);
-        if (gl().getError() == GL_NO_ERROR) {
-            format = tried;
-            made = texture_;
-            return true;
-        }
-        gl().deleteTextures(1, &texture_);
-    }
-    clearErrors();
-    return false;
-}
-
 void resetFor(Scene& scene, EGLContext context) {
+    const auto began = scene.began, was = scene.was;
+    const std::array<float, 3> time = {scene.time[0], scene.time[1], scene.time[2]};
+    const unsigned frame = scene.frame;
     scene = Scene{};  // the names of a context that is gone are gone with it
     scene.context = context;
-    EGLint version = 0;
-    if (!gl().queryContext(gl().currentDisplay(), context, EGL_CONTEXT_CLIENT_VERSION, &version) || version < 3) {
-        log(ANDROID_LOG_WARN, "scene: off, the game's context is OpenGL ES %d", version);
-        return;
-    }
+    scene.began = began;
+    scene.was = was;
+    scene.frame = frame;
+    std::copy(time.begin(), time.end(), scene.time);
+    if (!version3()) return;
     // The last units: games count from the first.
     scene.firstUnit = integer(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS) - kUnits;
     scene.usable = scene.firstUnit > 0;
@@ -489,22 +293,6 @@ void keepValues(Scene& scene, Program program, const Info& info, std::set<std::s
         values.assign(size * last.from.size(), 0.f);
         for (size_t i = 0; i < last.from.size(); ++i) gl().getUniformfv(program, last.from[i], &values[i * size]);
     }
-}
-
-GLuint programOf(const char* vertex, const char* pixel) {
-    const GLuint program = gl().createProgram();
-    const std::pair<GLenum, const char*> sources[] = {{GL_VERTEX_SHADER, vertex}, {GL_FRAGMENT_SHADER, pixel}};
-    for (const auto& [type, text] : sources) {
-        const GLuint shader = gl().createShader(type);
-        gl().shaderSource(shader, 1, &text, nullptr);
-        gl().compileShader(shader);
-        gl().attachShader(program, shader);
-        gl().deleteShader(shader);
-    }
-    gl().linkProgram(program);
-    GLint status = 0;
-    gl().getProgramiv(program, GL_LINK_STATUS, &status);
-    return status ? program : 0;
 }
 
 bool makeSunMap(Scene& scene, SunMap& map) {
@@ -633,9 +421,28 @@ void makeShade(Scene& scene, const double light[3]) {
     for (int row = 0; row < 3; ++row) map.matrix[12 + row] += 0.5f;
 }
 
+// The camera |from| drew with, for the shaders: the picture that is there now was seen with it.
+void keepCamera(Scene& scene, Program from, const Info& info) {
+    float view[16] = {};
+    for (size_t i = 0; i < info.matrix.size(); ++i) gl().getUniformfv(from, info.matrix[i], view + 4 * i);
+    Matrix forward, back;
+    std::copy(view, view + 16, forward.begin());
+    if (info.matrix.empty() || !inverted(forward, back) || !(std::fabs(back[11]) > 1e-12)) {
+        scene.place[3] = 0;
+        return;
+    }
+    // After a menu there is no camera from before.
+    std::copy(scene.place[3] > 0 && scene.frame - scene.taken < 3 ? scene.camera : view,
+              (scene.place[3] > 0 && scene.frame - scene.taken < 3 ? scene.camera : view) + 16, scene.lastCamera);
+    std::copy(view, view + 16, scene.camera);
+    for (size_t i = 0; i < 16; ++i) scene.inverse[i] = float(back[i]);
+    for (size_t i = 0; i < 3; ++i) scene.place[i] = float(back[8 + i] / back[11]);
+    scene.place[3] = 1;
+}
+
 void drawSunMap(Scene& scene, Program from, const Info& info) {
     SunMap& map = scene.sunMap;
-    if (map.failed || info.matrix.empty()) return;
+    if (map.failed || info.matrix.empty() || info.sun < 0) return;
     float view[16] = {}, light[16] = {};
     for (size_t i = 0; i < info.matrix.size(); ++i) gl().getUniformfv(from, info.matrix[i], view + 4 * i);
     gl().getUniformfv(from, info.sun, light);
@@ -707,6 +514,8 @@ void take() {
     scene.drew.clear();
     const int uses = scene.uses;
     scene.uses = 0;
+    std::stable_partition(drew.begin(), drew.end(),
+                          [](const auto& one) { return one.second.sun >= 0 && !one.second.matrix.empty(); });
     std::stable_partition(drew.begin(), drew.end(), [](const auto& one) { return !one.second.matrix.empty(); });
     if (drew.empty()) return;
     const Own own;
@@ -748,10 +557,10 @@ void take() {
         scene.color = scene.depth = 0;
         scene.width = width;
         scene.height = height;
-        done = copied(scene, GL_COLOR_BUFFER_BIT,
+        done = copied(width, height, GL_COLOR_BUFFER_BIT, true,
                       {GL_RGBA8, GL_RGB8, GL_RGB565, GL_RGB10_A2, GL_R11F_G11F_B10F, GL_SRGB8_ALPHA8, GL_RGBA16F},
                       scene.colorFormat, scene.color, scene.firstUnit + kColor) &&
-               copied(scene, GL_DEPTH_BUFFER_BIT,
+               copied(width, height, GL_DEPTH_BUFFER_BIT, false,
                       {GL_DEPTH24_STENCIL8, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT32F,
                        GL_DEPTH32F_STENCIL8},
                       scene.depthFormat, scene.depth, scene.firstUnit + kDepth);
@@ -777,6 +586,7 @@ void take() {
         gl().generateMipmap(GL_TEXTURE_2D);
         std::set<std::string> kept;
         for (const auto& [program, info] : drew) keepValues(scene, program, info, kept);
+        keepCamera(scene, drew.front().first, drew.front().second);
         ++scene.generation;
         ++scene.news;
         scene.taken = scene.frame;
@@ -788,6 +598,7 @@ void take() {
             gl().bindTexture(GL_TEXTURE_2D, scene.sunMap.shades[scene.sunMap.shown]);
         }
         for (int unit = 0; unit < kUnits; ++unit) gl().bindSampler(GLuint(scene.firstUnit + unit), 0);
+        passes::draw({true, scene.color, scene.colorFormat, width, height, GLuint(draw), scene.firstUnit, scene.frame});
     } else {
         scene.usable = false;
     }
@@ -796,8 +607,67 @@ void take() {
     gl().bindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(draw));
 }
 
-bool ready() { return gl().complete && gl().currentContext() != EGL_NO_CONTEXT; }
+// Binds what the mods' own textures and passes are now to the units the game's shaders have for them.
+void bindPictures() {
+    Scene& scene = tScene;
+    if (scene.pictures.empty()) return;
+    const Own own;
+    const GLint active = integer(GL_ACTIVE_TEXTURE);
+    for (size_t i = 0; i < scene.pictures.size(); ++i) {
+        const int unit = scene.firstUnit - 1 - int(i);
+        const GLuint picture = passes::texture(scene.pictures[i], unit);
+        gl().activeTexture(GLenum(GL_TEXTURE0 + unit));
+        gl().bindTexture(GL_TEXTURE_2D, picture);
+        gl().bindSampler(GLuint(unit), 0);
+    }
+    gl().activeTexture(GLenum(active));
+}
+
+// To the program in use. Called with gMutex.
+void giveReady(const Ready& to) {
+    const Scene& scene = tScene;
+    // Without a picture too: on unit 0 they would meet the game's own, and a draw with a sampler of another type
+    // there is an error.
+    for (int i = 0; i < kUnits; ++i)
+        if (to.samplers[i] >= 0 && scene.firstUnit > 0) gl().uniform1i(to.samplers[i], scene.firstUnit + i);
+    const float size[4] = {float(scene.width), float(scene.height), scene.fresh ? 1.f : 0.f,
+                           float(scene.generation % 64)};
+    if (to.size >= 0) gl().uniform4fv(to.size, 1, size);
+    if (gDay.on && to.sun >= 0) gl().uniform4fv(to.sun, 1, gDay.sun);
+    if (gDay.on && to.light >= 0) gl().uniform4fv(to.light, 1, gDay.light);
+    const float none[16] = {};
+    const auto matrix = [&](GLint location, const float* value) {
+        if (location >= 0) gl().uniformMatrix4fv(location, 1, GL_FALSE, scene.fresh ? value : none);
+    };
+    matrix(to.sunMatrix, scene.sunMap.matrix);
+    matrix(to.camera, scene.camera);
+    matrix(to.inverse, scene.inverse);
+    matrix(to.lastCamera, scene.lastCamera);
+    if (to.place >= 0) gl().uniform4fv(to.place, 1, scene.fresh ? scene.place : none);
+    if (to.time >= 0) gl().uniform3fv(to.time, 1, scene.time);
+}
 }  // namespace
+
+Ready readyIn(Program program) {
+    const auto at = [&](const char* name) { return gl().getUniformLocation(program, name); };
+    Ready found;
+    for (int i = 0; i < kUnits; ++i) found.samplers[i] = at(kSamplers[i]);
+    found.size = at("robian_SceneSize");
+    found.sunMatrix = at("robian_SunMatrix");
+    found.sun = at("robian_Sun");
+    found.light = at("robian_Light");
+    found.camera = at("robian_Camera");
+    found.inverse = at("robian_CameraInverse");
+    found.lastCamera = at("robian_LastCamera");
+    found.place = at("robian_CameraPlace");
+    found.time = at("robian_Time");
+    return found;
+}
+void give(const Ready& to) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    if (const EGLContext context = gl().currentContext(); context != tScene.context) resetFor(tScene, context);
+    giveReady(to);
+}
 
 bool wanted() { return gWanted.load(std::memory_order_acquire); }
 void want() { gWanted.store(true, std::memory_order_release); }
@@ -812,19 +682,22 @@ void linked(Program program, const std::string& source) {
         if (std::sscanf(line.c_str(), "%127s %127s %f", camera, sun, &info.above) == 3) {
             info.sun = gl().getUniformLocation(program, sun);
             info.matrix = matrixIn(program, camera);
-            if (info.sun < 0) info.matrix.clear();
-            if (info.matrix.empty())
+            if (info.sun < 0 || info.matrix.empty())
                 log(ANDROID_LOG_WARN, "scene: program %u has no matrix %s and direction %s for the map of the sun",
                     program, camera, sun);
         } else {
             log(ANDROID_LOG_WARN, "scene: \"%s%s\" is not a matrix, a direction and a height", kSun, line.c_str());
         }
     }
-    for (int i = 0; i < kUnits; ++i) info.samplers[i] = gl().getUniformLocation(program, kSamplers[i]);
-    info.size = gl().getUniformLocation(program, "robian_SceneSize");
-    info.sunMatrix = gl().getUniformLocation(program, "robian_SunMatrix");
-    info.daySun = gl().getUniformLocation(program, "robian_Sun");
-    info.dayLight = gl().getUniformLocation(program, "robian_Light");
+    if (const size_t at = source.find(kCamera); at != std::string::npos && info.matrix.empty()) {
+        const size_t name = at + sizeof(kCamera) - 1;
+        const std::string camera = source.substr(name, source.find_first_of(" \r\n", name) - name);
+        info.matrix = matrixIn(program, camera);
+        if (info.matrix.empty())
+            log(ANDROID_LOG_WARN, "scene: program %u has no matrix %s for the camera", program, camera.c_str());
+    }
+    info.ready = readyIn(program);
+    if (info.ready.time >= 0) gTimed.store(true, std::memory_order_release);
     if (const size_t at = source.find(kDay); at != std::string::npos) {
         char hour[128] = {}, minutes[128] = {};
         const std::string line = source.substr(at + sizeof(kDay) - 1, source.find('\n', at) - at - sizeof(kDay) + 1);
@@ -851,6 +724,10 @@ void linked(Program program, const std::string& source) {
         Last last;
         gl().getActiveUniform(program, GLuint(i), GLsizei(name.size()), &length, &size, &last.type, &name[0]);
         last.name.assign(name.data(), size_t(std::max(length, 0)));
+        if (last.type == GL_SAMPLER_2D && passes::known(last.name)) {
+            info.pictures.emplace_back(gl().getUniformLocation(program, last.name.c_str()), last.name);
+            continue;
+        }
         if (last.name.compare(0, sizeof(kLast) - 1, kLast) != 0) continue;
         if (!parts(last.type)) {
             log(ANDROID_LOG_WARN, "scene: %s in program %u cannot be of type 0x%x", last.name.c_str(), program,
@@ -867,10 +744,11 @@ void linked(Program program, const std::string& source) {
         last.from = elements(program, last.name, last.type);
         info.last.push_back(std::move(last));
     }
-    info.reads = info.size >= 0 || info.sunMatrix >= 0 || info.daySun >= 0 || info.dayLight >= 0 || !info.last.empty();
-    for (const GLint sampler : info.samplers) info.reads |= sampler >= 0;
+    info.reads =
+        info.ready.scene() || !info.last.empty() || !info.matrix.empty() || source.find(kWorld) != std::string::npos;
+    info.gets = info.reads || info.ready.time >= 0 || !info.pictures.empty();
     std::lock_guard<std::mutex> lock(gMutex);
-    if (info.ends || info.reads)
+    if (info.ends || info.gets)
         gInfos[program] = std::move(info);
     else
         gInfos.erase(program);
@@ -893,7 +771,7 @@ void beforeUse(Program program) {
 void used(Program program) {
     std::lock_guard<std::mutex> lock(gMutex);
     const auto found = gInfos.find(program);
-    if (found == gInfos.end() || !found->second.reads || !ready()) return;
+    if (found == gInfos.end() || !found->second.gets || !ready()) return;
     Info& info = found->second;
     Scene& scene = tScene;
     if (const EGLContext context = gl().currentContext(); context != scene.context) resetFor(scene, context);
@@ -903,27 +781,31 @@ void used(Program program) {
         ++scene.generation;
         ++scene.news;
     }
-    scene.pending = scene.usable;
-    ++scene.uses;
-    if (scene.pending && (scene.drew.empty() || scene.drew.front() != program)) {
-        scene.drew.erase(std::remove(scene.drew.begin(), scene.drew.end(), program), scene.drew.end());
-        scene.drew.insert(scene.drew.begin(), program);
+    if (info.reads) {
+        scene.pending = scene.usable;
+        ++scene.uses;
+        if (scene.pending && (scene.drew.empty() || scene.drew.front() != program)) {
+            scene.drew.erase(std::remove(scene.drew.begin(), scene.drew.end(), program), scene.drew.end());
+            scene.drew.insert(scene.drew.begin(), program);
+        }
     }
     if (info.given == scene.news + 1) return;
     info.given = scene.news + 1;
     const render_log::Mute mute;
-    // Without a picture too: on unit 0 they would meet the game's own, and a draw with a sampler of another type
-    // there is an error.
-    for (int i = 0; i < kUnits; ++i)
-        if (info.samplers[i] >= 0 && scene.firstUnit > 0) gl().uniform1i(info.samplers[i], scene.firstUnit + i);
-    const float size[4] = {float(scene.width), float(scene.height), scene.fresh ? 1.f : 0.f,
-                           float(scene.generation % 64)};
-    if (info.size >= 0) gl().uniform4fv(info.size, 1, size);
-    if (gDay.on && info.daySun >= 0) gl().uniform4fv(info.daySun, 1, gDay.sun);
-    if (gDay.on && info.dayLight >= 0) gl().uniform4fv(info.dayLight, 1, gDay.light);
-    if (info.sunMatrix >= 0) {
-        const float none[16] = {};
-        gl().uniformMatrix4fv(info.sunMatrix, 1, GL_FALSE, scene.fresh ? scene.sunMap.matrix : none);
+    giveReady(info.ready);
+    for (const auto& [location, name] : info.pictures) {
+        auto at = std::find(scene.pictures.begin(), scene.pictures.end(), name);
+        if (at == scene.pictures.end() && scene.usable && scene.pictures.size() < kPictures &&
+            scene.firstUnit > int(scene.pictures.size()) + 1) {
+            scene.pictures.push_back(name);
+            bindPictures();
+            at = scene.pictures.end() - 1;
+        }
+        // A unit of its own without a place too, as for the scene's.
+        if (scene.firstUnit > 0)
+            gl().uniform1i(location, at == scene.pictures.end()
+                                         ? scene.firstUnit
+                                         : scene.firstUnit - 1 - int(at - scene.pictures.begin()));
     }
     for (const Last& last : info.last) {
         const auto values = scene.values.find(last.name);
@@ -951,9 +833,24 @@ void binding(unsigned framebuffer) {
     }
     if (GLuint(now) != framebuffer) leaving();
 }
+unsigned frames() { return tScene.frame; }
+void bindPicturesAgain() {
+    if (!tScene.pictures.empty() && ready() && gl().currentContext() == tScene.context) bindPictures();
+}
+
 void frameEnd() {
     leaving();
-    ++tScene.frame;
+    Scene& scene = tScene;
+    ++scene.frame;
+    const auto now = std::chrono::steady_clock::now();
+    if (scene.frame == 1) scene.began = scene.was = now;
+    // An hour of them: more would leave a float no room for small steps.
+    scene.time[0] = float(std::fmod(std::chrono::duration<double>(now - scene.began).count(), 3600));
+    scene.time[1] = std::min(float(std::chrono::duration<double>(now - scene.was).count()), 0.25f);
+    scene.time[2] = float(scene.frame % 65536);
+    scene.was = now;
+    bindPicturesAgain();  // a game may use every unit there is
+    if (gTimed.load(std::memory_order_acquire)) ++scene.news;
     std::lock_guard<std::mutex> lock(gMutex);
     if (!gDay.on) return;
     passTime(gDay);

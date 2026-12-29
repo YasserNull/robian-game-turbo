@@ -60,6 +60,12 @@ internal class ShaderFields(private val json: JSONObject, private val file: Stri
         return json.keys().asSequence().associateWith { json.get(it) }
     }
 
+    /** The objects in the one of [key], by name. */
+    fun inside(key: String): Map<String, ShaderFields> {
+        if (!has(key)) return emptyMap()
+        return map(key).mapValues { (name, value) -> ShaderFields(value as? JSONObject ?: wrong("$key.$name"), file, place("$key.$name")) }
+    }
+
     fun wrong(key: String): Nothing = throw ShaderException(R.string.shader_error_field, file, place(key))
 
     private fun place(key: String) = if (path.isEmpty()) key else "$path.$key"

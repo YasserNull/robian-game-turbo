@@ -416,6 +416,50 @@ bool parse(const std::string& file, Mod& mod, std::string& error) {
                 break;
             }
             mod.files.back().edits.push_back(std::move(edit));
+        } else if (what == "pass") {  // its name
+            if (!has(2)) break;
+            Pass pass;
+            pass.name = in.bytes(words[1]);
+            mod.passes.push_back(std::move(pass));
+        } else if (const bool of = what == "draws" || what == "size" || what == "when" || what == "code"; of) {
+            if (mod.passes.empty()) {
+                in.fail("no pass for " + what);
+                break;
+            }
+            Pass& pass = mod.passes.back();
+            if (what == "draws") {  // world or frame, and what it is called unless it changes the picture
+                if (words.size() == 3) pass.output = words[2];
+                if ((words.size() != 3 && words.size() != 2) || (words[1] != "world" && words[1] != "frame"))
+                    in.fail("a wrong pass");
+                else
+                    pass.world = words[1] == "world";
+            } else if (what == "size") {  // width, height, format, 1 with mipmaps
+                if (!has(5)) break;
+                if (!readNumber(words[1], pass.width) || !readNumber(words[2], pass.height) || !(pass.width > 0) ||
+                    !(pass.height > 0))
+                    in.fail("a wrong size");
+                pass.format = words[3];
+                pass.mipmaps = words[4] == "1";
+            } else if (what == "when") {  // a setting, and values of it
+                if (words.size() < 2 || !setting(words[1])) break;
+                pass.setting = words[1];
+                pass.values.assign(words.begin() + 2, words.end());
+            } else if (has(2)) {
+                pass.text = in.bytes(words[1]);
+            }
+        } else if (what == "texture") {  // name, width, height, repeat or clamp, linear or nearest, mipmaps, pixels
+            if (!has(8)) break;
+            Texture texture;
+            texture.name = words[1];
+            texture.width = int(std::min<uint64_t>(in.number(words[2], 10), 4096));
+            texture.height = int(std::min<uint64_t>(in.number(words[3], 10), 4096));
+            texture.clamp = words[4] == "clamp";
+            texture.nearest = words[5] == "nearest";
+            texture.mipmaps = words[6] == "1";
+            texture.pixels = in.bytes(words[7]);
+            if (texture.pixels.empty() || texture.pixels.size() != size_t(texture.width) * size_t(texture.height) * 4)
+                in.fail("a wrong size of the texture " + texture.name);
+            mod.textures.push_back(std::move(texture));
         } else if (what == "end") {
             ended = true;
         } else {
@@ -492,6 +536,39 @@ bool literal(const Setting& setting, const std::string& value, std::string& text
         if (count > 1) text = "vec" + std::to_string(count) + "(" + text + ")";
     }
     return setting.kind != Setting::Kind::Toggle || number[0] != 0.f;
+}
+
+void eachText(const Mod& mod, const std::function<void(const std::string& text)>& visit) {
+    for (const auto& [hash, text] : mod.gles) visit(text);
+    for (const Patch& patch : mod.patches)
+        for (const auto& [find, with] : patch.replace) visit(with);
+    for (const EditFile& file : mod.files)
+        for (const Edit& edit : file.edits) visit(edit.text);
+    for (const Pass& pass : mod.passes) visit(pass.text);
+}
+
+std::string passSource(const Mod& mod, const Pass& pass, const Values& values) {
+    std::string source =
+        "#version 300 es\n#define ROBIAN_PASS 1\n#define ROBIAN_SCENE 1\nprecision highp float;\n"
+        "precision highp int;\nprecision highp sampler2D;\nin vec2 robian_At;\nout vec4 robian_Color;\n" +
+        pass.text + "\n";
+    addDefines(mod, values, source);
+    return source;
+}
+
+bool wantsPass(const Mod& mod, const Pass& pass, const Values& values) {
+    for (const Setting& setting : mod.settings) {
+        if (setting.id != pass.setting) continue;
+        const std::string value = valueOf(mod, setting, values);
+        if (pass.values.empty()) return value != "false" && value != "0" && value != "-";
+        const std::string all = "," + value + ",";  // a checklist has several
+        for (const std::string& one : pass.values)
+            if (value == one ||
+                (setting.kind == Setting::Kind::Flags && all.find("," + one + ",") != std::string::npos))
+                return true;
+        return false;
+    }
+    return true;
 }
 
 std::string changeSource(const std::vector<Mod>& mods, const Values& values, uint64_t hash, const std::string& stage,

@@ -7,6 +7,25 @@ namespace robian::shader_mods::scene {
 
 using Program = unsigned int;
 
+constexpr int kUnits = 3;  // the last texture units: the picture, its depth and the map of the sun
+// Where a program has the uniforms that are filled in for it, -1 without.
+struct Ready {
+    int samplers[kUnits] = {-1, -1, -1};
+    int size = -1, sunMatrix = -1, sun = -1, light = -1;
+    int camera = -1, inverse = -1, lastCamera = -1, place = -1;
+    int time = -1;
+    // Whether one of them is of the scene.
+    bool scene() const {
+        for (const int sampler : samplers)
+            if (sampler >= 0) return true;
+        return size >= 0 || sunMatrix >= 0 || sun >= 0 || light >= 0 || camera >= 0 || inverse >= 0 ||
+               lastCamera >= 0 || place >= 0;
+    }
+};
+Ready readyIn(Program program);
+// Fills them in, for the program in use.
+void give(const Ready& to);
+
 // Whether a mod's shader asks for any of it. Without one nothing here is called.
 bool wanted();
 void want();
@@ -21,5 +40,9 @@ void used(Program program);
 void leaving();
 void binding(unsigned framebuffer);
 void frameEnd();
+// Counts the ends of this thread's frames.
+unsigned frames();
+// The units of the game's shaders for the mods' own textures were used for something else.
+void bindPicturesAgain();
 
 }  // namespace robian::shader_mods::scene

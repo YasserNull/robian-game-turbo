@@ -40,6 +40,12 @@ a game. It is text, with sized blocks for code; every block is followed by a lin
     contains <bytes>, without <bytes>            words (Pattern in edit.h)
     wrap <bytes>, before-main <bytes>, start <bytes>
     replace <words> <text>                       two sizes, then the two blocks. before and after are the same
+    texture <name> <width> <height> <repeat|clamp> <linear|nearest> <mipmaps 0|1> <bytes>   RGBA, the lowest row first
+    pass <bytes>                                 a file of passes/, by its name; what follows is its own
+    draws <world|frame> [<output>]
+    size <width> <height> <format> <mipmaps 0|1>
+    when <setting> [<value>...]
+    code <bytes>
     end
 
 A file that is not exactly this is left out whole, with a line in the log.
@@ -92,6 +98,23 @@ A file that is not exactly this is left out whole, with a line in the log.
   worked out from them in nine small passes over three frames, each looking twice as far towards the sun. A shader then
   needs a single place of the map, whatever the height of the sun. The price: what stands under a bridge is in its shade
   from all sides.
+
+## Passes
+
+`passes.cpp`, over what `drawing.cpp` has of the driver.
+
+- **Two moments.** Those of the world run where the last frame's picture is taken (`take` in `scene.cpp`), with that copy as
+  their picture. Those of the frame run in the swap (`finish`), before the engine's own upscaling and effects, for a game's
+  window only: Android draws its own with GLES too.
+- **One copy, however many passes.** Those that change the picture hand it on through two textures, and only the last one
+  draws in the game's framebuffer. If all of them are off nothing is copied.
+- **The game's alpha stays**, because a window that is not opaque would be seen through. Of a framebuffer with several
+  textures only the first is drawn in.
+- **What is kept from the last frame** has a second texture, made only when something of the mod names it. It is emptied
+  when the pass has not run for some frames.
+- **The app decodes the pictures**, so there is no image decoder inside a game. They are uploaded at their first use.
+- **In the game's shaders** they are on fixed units below those of the scene, bound anew each frame. Passes use the same
+  units for a moment.
 
 ## What cannot be changed
 

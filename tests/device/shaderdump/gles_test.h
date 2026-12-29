@@ -66,6 +66,7 @@ inline void* driverFunction(const char* name) {
     X(PFNGLBINDRENDERBUFFERPROC, glBindRenderbuffer)                             \
     X(PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC, glRenderbufferStorageMultisample) \
     X(PFNGLFRAMEBUFFERRENDERBUFFERPROC, glFramebufferRenderbuffer)               \
+    X(PFNGLBLITFRAMEBUFFERPROC, glBlitFramebuffer)                               \
     X(PFNGLDELETEFRAMEBUFFERSPROC, glDeleteFramebuffers)                         \
     X(PFNGLDELETERENDERBUFFERSPROC, glDeleteRenderbuffers)
 struct Gles {

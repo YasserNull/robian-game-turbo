@@ -1,4 +1,5 @@
 #include "shadermods.h"
+#include "passes.h"
 #include "scene.h"
 #include "state.h"
 #include <android/log.h>
@@ -7,6 +8,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <set>
 
 namespace robian::shader_mods {
 namespace {
@@ -41,25 +43,33 @@ bool load(const std::string& path, const std::string& id, Mod& mod) {
         log(ANDROID_LOG_ERROR, "%s is left out: its file is %s's", id.c_str(), mod.id.c_str());
         return false;
     }
-    log(ANDROID_LOG_INFO, "%s: %zu GLES shaders, %zu Vulkan shaders, %zu patches, %zu settings", id.c_str(),
-        mod.gles.size(), mod.spirv.size(), mod.patches.size() + mod.files.size(), mod.settings.size());
+    log(ANDROID_LOG_INFO,
+        "%s: %zu GLES shaders, %zu Vulkan shaders, %zu patches, %zu passes, %zu textures, "
+        "%zu settings",
+        id.c_str(), mod.gles.size(), mod.spirv.size(), mod.patches.size() + mod.files.size(), mod.passes.size(),
+        mod.textures.size(), mod.settings.size());
     return true;
 }
 
 // Whether a shader of |mod| names something scene.h gives.
 bool asksForScene(const Mod& mod) {
-    const auto asks = [](const std::string& text) {
-        return text.find("robian_") != std::string::npos || text.find("//robian-scene-end") != std::string::npos;
-    };
-    for (const auto& [hash, text] : mod.gles)
-        if (asks(text)) return true;
-    for (const Patch& patch : mod.patches)
-        for (const auto& [find, with] : patch.replace)
-            if (asks(with)) return true;
-    for (const EditFile& file : mod.files)
-        for (const Edit& edit : file.edits)
-            if (asks(edit.text)) return true;
-    return false;
+    const auto has = [](const std::string& text, const char* part) { return text.find(part) != std::string::npos; };
+    std::set<const std::string*> own;
+    for (const Pass& pass : mod.passes) {
+        if (pass.world) return true;
+        own.insert(&pass.text);
+    }
+    bool asks = false;
+    eachText(mod, [&](const std::string& text) {
+        if (own.count(&text))
+            for (const char* part :
+                 {"robian_Scene", "robian_Sun", "robian_Light", "robian_Camera", "robian_LastCamera"})
+                asks |= has(text, part);
+        else
+            asks |= has(text, "robian_") || has(text, "//robian-scene-end") || has(text, "//robian-camera") ||
+                    has(text, "//robian-world");
+    });
+    return asks;
 }
 
 // Fills in the values of |uniforms|, in the order the mods and their settings name them. True when one changed.
@@ -108,7 +118,7 @@ void start(const Options& options) {
         if (!validId(id)) {
             log(ANDROID_LOG_WARN, "\"%s\" is no mod's id", id.c_str());
         } else if (load(options.files + id, id, mod)) {
-            gles |= !mod.gles.empty() || !mod.patches.empty() || !mod.files.empty();
+            gles |= !mod.gles.empty() || !mod.patches.empty() || !mod.files.empty() || !mod.passes.empty();
             vulkan |= !mod.spirv.empty();
             if (asksForScene(mod)) scene::want();
             made->mods.push_back(std::move(mod));
@@ -118,7 +128,9 @@ void start(const Options& options) {
         delete made;
         return;
     }
+    made->now = made->values;
     setUniforms(made->mods, made->values, made->uniforms);
+    passes::start(made->mods);
     gState.store(made, std::memory_order_release);
     gGles.store(gles, std::memory_order_release);
     gVulkan.store(vulkan, std::memory_order_release);
@@ -133,7 +145,10 @@ void applyValues(const std::string& values) {
     State* running = state();
     if (!running) return;
     std::lock_guard<std::mutex> lock(running->mutex);
-    if (setUniforms(running->mods, parseValues(values), running->uniforms))
+    Values now = parseValues(values);
+    const bool changed = now != running->now;
+    running->now = std::move(now);
+    if (setUniforms(running->mods, running->now, running->uniforms) || changed)
         running->generation.fetch_add(1, std::memory_order_release);
 }
 

@@ -98,7 +98,8 @@ const std::string kReplaced = game("replaced"), kPatched = game("patched", "0.5,
                   kBadCompile = game("bad compile", "0, 0, 1"), kBadLink = game("bad link", "0, 0, 1"),
                   kSeparable = game("separable"), kBadSeparable = game("bad separable", "0, 0, 1"),
                   kUntouched = game("untouched", "0, 1, 1"), kTypes = game("types"), kScene = game("scene"),
-                  kInterface = game("interface", "1, 1, 1"), kSun = game("sun"), kSky = game("sky"), kDay = game("day");
+                  kInterface = game("interface", "1, 1, 1"), kSun = game("sun"), kSky = game("sky"), kDay = game("day"),
+                  kReader = game("reader"), kWorld = game("world");
 // A game's own, with a camera.
 const std::string kPlaced =
     "#version 300 es\nuniform vec4 camera[4];\nuniform vec4 sun;\nuniform vec4 plane;\nout highp vec3 at;\nout highp vec4 light;\n"
@@ -494,6 +495,140 @@ std::string sunMap(const Gles& gl) {
     return "";
 }
 
+uint32_t pixelAt(const Gles& gl, int x, int y) {
+    uint8_t p[4] = {};
+    gl.glReadPixels_(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p);
+    return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
+}
+std::string expectAt(const Gles& gl, int x, int y, int r, int g, int b) {
+    const uint32_t p = pixelAt(gl, x, y);
+    const std::string wrong = expect(text(p >> 24, p >> 16 & 255, p >> 8 & 255), r, g, b);
+    return wrong.empty() ? "" : "at " + std::to_string(x) + "," + std::to_string(y) + " " + wrong;
+}
+
+// Passes over the whole frame, in a game none of whose shaders is changed.
+std::string framePasses(const Gles& gl) {
+    namespace mods = robian::shader_mods;
+    if (!mods::wantsFrame()) return "no mod wants the frame";
+    const GLuint own = linked(gl, kVertex, game("under the passes", "0.2, 0.4, 0.6"));
+    const Target target(gl, 64, 32, GL_DEPTH_COMPONENT16, 0);
+    gl.glEnable_(GL_DEPTH_TEST);
+    gl.glDepthFunc_(GL_NEVER);
+    gl.glEnable_(GL_BLEND);
+    gl.glEnable_(GL_SCISSOR_TEST);
+    gl.glScissor_(3, 3, 4, 4);
+    gl.glActiveTexture_(GL_TEXTURE5);
+    const auto frame = [&] {
+        gl.glDisable_(GL_SCISSOR_TEST);
+        gl.glDisable_(GL_DEPTH_TEST);
+        gl.glDisable_(GL_BLEND);
+        gl.glViewport_(0, 0, 64, 32);
+        gl.glUseProgram_(own);
+        gl.glDrawArrays_(GL_TRIANGLES, 0, 3);
+        gl.glEnable_(GL_SCISSOR_TEST);
+        gl.glEnable_(GL_DEPTH_TEST);
+        gl.glEnable_(GL_BLEND);
+        gl.glViewport_(1, 2, 3, 4);
+        mods::frame();
+        mods::finish(target.framebuffer, 64, 32);
+    };
+    // Off by its setting: the picture is the game's.
+    mods::applyValues(std::string(kStartValues) + ";passes/on false");
+    frame();
+    if (const std::string wrong = expectAt(gl, 5, 5, 51, 102, 153); !wrong.empty()) return "off: " + wrong;
+    mods::applyValues(std::string(kStartValues) + ";passes/on true");
+    // The second of two that change the picture swaps red and blue, after the first took the green out. Bottom left
+    // is the red of the mod's texture.
+    for (int i = 1; i <= 3; ++i) {
+        frame();
+        if (const GLenum error = gl.glGetError_()) return "error " + std::to_string(error);
+        std::string wrong = expectAt(gl, 48, 24, 153, 0, 51);
+        if (wrong.empty()) wrong = expectAt(gl, 8, 8, 255, 0, 0);
+        if (wrong.empty()) wrong = expectAt(gl, 8, 24, 0, 255, 0);
+        // What is kept: one more each frame, of 10
+        if (wrong.empty()) wrong = expectAt(gl, 40, 4, 25.5 * i, 25.5 * (i - 1), 255);
+        if (!wrong.empty()) return "frame " + std::to_string(i) + ": " + wrong;
+    }
+    GLint box[4], view[4], active = 0, program = 0, bound = 0, depth = 0;
+    gl.glGetIntegerv_(GL_SCISSOR_BOX, box);
+    gl.glGetIntegerv_(GL_VIEWPORT, view);
+    gl.glGetIntegerv_(GL_ACTIVE_TEXTURE, &active);
+    gl.glGetIntegerv_(GL_CURRENT_PROGRAM, &program);
+    gl.glGetIntegerv_(GL_DRAW_FRAMEBUFFER_BINDING, &bound);
+    gl.glGetIntegerv_(GL_DEPTH_FUNC, &depth);
+    if (box[0] != 3 || view[0] != 1 || view[3] != 4 || active != GL_TEXTURE5 || GLuint(program) != own ||
+        GLuint(bound) != target.framebuffer || depth != GL_NEVER || !gl.glIsEnabled_(GL_BLEND) ||
+        !gl.glIsEnabled_(GL_SCISSOR_TEST) || !gl.glIsEnabled_(GL_DEPTH_TEST))
+        return "the game's state is not as it was";
+    // A setting of a pass follows while the game runs, and what was kept goes after a rest.
+    mods::applyValues(std::string(kStartValues) + ";passes/on true;passes/bright 0.5");
+    for (int i = 0; i < 6; ++i) mods::frame();
+    frame();
+    std::string wrong = expectAt(gl, 48, 24, 76, 0, 25);
+    if (wrong.empty()) wrong = expectAt(gl, 40, 4, 25, 0, 255);
+    if (!wrong.empty()) return "after a rest: " + wrong;
+    if (!logged("passes/40-broken.glsl; it is left out")) return "no line about the broken pass";
+    if (!logged("is passes/40-broken.glsl:3")) return "no line about where it is broken";
+    // A shader of the game can use a texture and a pass's picture too.
+    gl.glDisable_(GL_SCISSOR_TEST);
+    gl.glDisable_(GL_DEPTH_TEST);
+    gl.glDisable_(GL_BLEND);
+    const GLuint reader = linked(gl, kVertex, kReader);
+    if (!linkedWell(gl, reader)) return "the reader does not link";
+    if (wrong = expect(drawnBy(gl, reader), 0, 255, 25); !wrong.empty()) return "in the game's shader: " + wrong;
+    mods::frame();
+    if (wrong = expect(drawnBy(gl, reader), 0, 255, 25); !wrong.empty()) return "a frame later: " + wrong;
+    gl.glDepthFunc_(GL_LESS);
+    mods::applyValues(kStartValues);
+    return "";
+}
+
+// A pass between the world and the interface, on a framebuffer with samples, with the camera of the game.
+std::string worldPasses(const Gles& gl) {
+    namespace mods = robian::shader_mods;
+    mods::applyValues(std::string(kStartValues) + ";passes/world true");
+    const GLuint world = linked(gl, kPlaced, kWorld), interface_ = linked(gl, kVertex, kInterface);
+    if (!linkedWell(gl, world)) return "the world does not link";
+    for (const int samples : {0, 4}) {
+        const std::string named = std::to_string(samples) + " samples: ";
+        const Target target(gl, 64, 64, GL_DEPTH_COMPONENT24, samples);
+        const Target seen(gl, 64, 64, GL_DEPTH_COMPONENT24, 0);
+        for (int i = 0; i < 6; ++i) {
+            gl.glBindFramebuffer_(GL_FRAMEBUFFER, target.framebuffer);
+            gl.glViewport_(0, 0, 64, 64);
+            gl.glEnable_(GL_DEPTH_TEST);
+            gl.glClearColor_(0, 0, 0, 1);
+            gl.glClear_(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            gl.glUseProgram_(world);
+            // 100 metres up and i along x, looking down -z
+            const float a = -500.1f / 499.9f, b = -100.f / 499.9f;
+            const float camera[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, a, -1, -float(i), -100, b, 0};
+            gl.glUniform4fv_(gl.glGetUniformLocation_(world, "camera"), 4, camera);
+            gl.glUniform4f_(gl.glGetUniformLocation_(world, "plane"), 40, 100, -30, 1);
+            gl.glDrawArrays_(GL_TRIANGLES, 0, 3);
+            gl.glUseProgram_(interface_);
+            gl.glViewport_(0, 0, 16, 16);
+            gl.glDrawArrays_(GL_TRIANGLES, 0, 3);
+            gl.glViewport_(0, 0, 64, 64);
+            gl.glBindFramebuffer_(GL_READ_FRAMEBUFFER, target.framebuffer);
+            gl.glBindFramebuffer_(GL_DRAW_FRAMEBUFFER, seen.framebuffer);
+            gl.glBlitFramebuffer_(0, 0, 64, 64, 0, 0, 64, 64, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            gl.glBindFramebuffer_(GL_FRAMEBUFFER, seen.framebuffer);
+            // The place of the camera, where a point is in the world, and how far the camera went
+            std::string wrong = expectAt(gl, 48, 40, 51 + 5 * i, 255, i ? 255 : 0);
+            if (wrong.empty()) wrong = expectAt(gl, 4, 4, 255, 255, 255);
+            if (wrong.empty())
+                if (const GLenum error = gl.glGetError_()) wrong = "error " + std::to_string(error);
+            if (!wrong.empty()) return named + "frame " + std::to_string(i) + ": " + wrong;
+            mods::frame();
+        }
+        for (int i = 0; i < 40; ++i) mods::frame();
+    }
+    gl.glDisable_(GL_DEPTH_TEST);
+    mods::applyValues(kStartValues);
+    return "";
+}
+
 // The clock of a mod's day: set by its setting, going on with the frames, standing at 0 minutes.
 std::string day(const Gles& gl) {
     const GLuint program = linked(gl, kVertex, kDay);
@@ -609,6 +744,64 @@ std::vector<TestMod> glesMods() {
                     modded("color = robian_last_camera[0];", "uniform vec4 robian_last_camera[4];\n"))
              .block(gles + hashOf(kInterface), modded("color = vec4(1);") + "//robian-scene-end\n")
              .end()},
+        {"passes",
+         Plan("passes")
+             .line("setting on toggle false 0 1")
+             .line("setting world toggle false 0 1")
+             .line("setting bright float 1 0 1")
+             .line("uniform bright u_bright")
+             .block(gles + hashOf(kReader), modded("color = vec4(texture(robian_Texture_dots, vec2(0.25, 0.75)).xy,"
+                                                   " texture(robian_Pass_count, vec2(0.5)).r, 1);",
+                                                   "uniform highp sampler2D robian_Texture_dots, robian_Pass_count;\n"))
+             .block(gles + hashOf(kWorld),
+                    modded("color = vec4(0, 0, 0, 1);", "//robian-camera camera\n//robian-world\n"))
+             .block("texture dots 2 2 clamp nearest 0",
+                    std::string("\xff\0\0\xff\0\0\xff\xff\0\xff\0\xff\0\0\0\xff", 16))
+             .block("pass", "passes/10-count.glsl")
+             .line("draws frame count")
+             .line("size 0.5 0.5 rgba16f 1")
+             .line("when on")
+             .block("code",
+                    "uniform sampler2D robian_Last_count;\n"
+                    "void main() { robian_Color = texture(robian_Last_count, robian_At) + vec4(0.1); }")
+             .block("pass", "passes/20-no-green.glsl")
+             .line("draws frame")
+             .line("when on")
+             .block(
+                 "code",
+                 "uniform sampler2D robian_Picture;\nuniform float u_bright;\n"
+                 "void main() { robian_Color = texture(robian_Picture, robian_At) * vec4(u_bright, 0, u_bright, 1); }")
+             .block("pass", "passes/30-swap.glsl")
+             .line("draws frame")
+             .line("when on")
+             .block(
+                 "code",
+                 "uniform sampler2D robian_Picture, robian_Texture_dots, robian_Pass_count, robian_Last_count;\n"
+                 "uniform vec4 robian_Size;\nuniform vec3 robian_Time;\n"
+                 "void main() {\n    robian_Color = texture(robian_Picture, robian_At).bgra;\n"
+                 "    robian_Color.a = 0.0;\n"
+                 "    if (robian_At.x < 0.25) robian_Color = texture(robian_Texture_dots, vec2(0.25, robian_At.y));\n"
+                 "    else if (robian_At.y < 0.25 && robian_Time.x >= 0.0) robian_Color = "
+                 "vec4(texture(robian_Pass_count, robian_At).r, texture(robian_Last_count, robian_At).r,"
+                 " robian_Size.xy == vec2(64, 32), 1);\n}")
+             .block("pass", "passes/40-broken.glsl")
+             .line("draws frame")
+             .line("when on")
+             .block("code",
+                    "//robian-line passes/40-broken.glsl 1\n\nvoid main() {\n    robian_Color = vec4(nothing);\n}")
+             .block("pass", "passes/50-world.glsl")
+             .line("draws world")
+             .line("when world")
+             .block(
+                 "code",
+                 "uniform sampler2D robian_SceneDepth;\nuniform mat4 robian_CameraInverse, robian_Camera, robian_LastCamera;\n"
+                 "uniform vec4 robian_CameraPlace;\n"
+                 "void main() {\n    float depth = texture(robian_SceneDepth, robian_At).r;\n"
+                 "    vec4 at = robian_CameraInverse * vec4(vec3(robian_At, depth) * 2.0 - 1.0, 1);\n    at /= at.w;\n"
+                 "    robian_Color = vec4(0.2 + robian_CameraPlace.x * 0.02,"
+                 " abs(at.z + 30.0) < 0.3 && abs(robian_CameraPlace.y - 100.0) < 0.01,"
+                 " abs(robian_LastCamera[3].x - robian_Camera[3].x - 1.0) < 0.01, 1);\n}")
+             .end()},
         {"bad", Plan("bad")
                     .block(gles + hashOf(kBadSeparable), modded("color = vec4(nothing, 1);"))
                     .block(gles + hashOf(kBadLink), modded("color = vec4(missing, 1);", "in vec3 missing;\n"))
@@ -634,6 +827,8 @@ std::vector<Check> glesChecks() {
             {"gles/last-frame", inContext(lastFrame)},
             {"gles/map-of-the-sun", inContext(sunMap)},
             {"gles/day", inContext(day)},
+            {"gles/passes-over-the-frame", inContext(framePasses)},
+            {"gles/passes-over-the-world", inContext(worldPasses)},
             {"gles/two-contexts", inContext(otherContexts)},
             {"gles/gles2", inContext(gles2, 2)}};
 }

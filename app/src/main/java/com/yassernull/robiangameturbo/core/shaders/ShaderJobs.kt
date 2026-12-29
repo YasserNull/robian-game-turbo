@@ -60,7 +60,7 @@ internal object ShaderJobs {
     fun import(context: Context, game: String, zip: Uri?) = run(context, game, zip, Intent.FLAG_GRANT_READ_URI_PERMISSION) { app, file ->
         val mods = folder(app, game)
         val before = mods.list().map { it.id }
-        val mod = (app.contentResolver.openInputStream(file) ?: throw IOException("$file cannot be opened")).use(mods::add)
+        val mod = (app.contentResolver.openInputStream(file) ?: throw IOException("$file cannot be opened")).use { mods.add(it, ::decodeShaderPicture) }
         ShaderMessage(game, if (mod.id in before) R.string.shader_updated else R.string.shader_added, false, mod.name)
     }
 

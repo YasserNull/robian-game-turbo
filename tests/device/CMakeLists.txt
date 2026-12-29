@@ -27,7 +27,7 @@ set(WRAPPER_SOURCES
     renderlog/renderlog.cpp renderlog/driver.cpp renderlog/gles.cpp renderlog/egl.cpp
     shaderdump/shaderdump.cpp shaderdump/store.cpp shaderdump/gles.cpp
     shadermods/shadermods.cpp shadermods/mod.cpp shadermods/edit.cpp shadermods/gles.cpp
-    shadermods/scene.cpp)
+    shadermods/drawing.cpp shadermods/scene.cpp shadermods/passes.cpp)
 set(WRAPPER_VULKAN_SOURCES
     renderlog/vulkan.cpp renderlog/vulkan_map.cpp shaderdump/vulkan.cpp shadermods/vulkan.cpp)
 list(TRANSFORM WRAPPER_SOURCES PREPEND "${REPO_ROOT}/engine/")

@@ -27,7 +27,8 @@ rename a file**.
 
 ## 2. Change them
 
-There are two ways, and a mod can use both: whole files, and patches.
+There are two ways, and a mod can use both: whole files, and patches. To change the finished picture and not the objects in
+it, as bloom, a colour grade or anti-aliasing do, you need neither: see [passes](#6-draw-over-the-whole-picture).
 
 **A whole file.** Edit `gles/source/<hash>.<stage>.glsl` or `vulkan/spirv/<hash>.spv` and keep its name. Files you did not
 change are left out by themselves, so you can zip the whole export again; deleting them keeps the mod small.
@@ -208,7 +209,8 @@ Every row can have:
 
 ### Tie a setting to the shaders
 
-Each setting goes to at least one of these (a checklist can have the macros of its options instead), with the name you use in your code:
+Each setting goes to at least one of these (a checklist can have the macros of its options
+instead, and one that a pass has in its `//! when` needs nothing else), with the name you use in your code:
 
 | | In the shader | Changes |
 |---|---|---|
@@ -243,7 +245,11 @@ shaders of a mod can declare any of these, and the engine fills them in. OpenGL 
 | `uniform highp vec4 robian_last_NAME[4];` | what the game's uniform `NAME` was in that frame, of the same type. Give it the game's camera matrix to find a point of the world in the last picture |
 | `uniform highp sampler2D robian_SunMap;` | for each place, seen from above, the height up to which it is in the shade, as depth |
 | `uniform highp mat4 robian_SunMatrix;` | from the world to that map: `xy` in the texture, `z` its depth. One metre higher is 1/16384 less, and what is deeper than the map says is in the shade. `[3][3]` is 0 while there is none |
-
+| `uniform highp mat4 robian_Camera;` | the matrix of the camera, from the world to the picture. `robian_CameraInverse` goes back, and `robian_LastCamera` is that of the frame before. They need `//robian-camera` or `//robian-sun-map`, below |
+| `uniform highp vec4 robian_CameraPlace;` | `xyz` where the camera is, `w` 1 when that is known |
+| `uniform highp vec3 robian_Time;` | `x` seconds since the start, from 0 again after an hour, `y` seconds the last frame took, `z` counts frames |
+| `uniform highp sampler2D robian_Texture_NAME;` | a [texture of your own](#7-your-own-textures) |
+| `uniform highp sampler2D robian_Pass_NAME;` | what a [pass](#6-draw-over-the-whole-picture) drew. In one shader of the game at most 8 of these two |
 | `uniform highp vec4 robian_Sun;` | `xyz` the way to the sun of the mod's own day, `w` the hour, 0 to 24 |
 | `uniform highp vec4 robian_Light;` | the same for what shines now, the sun or the moon across from it. `w` is 1 for the sun |
 
@@ -253,7 +259,7 @@ the phone's driver cannot copy the frame.
 Put all of it between `#ifdef ROBIAN_SCENE` and `#endif`. An app older than this does not define the macro, and a sampler
 nobody sets can keep the object from being drawn.
 
-Three comments tell the engine about the game. They are read in the shaders the mod changes:
+Comments tell the engine about the game. They are read in the shaders the mod changes:
 
 - `//robian-scene-end` in the shaders of the game's buttons and text: the picture is taken before the first of them draws.
   Without it the picture is taken when the game clears the depth, changes its framebuffer or ends the frame, and may show
@@ -262,17 +268,100 @@ Three comments tell the engine about the game. They are read in the shaders the 
   camera (a `mat4` or `vec4[4]`) and for the way to the sun, and how many metres above the camera things begin to count.
   The map is filled from what the camera has seen and kept while the player moves on, 160 metres around. Moving things
   would leave a trail, so choose a height above the cars. The world must be in metres with y up.
+- `//robian-camera NAME`: the name of the game's uniform for the matrix of the camera, a `mat4` or `vec4[4]`. In Unity games
+  it is mostly `hlslcc_mtx4x4unity_MatrixVP`.
+- `//robian-world` in a shader that draws the world and declares nothing of the table. A pass before the interface needs to
+  know when the world is drawn.
 - `//robian-day HOUR MINUTES` for a game without a sun that moves: the uniforms of two of the mod's settings, the hour and
   how many minutes a whole day takes. 0 minutes stops the clock, and a new hour sets it. `robian_Sun` and `robian_Light`
   follow. To light the game with them, put `#define _WorldSpaceLightPos0 robian_Light` between the game's uniforms and
   its `main`, and name `robian_Light` as the `SUN` of the map. Both are 0 in an app older than this.
 
-## 6. Zip it
+## 6. Draw over the whole picture
+
+A file of the folder `passes/` is a fragment shader of your own that runs over the whole picture: bloom, anti-aliasing, a
+colour grade, depth of field, drops on the lens. It needs OpenGL ES 3.0 and nothing of the game's shaders, so a pass at the
+end of the frame works in every such game.
+
+`passes/50-warm.glsl`
+
+```glsl
+//! when warm
+uniform sampler2D robian_Picture;
+uniform float u_warmth;
+void main() {
+    vec3 color = texture(robian_Picture, robian_At).rgb;
+    robian_Color = vec4(color * mix(vec3(1.0), vec3(1.1, 1.0, 0.85), u_warmth), 1.0);
+}
+```
+
+`robian_At` is the place in the picture, 0 to 1 from the bottom left, and `robian_Color` is what you draw. `#version`, the
+precisions and these two are there already, and so are the macros of your settings. `#include "lib/..."` works as in patches.
+
+| | |
+|---|---|
+| `//! at frame` | at the end of the frame, over the game's buttons too. This is the default |
+| `//! at world` | over the world, before the buttons. The mod must also have `//robian-scene-end` in the shaders of the interface, and something of [the last frame](#5-use-the-last-frame), or `//robian-world`, in those of the world |
+| `//! output NAME` | it draws in a texture of its own, for the passes after it. Without this line it changes the picture |
+| `//! size 0.5` | how large that texture is: up to 4 it is a part of the picture's size, above that pixels. Two numbers are width and height |
+| `//! format rgba16f` | `rgba8` (the default), `rgb10a2`, `r8`, `rg8`, `rgba16f`, `rg16f`, `r16f`, `r11g11b10f`. A phone that cannot draw in it uses `rgba8` |
+| `//! mipmaps` | makes mipmaps of it, for `textureLod`. The smallest is the average of the picture |
+| `//! when SETTING` | it only draws while this setting is on, and costs nothing otherwise. `//! when quality high ultra` is for those options. Followed while the game runs |
+
+A pass can declare everything of the table of the last frame, which in a pass at the world is **this** frame, and:
+
+| Declare | What it is |
+|---|---|
+| `uniform sampler2D robian_Picture;` | the picture, with what the passes before it changed |
+| `uniform sampler2D robian_Pass_NAME;` | what the pass with this output drew |
+| `uniform sampler2D robian_Last_NAME;` | what it drew in the frame before. In the first frame, and after a menu, all of it is 0 |
+| `uniform vec4 robian_Size;` | `xy` the size of what it draws in, in pixels, `zw` one pixel of it in `robian_At` |
+
+They draw in the order of their names, those of the world first. Bloom is three: `10-bright.glsl` with `//! output bright` and
+`//! size 0.25`, `20-blur.glsl` with `//! output blur`, and `30-add.glsl`, which adds `robian_Pass_blur` to `robian_Picture`.
+
+**Memory between frames.** A pass that reads its own `robian_Last_NAME` can mix it with what is new, to smooth noisy shadows
+or reflections over some frames. Where the camera moves, find the place a point had before:
+
+```glsl
+//! at world
+//! output smooth
+//! format rgba16f
+uniform sampler2D robian_SceneColor, robian_SceneDepth, robian_Last_smooth;
+uniform mat4 robian_CameraInverse, robian_LastCamera;
+void main() {
+    vec4 now = vec4(texture(robian_SceneColor, robian_At).rgb, 1.0);
+    vec4 world = robian_CameraInverse * vec4(vec3(robian_At, texture(robian_SceneDepth, robian_At).r) * 2.0 - 1.0, 1.0);
+    vec4 before = robian_LastCamera * (world / world.w);
+    vec2 at = before.xy / before.w * 0.5 + 0.5;
+    vec4 last = texture(robian_Last_smooth, at);
+    bool seen = last.a > 0.0 && at == clamp(at, 0.0, 1.0);
+    robian_Color = seen ? mix(last, now, 0.1) : now;
+}
+```
+
+**What it costs.** A phone's GPU pays for every pixel of every pass, and for a copy of the picture. Blur in a quarter of the
+size, put what you can in one pass, and give each effect a switch with `//! when`. At most 8 samplers in a pass, without
+those of the scene.
+
+## 7. Your own textures
+
+Put noise, a colour table or a picture of rain drops in the folder `textures/`, as png, jpg or webp of up to 2048 pixels a
+side. `textures/noise.png` is `uniform sampler2D robian_Texture_noise;` in every shader the mod changes, and in passes. The
+bottom of the picture is at y 0. It repeats and is smooth between its pixels, unless `manifest.json` says something else:
+
+```json
+"textures": { "noise": { "wrap": "clamp", "filter": "nearest", "mipmaps": true } }
+```
+
+All of them together may have 32 MB of pixels, 4 bytes each: they stay in the game's memory.
+
+## 8. Zip it
 
 `manifest.json` stands at the top of the zip, or in one folder that holds everything, so the zip GitHub or GitLab makes of a
-repository can be imported as it is. A readme, a license and pictures may be in it, and are not kept.
+repository can be imported as it is. A readme and a license may be in it, and are not kept.
 
-    zip -r my-mod.zip manifest.json config.json patches lib gles vulkan
+    zip -r my-mod.zip manifest.json config.json patches passes lib textures images gles vulkan
 
 Everything else is refused: native libraries, dex files, scripts, and compiled shaders that are not the game's own. The
 import says which file, line or field is wrong.
@@ -287,10 +376,11 @@ message. From a computer, or on a phone with root:
 
 | Line | Meaning |
 |---|---|
-| `my-mod: 3 GLES shaders, 0 Vulkan shaders, 1 patches, 2 settings` | it was read. No such line: it is off, or the game was not restarted |
+| `my-mod: 3 GLES shaders, 0 Vulkan shaders, 1 patches, 2 passes, 1 textures, 2 settings` | it was read. No such line: it is off, or the game was not restarted |
 | `my-mod: replaced gles <hash> fragment` | your file is in use |
 | `my-mod: patches/10-grain.glsl in gles <hash> fragment` | your patch is in use. Those of the manifest have a number: `patch 1` |
 | `my-mod: patches/10-grain.glsl fits gles <hash> fragment, which has no "..."` | the words of a change are not in that shader |
+| `my-mod: passes/50-warm.glsl draws on the frame` | your pass is in use. If the driver refuses it, the next lines say why, and only this pass is left out |
 | `... the driver refuses the changed shader; the game gets its own:` | a mistake in the code. The driver's message comes next, then each line it means with its place in your files: `line 212, lib/noise.glsl:2: ...` |
 | `uniform ... a setting cannot be a uniform of type ...` | use one of the types above |
 

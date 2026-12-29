@@ -26,17 +26,17 @@ internal class ShaderFolder(settings: File, private val packageName: String) {
     /** The mods added to the game, by name. One whose files are broken is left out. */
     fun list(): List<ShaderMod> = mods.listFiles().orEmpty().filter { File(plans, it.name).isFile }.mapNotNull { one ->
         runCatching {
-            ShaderMod.parse(File(one, ShaderMod.MANIFEST).readText(), File(one, ShaderMod.CONFIG).takeIf(File::isFile)?.readText()).takeIf { it.id == one.name }
+            ShaderMod.parse(File(one, ShaderMod.MANIFEST).readText(), File(one, ShaderMod.CONFIG).takeIf(File::isFile)?.readText(), asked = null).takeIf { it.id == one.name }
         }.getOrNull()
     }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 
-    /** Adds the mod of a zip, or puts it in the place of the one with its id. */
-    fun add(zip: InputStream): ShaderMod {
+    /** Adds the mod of a zip, or puts it in the place of the one with its id. [decode] reads its textures. */
+    fun add(zip: InputStream, decode: (ByteArray) -> ShaderPicture?): ShaderMod {
         make(plans)
         val copy = File(folder, ".import.zip")
         val read = try {
             copy(zip, copy)
-            ShaderPackage.read(copy, packageName)
+            ShaderPackage.read(copy, packageName, decode)
         } finally {
             copy.delete()
         }

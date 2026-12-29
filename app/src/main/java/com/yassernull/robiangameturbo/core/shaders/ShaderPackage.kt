@@ -20,6 +20,8 @@ internal class ShaderPackage(
     val gles: Map<String, ByteArray>,
     val spirv: Map<String, ByteArray>,
     val files: List<ShaderFile> = emptyList(),
+    val passes: List<ShaderPass> = emptyList(),
+    val textures: List<ShaderTexture> = emptyList(),
     /** The pictures its settings page shows, by path. */
     val images: Map<String, ByteArray> = emptyMap(),
 ) {
@@ -31,9 +33,12 @@ internal class ShaderPackage(
         private const val MOST_TEXT = 2 shl 20
         private const val MOST_CODE_FILES = 512
         private const val PATCHES = "patches/"
-        private val CODE = Regex("(patches|lib)(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+\\.glsl")
-        private val OWN = setOf("gles", "vulkan", "patches", "lib", "images")
+        private const val PASSES = "passes/"
+        private val CODE = Regex("(patches|passes|lib)(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+\\.glsl")
+        private val OWN = setOf("gles", "vulkan", "patches", "passes", "lib", "images", "textures")
         private val IMAGE = Regex("images/[^/]+")
+        private val TEXTURE = Regex("textures/([^/]+)\\.(png|jpg|jpeg|webp)")
+        private const val MOST_TEXTURE = 8 shl 20
         private const val MOST_IMAGE = 2 shl 20
         private const val MOST_IMAGES = 16 shl 20
         private val GLES = Regex("gles/source/([0-9a-f]{16})\\.(${(ShaderMod.STAGES + "unknown").joinToString("|")})\\.glsl")
@@ -47,8 +52,8 @@ internal class ShaderPackage(
         private val DOCUMENT = Regex("(.*/)?(index\\.tsv|(README|LICENSE|LICENCE|COPYING|CHANGELOG)[^/]*|[^/]+\\.(md|txt|png|jpg|jpeg|webp|gif))|\\.git[^/]*(/.*)?", RegexOption.IGNORE_CASE)
         private val NATIVE = Regex(".*\\.(so|dex|jar|apk|apks|aar|odex|oat|elf|exe|dll|dylib|sh|py|js|lua)(\\..*)?", RegexOption.IGNORE_CASE)
 
-        /** Reads a mod for [packageName]. Anything that is not as it must be is a [ShaderException]. */
-        fun read(zip: File, packageName: String): ShaderPackage {
+        /** Reads a mod for [packageName], its textures with [decode]. Anything that is not as it must be is a [ShaderException]. */
+        fun read(zip: File, packageName: String, decode: (ByteArray) -> ShaderPicture?): ShaderPackage {
             val files = Files()
             try {
                 // From its table of contents, which a file cut short does not have.
@@ -60,7 +65,7 @@ internal class ShaderPackage(
                 throw ShaderException(R.string.shader_error_zip)
             }
             if (files.count == 0) throw ShaderException(R.string.shader_error_zip)
-            return files.toPackage(packageName)
+            return files.toPackage(packageName, decode)
         }
 
         private fun decode(name: String, bytes: ByteArray): String = try {
@@ -94,6 +99,7 @@ internal class ShaderPackage(
         private val spirv = LinkedHashMap<String, ByteArray>()
         private val texts = HashMap<String, String>()
         private val images = HashMap<String, ByteArray>()
+        private val textures = java.util.TreeMap<String, Pair<String, ByteArray>>()
         private val code = java.util.TreeMap<String, String>()
         private var folder: String? = null
 
@@ -112,6 +118,7 @@ internal class ShaderPackage(
                 }
                 CODE.matches(name) -> addCode(name, read(zip, entry, MOST_TEXT, true).first)
                 shader != null -> addShader(name, shader.groupValues[1], read(zip, entry, MOST_SHADERS, true))
+                TEXTURE.matches(name) -> addTexture(name, TEXTURE.matchEntire(name)!!.groupValues[1], read(zip, entry, MOST_TEXTURE, true).first)
                 IMAGE.matches(name) && DOCUMENT.matches(name) -> addImage(name, read(zip, entry, MOST_IMAGE, true).first)
                 compiled != null -> if (read(zip, entry, Int.MAX_VALUE, false).second != compiled.groupValues[1]) throw ShaderException(R.string.shader_error_compiled, name)
                 NATIVE.matches(name) -> throw ShaderException(R.string.shader_error_native, full)
@@ -128,6 +135,30 @@ internal class ShaderPackage(
             }
             val inside = folder.orEmpty()
             return if (inside.isNotEmpty() && full.startsWith(inside)) full.removePrefix(inside) else full
+        }
+
+        private fun addTexture(file: String, name: String, bytes: ByteArray) {
+            // Its name is one in a shader, and there it has no ending.
+            if (!ShaderPass.NAME.matches(name) || textures.put(name, file to bytes) != null) throw ShaderException(R.string.shader_error_file, file)
+            if (textures.values.sumOf { it.second.size } > ShaderTexture.MOST_BYTES) throw ShaderException(R.string.shader_error_big)
+        }
+
+        private fun toTextures(mod: ShaderMod, decode: (ByteArray) -> ShaderPicture?): List<ShaderTexture> {
+            mod.textures.keys.firstOrNull { it !in textures }?.let { throw ShaderException(R.string.shader_error_include, ShaderMod.MANIFEST, "textures/$it") }
+            var size = 0L
+            return textures.map { (name, file) ->
+                val picture = decode(file.second) ?: throw ShaderException(R.string.shader_error_picture, file.first, ShaderTexture.MOST_SIDE)
+                size += picture.pixels.size
+                if (size > ShaderTexture.MOST_BYTES) throw ShaderException(R.string.shader_error_big)
+                ShaderTexture(name, mod.textures[name] ?: ShaderTextureLook(), picture)
+            }
+        }
+
+        private fun toPasses(mod: ShaderMod): List<ShaderPass> {
+            val passes = code.keys.filter { it.startsWith(PASSES) }.map { ShaderPass.parse(mod.id, it, code, mod.values) }
+            val outputs = passes.filter { it.output != null }
+            outputs.firstOrNull { one -> outputs.first { it.output == one.output } !== one }?.let { throw ShaderException(R.string.shader_error_line, it.name, 1, "output ${it.output}") }
+            return passes
         }
 
         private fun addImage(name: String, bytes: ByteArray) {
@@ -179,15 +210,17 @@ internal class ShaderPackage(
             return out.toByteArray() to hash.toString()
         }
 
-        fun toPackage(packageName: String): ShaderPackage {
+        fun toPackage(packageName: String, decode: (ByteArray) -> ShaderPicture?): ShaderPackage {
             val manifest = texts[ShaderMod.MANIFEST] ?: throw ShaderException(R.string.shader_error_manifest)
             val config = texts[ShaderMod.CONFIG]
-            val mod = ShaderMod.parse(manifest, config)
+            val mod = ShaderMod.parse(manifest, config, code.filterKeys { it.startsWith(PASSES) }.values.flatMap(ShaderPass::asks).toSet())
             val shown = ShaderControl.images(mod.rows).map { it.file }
             if (mod.packageName != packageName) throw ShaderException(R.string.shader_error_package, mod.packageName)
             val files = code.keys.filter { it.startsWith(PATCHES) }.map { ShaderFile.parse(mod.id, it, code) }
-            if (gles.isEmpty() && spirv.isEmpty() && mod.patches.isEmpty() && files.isEmpty()) throw ShaderException(R.string.shader_error_empty)
-            return ShaderPackage(mod, manifest, config, gles, spirv, files, shown.associateWith { images[it] ?: throw ShaderException(R.string.shader_error_include, ShaderMod.CONFIG, it) })
+            val passes = toPasses(mod)
+            if (gles.isEmpty() && spirv.isEmpty() && mod.patches.isEmpty() && files.isEmpty() && passes.isEmpty()) throw ShaderException(R.string.shader_error_empty)
+            val pictures = toTextures(mod, decode)
+            return ShaderPackage(mod, manifest, config, gles, spirv, files, passes, pictures, shown.associateWith { images[it] ?: throw ShaderException(R.string.shader_error_include, ShaderMod.CONFIG, it) })
         }
     }
 }

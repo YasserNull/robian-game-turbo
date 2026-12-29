@@ -37,6 +37,10 @@ bool wantsScene();
 // |name| is the driver's.
 void leavingFramebuffer();
 void bindingFramebuffer(unsigned target, unsigned name);
+// Whether a mod draws over the whole frame (passes.h), and the end of a frame of the game: |framebuffer| is the
+// driver's name of what the game drew its window in.
+bool wantsFrame();
+void finish(unsigned framebuffer, int width, int height);
 // Called with true before ShaderMods draws in the game's context, and with false after it.
 void setOwnDrawing(void (*around)(bool on));
 

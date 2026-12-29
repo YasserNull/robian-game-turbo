@@ -125,6 +125,8 @@ Version catalog at `gradle/libs.versions.toml` — always add new deps there.
 - `engine/shadermods` changes a game's shaders as the player's mods say, in the same wrappers (`MODS` there). The app
   makes one file of each mod for it (`core/shaders/ShaderPlan.kt`); the two must agree on the format, which the tests of
   both check on `tests/device/shadermods/example`.
+- A mod's own full-screen passes and textures are `engine/shadermods/passes.cpp`, called from `take` in `scene.cpp` (before the
+  interface) and from the swap in `engine/screen/egl.cpp`.
 - The Shaders section (`ui/components/ShaderModsSettings.kt`) is one for a game's settings and the in-game menu, behind
   `ShaderModsHost`. A mod is data from strangers: `ShaderPackage` takes only what it knows and refuses native and compiled
   code, sources outside GitHub and GitLab, and mods of other games. What an author may write is in `docs/shader-mods.md`.

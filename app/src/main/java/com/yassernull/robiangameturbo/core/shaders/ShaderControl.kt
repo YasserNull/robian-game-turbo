@@ -179,13 +179,22 @@ internal sealed interface ShaderControl {
         /** The value of a checklist with nothing chosen. */
         const val NONE = "-"
 
-        /** The rows of config.json. A mistake anywhere is a [ShaderException]: the author sees it on the first import. */
-        fun parse(config: String): List<ShaderRow> {
+        /**
+         * The rows of config.json. A mistake anywhere is a [ShaderException]: the author sees it on the first import.
+         * [asked] are the settings that something else of the mod asks for by their ids, null when nobody knows.
+         */
+        fun parse(config: String, asked: Set<String>? = emptySet()): List<ShaderRow> {
             val rows = ShaderFields.parse(ShaderMod.CONFIG, config).objects("settings", MOST)
             val all = rows + rows.filter { type(it) == "group" }.flatMap { it.objects("settings", MOST) }
             if (all.size > MOST) rows.last().wrong("type")
             val values = LinkedHashMap<String, Value>()
-            for (fields in all) value(fields, type(fields))?.let { if (values.put(it.id, it) != null) fields.wrong("id") }
+            for (fields in all) {
+                val value = value(fields, type(fields)) ?: continue
+                if (values.put(value.id, value) != null) fields.wrong("id")
+                // One that changes nothing is a name left out or misspelled.
+                val used = value.target != ShaderTarget() || (value is Checklist && value.options.any { it.define != null })
+                if (!used && asked != null && value.id !in asked) fields.wrong("uniform")
+            }
             // What names a setting after the settings: they may stand below it.
             return rows.map { row(it, values, false) }
         }
@@ -245,7 +254,7 @@ internal sealed interface ShaderControl {
             val id = fields.match("id", ID) ?: fields.wrong("id")
             val title = title(fields)
             val note = note(fields)
-            val target = target(fields, type == "checklist")
+            val target = target(fields)
             val made = when (type) {
                 "toggle" -> Toggle(id, title, note, target, fields.flag("default").toString())
                 "slider", "number" -> slider(fields, id, title, note, target, type == "number")
@@ -261,13 +270,10 @@ internal sealed interface ShaderControl {
             return made
         }
 
-        private fun target(fields: ShaderFields, checklist: Boolean): ShaderTarget {
+        private fun target(fields: ShaderFields): ShaderTarget {
             val constant = if (fields.has("constant")) fields.number("constant") else null
             if (constant != null && (constant < 0 || constant > Int.MAX_VALUE || constant % 1.0 != 0.0)) fields.wrong("constant")
             val target = ShaderTarget(fields.match("uniform", UNIFORM), fields.match("define", DEFINE), constant?.toInt())
-            // One that changes nothing is a name left out or misspelled.
-            // The options of a checklist can have macros of their own.
-            if (target == ShaderTarget() && !checklist) fields.wrong("uniform")
             return target
         }
 
@@ -325,7 +331,6 @@ internal sealed interface ShaderControl {
                 ShaderOption(name, title(option), name, option.match("define", MACRO))
             }
             if (options.isEmpty() || options.distinctBy { it.id }.size != options.size) fields.wrong("options")
-            if (target == ShaderTarget() && options.none { it.define != null }) fields.wrong("uniform")
             val made = Checklist(id, title, note, target, NONE, options)
             return made.copy(default = checked(made, fields.value("default")) ?: fields.wrong("default"))
         }

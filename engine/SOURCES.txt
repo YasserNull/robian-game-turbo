@@ -68,5 +68,7 @@ shadermods/shadermods.cpp
 shadermods/mod.cpp
 shadermods/edit.cpp
 shadermods/gles.cpp
+shadermods/drawing.cpp
 shadermods/scene.cpp
+shadermods/passes.cpp
 shadermods/vulkan.cpp

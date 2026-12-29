@@ -13,6 +13,8 @@ internal object ShaderPlan {
         shaders.spirv.forEach { (hash, bytes) -> block("spirv $hash", bytes) }
         shaders.mod.patches.forEach(::patch)
         shaders.files.forEach(::file)
+        shaders.textures.forEach(::texture)
+        shaders.passes.forEach(::pass)
         line("end")
     }
 
@@ -58,6 +60,20 @@ internal object ShaderPlan {
                     line("")
                 }
             }
+        }
+
+        fun texture(texture: ShaderTexture) {
+            val look = texture.look
+            val how = "${if (look.clamp) "clamp" else "repeat"} ${if (look.nearest) "nearest" else "linear"} ${if (look.mipmaps) 1 else 0}"
+            block("texture ${texture.name} ${texture.picture.width} ${texture.picture.height} $how", texture.upright)
+        }
+
+        fun pass(pass: ShaderPass) {
+            block("pass", pass.name.toByteArray())
+            line(listOfNotNull("draws", if (pass.world) "world" else "frame", pass.output).joinToString(" "))
+            line("size ${ShaderControl.plain(pass.size.first)} ${ShaderControl.plain(pass.size.second)} ${pass.format} ${if (pass.mipmaps) 1 else 0}")
+            pass.setting?.let { (id, values) -> line((listOf("when", id) + values).joinToString(" ")) }
+            block("code", pass.text.toByteArray())
         }
 
         // The engine takes the \r out of a shader before it looks for a patch's text.

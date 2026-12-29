@@ -17,12 +17,16 @@ struct Uniform {
 struct State {
     std::vector<Mod> mods;
     Values values;     // as the game started: a shader loaded later gets the same ones
-    std::mutex mutex;  // |uniforms|, whose number and names never change
+    std::mutex mutex;  // |now|, and |uniforms|, whose number and names never change
+    Values now;
     std::vector<Uniform> uniforms;
-    std::atomic<unsigned> generation{0};  // counts the changes of |uniforms|
+    std::atomic<unsigned> generation{0};  // counts their changes
 };
 // Null before start(), and without a mod.
 State* state();
+
+// Gives |program|, one of the engine's own, the values of the settings, and follows them.
+void ownProgram(unsigned program);
 
 void log(int priority, const char* format, ...) __attribute__((format(printf, 2, 3)));
 void note(const std::string& line);
