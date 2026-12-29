@@ -41,4 +41,14 @@ public class RestrictionsManagerStub extends BinderInvocationStub {
             return method.invoke(who, args);
         }
     }
+
+    // Asked by RestrictionsManager.getApplicationRestrictionsPerAdmin, with the user first.
+    @ProxyMethod("getApplicationRestrictionsPerAdminForUser")
+    public static class GetApplicationRestrictionsPerAdminForUser extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            args[1] = BlackBoxCore.getHostPkg();
+            return method.invoke(who, args);
+        }
+    }
 }
