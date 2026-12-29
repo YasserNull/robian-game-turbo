@@ -9,7 +9,8 @@ import java.io.InputStream
 /**
  * The folder shaders/<package> next to the game's settings:
  *
- *     mods/<id>/manifest.json, config.json   what the app shows
+ *     mods/<id>/manifest.json, config.json,
+ *         images/                            what the app shows
  *     plans/<id>                             what the engine reads (startFromFile in engine/launch_settings.cpp,
  *                                            giveShaderMods in module/native/src/settings.cpp)
  *     captured/                              the shaders the game saved (engine/shaderdump)
@@ -49,6 +50,11 @@ internal class ShaderFolder(settings: File, private val packageName: String) {
             make(texts)
             File(texts, ShaderMod.MANIFEST).writeText(read.manifest)
             read.config?.let { File(texts, ShaderMod.CONFIG).writeText(it) }
+            read.images.forEach { (path, bytes) ->
+                val image = File(texts, path)
+                make(image.parentFile!!)
+                image.writeBytes(bytes)
+            }
             val place = File(mods, id)
             place.deleteRecursively()
             move(texts, place)
@@ -58,6 +64,9 @@ internal class ShaderFolder(settings: File, private val packageName: String) {
         }
         return read.mod
     }
+
+    /** A picture of the settings page of [mod]. */
+    fun image(mod: ShaderMod, image: ShaderControl.Image): File = File(File(mods, mod.id), image.file)
 
     fun remove(id: String) {
         File(plans, id).delete()

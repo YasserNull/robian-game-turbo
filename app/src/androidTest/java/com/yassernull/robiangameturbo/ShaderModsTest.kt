@@ -13,7 +13,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -23,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
@@ -34,6 +38,7 @@ import com.yassernull.robiangameturbo.ui.components.shaderModsSettings
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -63,7 +68,7 @@ class ShaderModsTest {
         }
 
         override fun pickFile(picker: Intent, done: (Uri?) -> Unit) = done(Uri.fromFile(file))
-        override fun ask(title: String, confirm: Int, onConfirm: () -> Unit, content: @Composable () -> Unit) {
+        override fun ask(title: String, confirm: Int, onConfirm: () -> Unit, typing: Boolean, content: @Composable () -> Unit) {
             question = Question(title, confirm, onConfirm, content)
         }
 
@@ -92,7 +97,12 @@ class ShaderModsTest {
             """{"settings":[
                 {"type":"slider","id":"warmth","title":"Warmth","min":0,"max":1,"step":0.05,"default":0.5,"uniform":"u_warmth"},
                 {"type":"toggle","id":"shadows","title":"Shadows","default":true,"define":"SHADOWS"},
-                {"type":"button","title":"Night","set":{"warmth":0.1,"shadows":false}}]}""",
+                {"type":"button","title":"Night","set":{"warmth":0.1,"shadows":false}},
+                {"type":"group","title":"More","showIf":{"shadows":false},"settings":[
+                    {"type":"checklist","id":"weather","title":"Weather","default":[],"uniform":"u_weather","options":[{"id":"rain","title":"Rain"},{"id":"snow","title":"Snow"}]},
+                    {"type":"radio","id":"season","title":"Season","default":"summer","uniform":"u_season","options":[{"id":"summer","title":"Summer","value":"0"},{"id":"winter","title":"Winter","value":"1"}]},
+                    {"type":"number","id":"seed","title":"Seed","min":0,"max":99,"default":1,"uniform":"u_seed"},
+                    {"type":"point","id":"wind","title":"Wind","min":-1,"max":1,"default":[0,0],"uniform":"u_wind"}]}]}""",
         )
         add("gles/source/0123456789abcdef.fragment.glsl", "void main() {}")
     }
@@ -138,6 +148,19 @@ class ShaderModsTest {
         compose.runOnIdle { assertEquals("warm/warmth 0.35" to 1, host.values[ShaderSettings.VALUES_KEY] to host.starts) }
         compose.onNodeWithText("Night").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("warm/warmth 0.1;warm/shadows false" to 2, host.values[ShaderSettings.VALUES_KEY] to host.starts) }
+        // There since the shadows are off, and closed at first.
+        compose.onNodeWithText("Winter").assertDoesNotExist()
+        compose.onNodeWithText("More").performScrollTo().performClick()
+        compose.onNodeWithText("Snow").performScrollTo().performClick()
+        compose.onNodeWithText("Winter").performScrollTo().performClick()
+        compose.onNodeWithText("Seed").performScrollTo().performClick()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("42")
+        compose.onNodeWithText("Confirm").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Wind").performScrollTo().performTouchInput { click(topRight + Offset(-1f, 1f)) }
+        compose.runOnIdle {
+            val saved = host.values.getValue(ShaderSettings.VALUES_KEY)
+            listOf("warm/weather snow", "warm/season winter", "warm/seed 42", "warm/wind 1,1").forEach { assertTrue("$it in $saved", it in saved) }
+        }
         compose.onNodeWithContentDescription(text(R.string.action_back)).performScrollTo().performClick()
 
         compose.onNodeWithText(text(R.string.shader_delete)).performScrollTo().performClick()

@@ -26,8 +26,8 @@ internal data class ShaderFile(val name: String, val stage: String, val contains
             val words = WORD.findAll(pattern).map { it.value }.toList()
             val names = words.filter { '$' in it }
             // A $$name must end at something, and few of them keep the search short.
-            return words.isNotEmpty() && !words.first().startsWith('$') && !words.last().startsWith("$$") && names.all { NAME.containsMatchIn(it) && !it.endsWith('$') } &&
-                names.count { it.startsWith("$$") } <= 2
+            if (words.isEmpty() || words.first().startsWith('$') || words.last().startsWith("$$")) return false
+            return names.all { NAME.containsMatchIn(it) && !it.endsWith('$') } && names.count { it.startsWith("$$") } <= 2
         }
     }
 
@@ -136,7 +136,7 @@ internal data class ShaderFile(val name: String, val stage: String, val contains
                     if (size > MOST_TEXT) throw ShaderException(R.string.shader_error_big)
                     return@forEachIndexed
                 }
-                val text = texts[path] ?: throw ShaderException(R.string.shader_error_include, name, first + i + 1, path)
+                val text = texts[path] ?: throw ShaderException(R.string.shader_error_include, "$name:${first + i + 1}", path)
                 if (path in open || open.size == DEEPEST) throw ShaderException(R.string.shader_error_line, name, first + i + 1, line.trim())
                 // Once in a shader, however many files of the mod include it. The hash: a path is no name in GLSL.
                 val guard = "ROBIAN_INCLUDE_${ShaderHash.of("$id/$path".toByteArray())}"

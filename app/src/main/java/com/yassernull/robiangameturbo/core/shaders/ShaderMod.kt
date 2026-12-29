@@ -6,7 +6,7 @@ import com.yassernull.robiangameturbo.R
 /** A change to a part of the GLSL shaders it fits: those of [stage] that have all of [contains]. */
 internal data class ShaderPatch(val stage: String, val contains: List<String>, val replace: List<Pair<String, String>>)
 
-/** What the user sees of a mod, and its settings ([ShaderControl]). [source] is null when its author gave none. */
+/** What the user sees of a mod, and its settings ([ShaderRow]). [source] is null when its author gave none. */
 internal data class ShaderMod(
     val id: String,
     val name: String,
@@ -17,8 +17,11 @@ internal data class ShaderMod(
     val source: String?,
     val packageName: String,
     val patches: List<ShaderPatch> = emptyList(),
-    val controls: List<ShaderControl> = emptyList(),
+    val rows: List<ShaderRow> = emptyList(),
 ) {
+    /** Its settings, wherever they stand on its page. */
+    val values: List<ShaderControl.Value> get() = ShaderControl.values(rows)
+
     companion object {
         const val MANIFEST = "manifest.json"
         const val CONFIG = "config.json"
@@ -50,7 +53,7 @@ internal data class ShaderMod(
                 },
                 packageName = fields.text("package", 255),
                 patches = fields.objects("patches", 256).map(::patch),
-                controls = config?.let(ShaderControl::parse).orEmpty(),
+                rows = config?.let(ShaderControl::parse).orEmpty(),
             )
         }
 

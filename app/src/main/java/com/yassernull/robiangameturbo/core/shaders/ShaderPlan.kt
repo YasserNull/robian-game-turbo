@@ -8,7 +8,7 @@ internal object ShaderPlan {
     fun write(shaders: ShaderPackage, to: OutputStream) = Writer(to).run {
         line("robian-shader-mod 1")
         line("id ${shaders.mod.id}")
-        ShaderControl.values(shaders.mod.controls).forEach(::setting)
+        shaders.mod.values.forEach(::setting)
         shaders.gles.forEach { (hash, bytes) -> block("gles $hash", bytes) }
         shaders.spirv.forEach { (hash, bytes) -> block("spirv $hash", bytes) }
         shaders.mod.patches.forEach(::patch)
@@ -33,9 +33,12 @@ internal object ShaderPlan {
                 is ShaderControl.Slider -> "${if (control.whole) "int" else "float"} ${control.default} ${ShaderControl.plain(control.min)} ${ShaderControl.plain(control.max)}"
                 is ShaderControl.Dropdown -> "choice ${control.default} 0 0"
                 is ShaderControl.Color -> "color ${control.default} 0 0"
+                is ShaderControl.Pair -> "vector ${control.default} ${ShaderControl.plain(control.min)} ${ShaderControl.plain(control.max)}"
+                is ShaderControl.Checklist -> "flags ${control.default} 0 0"
             }
             line("setting ${control.id} $kind")
             if (control is ShaderControl.Dropdown) control.options.forEach { block("choice ${control.id} ${it.id}", it.value.toByteArray()) }
+            if (control is ShaderControl.Checklist) control.options.forEach { block("choice ${control.id} ${it.id}", it.define.orEmpty().toByteArray()) }
             control.target.uniform?.let { line("uniform ${control.id} $it") }
             control.target.define?.let { block("define ${control.id}", it.toByteArray()) }
             control.target.constant?.let { line("constant ${control.id} $it") }

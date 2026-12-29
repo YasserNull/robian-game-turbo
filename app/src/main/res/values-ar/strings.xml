@@ -373,6 +373,7 @@
     <string name="shader_delete">حذف</string>
     <string name="shader_delete_question">حذف %1$s؟ ستُحذف إعداداته معه.</string>
     <string name="shader_settings">إعدادات الشيدر</string>
+    <string name="shader_opacity">العتامة</string>
     <string name="shader_at_start">يُطبَّق عند تشغيل اللعبة التالي</string>
     <string name="shader_details">التفاصيل</string>
     <string name="shader_version">الإصدار</string>
@@ -405,7 +406,7 @@
     <string name="shader_error_code">هذا ليس GLSL ولا SPIR-V: %1$s</string>
     <string name="shader_error_file">لا مكان لهذا الملف في مود الشيدر: %1$s</string>
     <string name="shader_error_line">%1$s، السطر %2$d فيه خطأ: %3$s</string>
-    <string name="shader_error_include">%1$s، السطر %2$d: لا يوجد %3$s في الملف المضغوط</string>
+    <string name="shader_error_include">%1$s: لا يوجد %2$s في الملف المضغوط</string>
     <string name="shader_error_empty">لا يغيّر هذا المود أي شيدر.</string>
     <string name="shader_error_nothing">لا توجد شيدرات ملتقطة لاستخراجها. شغّل الالتقاط ثم أعد تشغيل اللعبة والعب قليلًا.</string>
 </resources>

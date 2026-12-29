@@ -165,20 +165,50 @@ It makes the page behind **Config**. Leave the file out if the mod has no settin
 }
 ```
 
-| `type` | Besides `title` |
-|---|---|
-| `heading` | nothing |
-| `toggle` | `id`, `default` (`true` or `false`) |
-| `slider` | `id`, `min`, `max`, `default`, and if you like `step` and `"whole": true` for whole numbers only |
-| `dropdown` | `id`, `options`, `default` (the `id` of one). An option without a `value` has its `id` as the value |
-| `color` | `id`, `default` (`#RRGGBB`) |
-| `button` | `set`: the settings it changes, and to what |
+Settings, each with an `id` and a `default`:
 
-All but the heading can have a `description`, a small line under the title.
+| `type` | Looks like | Besides `id`, `title` and `default` |
+|---|---|---|
+| `toggle` | a switch | `default` is `true` or `false` |
+| `slider` | a slider | `min`, `max`, and if you like `step`, `unit` (shown after the number) and `"whole": true` for whole numbers only |
+| `number` | a number to type | the same |
+| `range` | a slider with two ends | `min`, `max`, `step`; `default` is `[low, high]` |
+| `point` | a square with a dot to move | the same; `default` is `[x, y]`, y up |
+| `dropdown` | a menu | `options`; `default` is the `id` of one. An option without a `value` has its `id` as the value |
+| `segments` | buttons side by side, up to 5 | the same |
+| `radio` | a list to choose one from | the same |
+| `checklist` | a list to choose any number from | `options`, up to 24, each with a `define` of its own if you like; `default` is a list such as `["rain"]` |
+| `color` | a colour wheel | `default` is `#RRGGBB`, or `#RRGGBBAA` with `"alpha": true` |
+
+What else can stand on the page:
+
+| `type` | |
+|---|---|
+| `heading`, `divider` | a `title`, a line |
+| `text` | a paragraph, in `text` |
+| `image` | `"image": "images/before.png"` out of your zip: png, jpg or webp, up to 2 MB, with a `title` below it if you like |
+| `button` | `set`: the settings it changes, and to what |
+| `presets` | a menu of such buttons, `options` with a `title` and a `set` each. It shows which one the settings are at |
+| `group` | `settings`, rows that fold away under the `title`. `"open": true` to begin with. A group cannot be in a group |
+
+Every row can have:
+
+- `description`, a small line under the title (settings, buttons, presets and groups).
+- `showIf`, what must be set for the row to show: `"showIf": { "shadows": true, "tone": ["soft", "warm"] }`. All of them must be
+  true; of a list, one is enough. For a checklist name the options, one of which must be on. A hidden setting keeps its value.
+
+```jsonc
+{ "type": "group", "title": "Weather", "settings": [
+  { "type": "checklist", "id": "falls", "title": "What falls", "default": ["rain"],
+    "options": [{ "id": "rain", "title": "Rain", "define": "RAIN" }, { "id": "snow", "title": "Snow", "define": "SNOW" }] },
+  { "type": "range", "id": "haze", "title": "Haze", "min": 0, "max": 500, "default": [20, 300], "uniform": "u_haze",
+    "showIf": { "falls": ["rain", "snow"] } }
+] }
+```
 
 ### Tie a setting to the shaders
 
-Each setting goes to at least one of these, with the name you use in your code:
+Each setting goes to at least one of these (a checklist can have the macros of its options instead), with the name you use in your code:
 
 | | In the shader | Changes |
 |---|---|---|
@@ -189,9 +219,11 @@ Each setting goes to at least one of these, with the name you use in your code:
 | | As a uniform | As a macro |
 |---|---|---|
 | `toggle` | `bool`, `int` or `float`, 0 or 1 | `1` when on, not defined when off |
-| `slider` | `float`, or `int` | `0.5`, or `4` with `whole` |
-| `color` | `vec3`, 0 to 1 | `vec3(0.75, 0.81, 1.0)`. It cannot be a constant |
-| `dropdown` | its `value`: one to four numbers, `"0.2, 0.4, 1"` for a `vec3` | its `value`, any text of one line |
+| `slider`, `number` | `float`, or `int` | `0.5`, or `4` with `whole` |
+| `range`, `point` | `vec2` | `vec2(20.0, 300.0)`. It cannot be a constant |
+| `color` | `vec3`, 0 to 1. `vec4` with `alpha` | `vec3(0.75, 0.81, 1.0)`. It cannot be a constant |
+| `dropdown`, `segments`, `radio` | its `value`: one to four numbers, `"0.2, 0.4, 1"` for a `vec3` | its `value`, any text of one line |
+| `checklist` | `int`: 1 for the first option, 2 for the second, 4 for the third, added up | the same number. The `define` of each option that is on is `1` |
 
 - **You declare a uniform yourself**, in the shader or in a patch's `with`. Give it a name the game does not have, such as
   one with your mod's name in front.

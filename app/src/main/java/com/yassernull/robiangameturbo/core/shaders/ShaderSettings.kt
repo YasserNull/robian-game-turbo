@@ -22,10 +22,16 @@ internal object ShaderSettings {
     /** What [control] of [mod] is set to. */
     fun value(settings: Map<String, String>, mod: ShaderMod, control: ShaderControl.Value): String = values(settings)["${mod.id}/${control.id}"]?.takeIf(control::fits) ?: control.default
 
+    /** The preset of [presets] that [mod] is at, or -1. */
+    fun preset(settings: Map<String, String>, mod: ShaderMod, presets: ShaderControl.Presets): Int {
+        val now = mod.values.associate { it.id to value(settings, mod, it) }
+        return presets.options.indexOfFirst { preset -> preset.set.all { (id, wanted) -> now[id] == wanted } }
+    }
+
     /** [changes] by the id of the setting. */
     fun change(settings: Map<String, String>, mod: ShaderMod, changes: Map<String, String>): Map<String, String?> {
         val next = values(settings).toMutableMap()
-        ShaderControl.values(mod.controls).forEach { control ->
+        mod.values.forEach { control ->
             val value = changes[control.id] ?: return@forEach
             if (value == control.default) next.remove("${mod.id}/${control.id}") else next["${mod.id}/${control.id}"] = value
         }

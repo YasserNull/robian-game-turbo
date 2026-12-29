@@ -13,12 +13,13 @@
 namespace robian::shader_mods {
 
 struct Setting {
-    enum class Kind { Toggle, Float, Int, Choice, Color };
+    enum class Kind { Toggle, Float, Int, Choice, Color, Vector, Flags };
     std::string id;
     Kind kind = Kind::Toggle;
     std::string initial;
-    double low = 0, high = 0;                                  // Float and Int
-    std::vector<std::pair<std::string, std::string>> choices;  // id and GLSL text
+    double low = 0, high = 0;  // Float, Int and each number of a Vector
+    // Id and GLSL text. Of Flags, any number of them are chosen, and the text is a macro of their own or nothing.
+    std::vector<std::pair<std::string, std::string>> choices;
     // Where the value goes. Any of them, or none.
     std::string uniform;    // a uniform's name: changes as the game runs
     std::string define;     // a macro's name, with its parameters if it has any

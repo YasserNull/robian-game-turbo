@@ -51,6 +51,9 @@ internal class ShaderFields(private val json: JSONObject, private val file: Stri
         return (0 until list.length()).map { ShaderFields(list.opt(it) as? JSONObject ?: wrong("$key[$it]"), file, place("$key[$it]")) }
     }
 
+    /** What [key] holds, as JSON has it. */
+    fun value(key: String): Any? = json.opt(key)
+
     /** What [key] holds by name, each value as JSON has it. */
     fun map(key: String): Map<String, Any> {
         val json = json.opt(key) as? JSONObject ?: wrong(key)

@@ -20,6 +20,8 @@ internal class ShaderPackage(
     val gles: Map<String, ByteArray>,
     val spirv: Map<String, ByteArray>,
     val files: List<ShaderFile> = emptyList(),
+    /** The pictures its settings page shows, by path. */
+    val images: Map<String, ByteArray> = emptyMap(),
 ) {
     companion object {
         /** The most a zip may hold, packed or not: a whole export of a big game with some room. */
@@ -30,7 +32,10 @@ internal class ShaderPackage(
         private const val MOST_CODE_FILES = 512
         private const val PATCHES = "patches/"
         private val CODE = Regex("(patches|lib)(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+\\.glsl")
-        private val OWN = setOf("gles", "vulkan", "patches", "lib")
+        private val OWN = setOf("gles", "vulkan", "patches", "lib", "images")
+        private val IMAGE = Regex("images/[^/]+")
+        private const val MOST_IMAGE = 2 shl 20
+        private const val MOST_IMAGES = 16 shl 20
         private val GLES = Regex("gles/source/([0-9a-f]{16})\\.(${(ShaderMod.STAGES + "unknown").joinToString("|")})\\.glsl")
         private val SPIRV = Regex("vulkan/spirv/([0-9a-f]{16})\\.spv")
 
@@ -88,6 +93,7 @@ internal class ShaderPackage(
         private val gles = LinkedHashMap<String, ByteArray>()
         private val spirv = LinkedHashMap<String, ByteArray>()
         private val texts = HashMap<String, String>()
+        private val images = HashMap<String, ByteArray>()
         private val code = java.util.TreeMap<String, String>()
         private var folder: String? = null
 
@@ -106,6 +112,7 @@ internal class ShaderPackage(
                 }
                 CODE.matches(name) -> addCode(name, read(zip, entry, MOST_TEXT, true).first)
                 shader != null -> addShader(name, shader.groupValues[1], read(zip, entry, MOST_SHADERS, true))
+                IMAGE.matches(name) && DOCUMENT.matches(name) -> addImage(name, read(zip, entry, MOST_IMAGE, true).first)
                 compiled != null -> if (read(zip, entry, Int.MAX_VALUE, false).second != compiled.groupValues[1]) throw ShaderException(R.string.shader_error_compiled, name)
                 NATIVE.matches(name) -> throw ShaderException(R.string.shader_error_native, full)
                 DOCUMENT.matches(name) -> Unit
@@ -121,6 +128,11 @@ internal class ShaderPackage(
             }
             val inside = folder.orEmpty()
             return if (inside.isNotEmpty() && full.startsWith(inside)) full.removePrefix(inside) else full
+        }
+
+        private fun addImage(name: String, bytes: ByteArray) {
+            images[name] = bytes
+            if (images.values.sumOf { it.size } > MOST_IMAGES) throw ShaderException(R.string.shader_error_big)
         }
 
         private fun addCode(name: String, bytes: ByteArray) {
@@ -171,10 +183,11 @@ internal class ShaderPackage(
             val manifest = texts[ShaderMod.MANIFEST] ?: throw ShaderException(R.string.shader_error_manifest)
             val config = texts[ShaderMod.CONFIG]
             val mod = ShaderMod.parse(manifest, config)
+            val shown = ShaderControl.images(mod.rows).map { it.file }
             if (mod.packageName != packageName) throw ShaderException(R.string.shader_error_package, mod.packageName)
             val files = code.keys.filter { it.startsWith(PATCHES) }.map { ShaderFile.parse(mod.id, it, code) }
             if (gles.isEmpty() && spirv.isEmpty() && mod.patches.isEmpty() && files.isEmpty()) throw ShaderException(R.string.shader_error_empty)
-            return ShaderPackage(mod, manifest, config, gles, spirv, files)
+            return ShaderPackage(mod, manifest, config, gles, spirv, files, shown.associateWith { images[it] ?: throw ShaderException(R.string.shader_error_include, ShaderMod.CONFIG, it) })
         }
     }
 }

@@ -399,6 +399,7 @@
     <string name="shader_delete">Delete</string>
     <string name="shader_delete_question">Delete %1$s? Its settings go with it.</string>
     <string name="shader_settings">Shader settings</string>
+    <string name="shader_opacity">Opacity</string>
     <string name="shader_at_start">Applies from the game\'s next start</string>
     <string name="shader_details">Details</string>
     <string name="shader_version">Version</string>
@@ -431,7 +432,7 @@
     <string name="shader_error_code">This is not GLSL or SPIR-V: %1$s</string>
     <string name="shader_error_file">A shader mod has no place for this file: %1$s</string>
     <string name="shader_error_line">%1$s, line %2$d is wrong: %3$s</string>
-    <string name="shader_error_include">%1$s, line %2$d: the zip has no %3$s</string>
+    <string name="shader_error_include">%1$s: the zip has no %2$s</string>
     <string name="shader_error_empty">The mod changes no shader.</string>
     <string name="shader_error_nothing">There are no captured shaders to export. Turn Capture on, restart the game and play for a while.</string>
 </resources>

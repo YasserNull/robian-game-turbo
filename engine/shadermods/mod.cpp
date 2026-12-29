@@ -67,11 +67,10 @@ bool readNumber(const std::string& text, double& value) {
 }
 
 bool readKind(const std::string& name, Setting::Kind& kind) {
-    static constexpr std::pair<const char*, Setting::Kind> kKinds[] = {{"toggle", Setting::Kind::Toggle},
-                                                                       {"float", Setting::Kind::Float},
-                                                                       {"int", Setting::Kind::Int},
-                                                                       {"choice", Setting::Kind::Choice},
-                                                                       {"color", Setting::Kind::Color}};
+    static constexpr std::pair<const char*, Setting::Kind> kKinds[] = {
+        {"toggle", Setting::Kind::Toggle}, {"float", Setting::Kind::Float}, {"int", Setting::Kind::Int},
+        {"choice", Setting::Kind::Choice}, {"color", Setting::Kind::Color}, {"vector", Setting::Kind::Vector},
+        {"flags", Setting::Kind::Flags}};
     for (const auto& [known, value] : kKinds)
         if (name == known) {
             kind = value;
@@ -83,8 +82,41 @@ bool readKind(const std::string& name, Setting::Kind& kind) {
 bool readColor(const std::string& value, float out[4]) {
     unsigned color = 0;
     const auto [end, result] = std::from_chars(value.data(), value.data() + value.size(), color, 16);
-    if (value.size() != 6 || result != std::errc() || end != value.data() + value.size()) return false;
-    for (int i = 0; i < 3; ++i) out[i] = float((color >> (16 - 8 * i)) & 255) / 255.f;
+    if ((value.size() != 6 && value.size() != 8) || result != std::errc() || end != value.data() + value.size())
+        return false;
+    const int parts = int(value.size() / 2);
+    for (int i = 0; i < parts; ++i) out[i] = float((color >> (8 * (parts - 1 - i))) & 255) / 255.f;
+    return true;
+}
+
+// "0.2, 0.4, 1": one to four numbers, or 0.
+int readVector(const std::string& text, float out[4]) {
+    int count = 0;
+    for (size_t at = 0; at <= text.size();) {
+        const size_t end = std::min(text.find(',', at), text.size());
+        std::string part = text.substr(at, end - at);
+        part.erase(std::remove(part.begin(), part.end(), ' '), part.end());
+        double number;
+        if (count == 4 || !readNumber(part, number)) return 0;
+        out[count++] = float(number);
+        at = end + 1;
+    }
+    return count;
+}
+
+// Which of |setting|'s choices the ids in |value| are, a bit for each. "-" for none of them.
+bool readFlags(const Setting& setting, const std::string& value, unsigned& bits) {
+    bits = 0;
+    if (value == "-") return true;
+    for (size_t at = 0; at <= value.size();) {
+        const size_t end = std::min(value.find(',', at), value.size());
+        const size_t count = std::min<size_t>(setting.choices.size(), 24);
+        size_t i = 0;
+        while (i < count && value.compare(at, end - at, setting.choices[i].first) != 0) ++i;
+        if (i == count) return false;
+        bits |= 1u << i;
+        at = end + 1;
+    }
     return true;
 }
 
@@ -96,7 +128,8 @@ const std::string* choice(const Setting& setting, const std::string& id) {
 
 bool fits(const Setting& setting, const std::string& value) {
     double number;
-    float color[4];
+    float out[4], usual[4];
+    unsigned bits;
     switch (setting.kind) {
         case Setting::Kind::Toggle:
             return value == "true" || value == "false";
@@ -106,7 +139,15 @@ bool fits(const Setting& setting, const std::string& value) {
         case Setting::Kind::Choice:
             return choice(setting, value) != nullptr;
         case Setting::Kind::Color:
-            return readColor(value, color);
+            return value.size() == setting.initial.size() && readColor(value, out);
+        case Setting::Kind::Vector: {
+            const int count = readVector(value, out);
+            for (int i = 0; i < count; ++i)
+                if (out[i] < float(setting.low) || out[i] > float(setting.high)) return false;
+            return count > 0 && count == readVector(setting.initial, usual);
+        }
+        case Setting::Kind::Flags:
+            return readFlags(setting, value, bits);
     }
     return false;
 }
@@ -122,9 +163,15 @@ std::string glsl(double value) {
 // The macros of |mod|, where its code can use them, and the one that tells it of the last frame (scene.h).
 void addDefines(const Mod& mod, const Values& values, std::string& source) {
     std::string lines, text;
-    for (const Setting& setting : mod.settings)
+    for (const Setting& setting : mod.settings) {
+        unsigned bits = 0;
+        if (setting.kind == Setting::Kind::Flags) readFlags(setting, valueOf(mod, setting, values), bits);
+        for (size_t i = 0; bits >> i; ++i)
+            if ((bits >> i & 1) && !setting.choices[i].second.empty())
+                lines += "#define " + setting.choices[i].second + " 1\n";
         if (!setting.define.empty() && literal(setting, valueOf(mod, setting, values), text))
             lines += "#define " + setting.define + " " + text + "\n";
+    }
     if (source.find("ROBIAN_SCENE") != std::string::npos && source.find("#define ROBIAN_SCENE") == std::string::npos)
         lines += "#define ROBIAN_SCENE 1\n";
     if (lines.empty()) return;
@@ -400,6 +447,7 @@ std::string valueOf(const Mod& mod, const Setting& setting, const Values& values
 
 int numbers(const Setting& setting, const std::string& value, float out[4]) {
     double number = 0;
+    unsigned bits = 0;
     switch (setting.kind) {
         case Setting::Kind::Toggle:
             out[0] = value == "true" ? 1.f : 0.f;
@@ -410,22 +458,19 @@ int numbers(const Setting& setting, const std::string& value, float out[4]) {
             out[0] = float(setting.kind == Setting::Kind::Int ? std::round(number) : number);
             return 1;
         case Setting::Kind::Color:
-            return readColor(value, out) ? 3 : 0;
+            return readColor(value, out) ? int(value.size() / 2) : 0;
+        case Setting::Kind::Vector:
+            return readVector(value, out);
+        case Setting::Kind::Flags:
+            if (!readFlags(setting, value, bits)) return 0;
+            out[0] = float(bits);
+            return 1;
         case Setting::Kind::Choice:
             break;
     }
     // "2", or "0.2, 0.4, 1"
     const std::string* text = choice(setting, value);
-    int count = 0;
-    for (size_t at = 0; text && at <= text->size();) {
-        const size_t end = std::min(text->find(',', at), text->size());
-        std::string part = text->substr(at, end - at);
-        part.erase(std::remove(part.begin(), part.end(), ' '), part.end());
-        if (count == 4 || !readNumber(part, number)) return 0;
-        out[count++] = float(number);
-        at = end + 1;
-    }
-    return count;
+    return text ? readVector(*text, out) : 0;
 }
 
 bool literal(const Setting& setting, const std::string& value, std::string& text) {
@@ -435,16 +480,17 @@ bool literal(const Setting& setting, const std::string& value, std::string& text
         if (found) text = *found;
         return found != nullptr;
     }
-    if (!numbers(setting, value, number)) return false;
-    if (setting.kind == Setting::Kind::Toggle)
+    const int count = numbers(setting, value, number);
+    if (!count) return false;
+    if (setting.kind == Setting::Kind::Toggle) {
         text = "1";
-    else if (setting.kind == Setting::Kind::Int)
+    } else if (setting.kind == Setting::Kind::Int || setting.kind == Setting::Kind::Flags) {
         text = std::to_string(std::lround(number[0]));
-    else if (setting.kind == Setting::Kind::Float)
+    } else {
         text = glsl(double(number[0]));
-    else
-        text =
-            "vec3(" + glsl(double(number[0])) + ", " + glsl(double(number[1])) + ", " + glsl(double(number[2])) + ")";
+        for (int i = 1; i < count; ++i) text += ", " + glsl(double(number[i]));
+        if (count > 1) text = "vec" + std::to_string(count) + "(" + text + ")";
+    }
     return setting.kind != Setting::Kind::Toggle || number[0] != 0.f;
 }
 

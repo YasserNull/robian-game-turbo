@@ -130,7 +130,7 @@ class ShaderModTest {
         val (patches, manifest, config) = Regex("```json\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(guide).map { it.groupValues[1] }.toList()
         val mod = ShaderMod.parse(manifest.replace("\"patches\": []", patches), config)
         assertEquals(GAME to 1, mod.packageName to mod.patches.size)
-        assertEquals(6, mod.controls.size)
+        assertEquals(6, mod.rows.size)
         val code = Regex("```glsl\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(guide).map { it.groupValues[1] }.toList()
         assertEquals("wrap", file(code[0], "lib/noise.glsl" to code[1]).edits.single().kind)
     }
@@ -141,11 +141,11 @@ class ShaderModTest {
         assertEquals("Warm light", mod.name)
         assertEquals("https://github.com/example/warm-light", mod.source)
         assertTrue("two lines", '\n' in mod.description)
-        assertEquals(listOf("Light", "Warmth", "Fog colour", "Quality", "Shadows", "Samples", "Tone", "Night"), mod.controls.map { it.title })
-        val night = mod.controls.last() as ShaderControl.Button
+        assertEquals(listOf("Light", "Warmth", "Fog colour", "Quality", "Shadows", "Samples", "Tone", "Night", "", "Weather", "Seed", "Glass", "Season", "Mood"), mod.rows.map { it.control.title })
+        val night = mod.rows[7].control as ShaderControl.Button
         assertEquals(mapOf("warmth" to "0.1", "fog" to "101830", "shadows" to "false"), night.set)
-        assertEquals(listOf(false, false, true, true, true), ShaderControl.values(mod.controls).map { it.target.atStart })
-        assertEquals(emptyList<ShaderControl>(), ShaderMod.parse(manifest, null).controls)
+        assertEquals(listOf(false, false, true, true, true, true, false, true, true, false, false), mod.values.map { it.atStart })
+        assertEquals(emptyList<ShaderRow>(), ShaderMod.parse(manifest, null).rows)
     }
 
     @Test
@@ -215,13 +215,97 @@ class ShaderModTest {
             "settings[0].constant" to """{"type":"color","id":"c","title":"C","default":"#ff0000","constant":1}""",
         )
         wrongs.forEach { (place, row) -> refused(R.string.shader_error_field, place) { ShaderControl.parse(settings(row)) } }
-        refused(R.string.shader_error_field, "settings[0].id") { ShaderControl.parse(settings(slider, slider)) }
+        refused(R.string.shader_error_field, "settings[1].id") { ShaderControl.parse(settings(slider, slider)) }
         refused(R.string.shader_error_field, "settings[1].set.a") { ShaderControl.parse(settings(slider, """{"type":"button","title":"T","set":{"a":9}}""")) }
     }
 
     @Test
+    fun knowsEveryKindOfSetting() {
+        val mod = ShaderMod.parse(manifest, config)
+        val byId = mod.values.associateBy { it.id }
+        assertEquals("rain 20,300 0.5,0 7 ffffff80 summer".split(' '), listOf("weather", "haze", "wind", "seed", "glass", "season").map { byId.getValue(it).default })
+        val weather = byId.getValue("weather") as ShaderControl.Checklist
+        assertEquals(listOf("rain,snow", "-"), listOf(weather.of(listOf("snow", "rain")), weather.of(emptyList())))
+        assertEquals(listOf(true, true, false, false, false), listOf("-", "rain,snow", "", "rain,rain", "hail").map(weather::fits))
+        val haze = byId.getValue("haze") as ShaderControl.Pair
+        assertEquals(listOf(true, false, false, false, false), listOf("0,500", "300,20", "0,501", "1", "1,2,").map(haze::fits))
+        val wind = byId.getValue("wind") as ShaderControl.Pair
+        assertTrue(wind.fits("1,-1"))
+        assertEquals("-1,0.3", wind.at(-7.0, 0.32))
+        val seed = byId.getValue("seed") as ShaderControl.Slider
+        assertEquals(listOf("12", null, null, null), listOf(" 12 ", "1.5", "-1", "x").map(seed::typed))
+        val glass = byId.getValue("glass")
+        assertEquals(listOf(true, false), listOf("00000000", "000000").map(glass::fits))
+    }
+
+    @Test
+    fun showsARowForTheSettingsItNames() {
+        val mod = ShaderMod.parse(manifest, config)
+        val group = mod.rows.first { it.control is ShaderControl.Group }
+        val haze = (group.control as ShaderControl.Group).rows[2]
+
+        fun shown(row: ShaderRow, values: String) = row.shown { ShaderSettings.value(mapOf(ShaderSettings.VALUES_KEY to values), mod, it) }
+        assertTrue(shown(group, ""))
+        assertFalse(shown(group, "warm-light/shadows false"))
+        assertTrue(shown(haze, "warm-light/weather leaves,snow"))
+        assertFalse(shown(haze, "warm-light/weather leaves"))
+        assertFalse(shown(haze, "warm-light/weather -"))
+    }
+
+    @Test
+    fun knowsThePresetTheSettingsAreAt() {
+        val mod = ShaderMod.parse(manifest, config)
+        val moods = mod.rows.last().control as ShaderControl.Presets
+        assertEquals(mapOf("weather" to "rain,leaves", "wind" to "1,-1", "seed" to "8"), moods.options[1].set)
+        assertEquals(-1, ShaderSettings.preset(emptyMap(), mod, moods))
+        moods.options.forEachIndexed { index, mood -> assertEquals(index, ShaderSettings.preset(mapOf(ShaderSettings.VALUES_KEY to ShaderSettings.change(emptyMap(), mod, mood.set)[ShaderSettings.VALUES_KEY]!!), mod, moods)) }
+    }
+
+    @Test
+    fun namesTheWrongPartOfTheOtherKinds() {
+        val range = """{"type":"range","id":"r","title":"R","min":0,"max":2,"default":[0,1],"uniform":"u_r"}"""
+        val list = """{"type":"checklist","id":"l","title":"L","default":["x"],"options":[{"id":"x","title":"X","define":"X"}]}"""
+        val group = """{"type":"group","title":"G","settings":[$range]}"""
+        val segments = (1..6).joinToString { """{"id":"$it","title":"X"}""" }
+        val wrongs = listOf(
+            "settings[0].default" to range.replace("[0,1]", "[1,0]"),
+            "settings[0].default" to range.replace("[0,1]", "[0,1,2]"),
+            "settings[0].default" to range.replace("[0,1]", "1"),
+            "settings[0].constant" to range.replace("\"uniform\":\"u_r\"", "\"constant\":1"),
+            "settings[0].default" to list.replace("[\"x\"]", "\"x\""),
+            "settings[0].default" to list.replace("[\"x\"]", "[\"y\"]"),
+            "settings[0].uniform" to list.replace(",\"define\":\"X\"", ""),
+            "settings[0].options[0].define" to list.replace("\"define\":\"X\"", "\"define\":\"X(a)\""),
+            "settings[0].settings" to """{"type":"group","title":"G"}""",
+            "settings[0].settings[0].type" to """{"type":"group","title":"G","settings":[$group]}""",
+            "settings[0].settings[1].id" to group.replace("[$range]", "[$range,$range]"),
+            "settings[0].options" to """{"type":"segments","id":"s","title":"S","default":"1","uniform":"u_s","options":[$segments]}""",
+            "settings[0].image" to """{"type":"image","image":"../x.png"}""",
+            "settings[0].text" to """{"type":"text"}""",
+            "settings[0].options" to """{"type":"presets","title":"P"}""",
+            "settings[0].options[0].set.z" to """{"type":"presets","title":"P","options":[{"title":"A","set":{"z":1}}]}""",
+            "settings[0].showIf.z" to """{"type":"divider","showIf":{"z":1}}""",
+            "settings[0].showIf.r" to range.replace("}", ",\"showIf\":{\"r\":[[0,1]]}}"),
+            "settings[0].default" to """{"type":"color","id":"c","title":"C","alpha":true,"default":"#ff0000","uniform":"u_c"}""",
+        )
+        wrongs.forEach { (place, row) -> refused(R.string.shader_error_field, place) { ShaderControl.parse("{\"settings\": [$row]}") } }
+        assertEquals(2, ShaderControl.values(ShaderControl.parse("{\"settings\": [$group, $list]}")).size)
+    }
+
+    @Test
+    fun keepsThePicturesOfThePage() = inTemporary { folder ->
+        val mods = ShaderFolder(File(folder, GAME), GAME)
+        val config = "config.json" to """{"settings":[{"type":"group","title":"G","settings":[{"type":"image","image":"images/a.png"}]}]}"""
+        val zipped = zip(good, config, shader to "void main() {}", "images/a.png" to byteArrayOf(1, 2), "images/other.png" to byteArrayOf(3))
+        val mod = mods.add(ByteArrayInputStream(zipped))
+        assertEquals(listOf<Byte>(1, 2), mods.image(mod, ShaderControl.images(mod.rows).single()).readBytes().toList())
+        assertEquals(setOf("a.png"), File(folder, "shaders/$GAME/mods/${mod.id}/images").list()!!.toSet())
+        refused(R.string.shader_error_include, "images/a.png") { read(good, config, shader to "void main() {}") }
+    }
+
+    @Test
     fun slidersStopAtTheirSteps() {
-        val slider = ShaderMod.parse(manifest, config).controls[1] as ShaderControl.Slider
+        val slider = ShaderMod.parse(manifest, config).rows[1].control as ShaderControl.Slider
         assertEquals(listOf("0", "0.35", "0.35", "1", "1"), listOf(0.0, 0.34, 0.3501, 0.99, 5.0).map(slider::at))
         assertEquals("1000000", ShaderControl.plain(1_000_000.0))
         assertEquals("0", ShaderControl.plain(-0.0000001))
@@ -341,7 +425,7 @@ class ShaderModTest {
         // Another version, without settings now.
         add("b", "zeta")
         assertEquals(listOf("Alpha", "zeta"), mods.list().map { it.name })
-        assertTrue(mods.list().all { it.controls.isEmpty() })
+        assertTrue(mods.list().all { it.rows.isEmpty() })
         // A refused one leaves the old one as it was.
         refused(R.string.shader_error_field) { add("b", "") }
         assertEquals(2, mods.list().size)
@@ -355,7 +439,7 @@ class ShaderModTest {
     @Test
     fun keepsTheSettingsOfTheMods() {
         val mod = ShaderMod.parse(manifest, config)
-        val (warmth, fog) = ShaderControl.values(mod.controls)
+        val (warmth, fog) = mod.values
         var settings = emptyMap<String, String>()
         fun save(changes: Map<String, String?>) {
             settings = settings.toMutableMap().also { next -> changes.forEach { (key, value) -> if (value == null) next.remove(key) else next[key] = value } }

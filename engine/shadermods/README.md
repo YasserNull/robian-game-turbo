@@ -27,8 +27,8 @@ a game. It is text, with sized blocks for code; every block is followed by a lin
 
     robian-shader-mod 1
     id <id>
-    setting <id> <toggle|float|int|choice|color> <default> <lowest> <highest>
-    choice <setting> <option> <bytes>            the option's text
+    setting <id> <toggle|float|int|choice|color|vector|flags> <default> <lowest> <highest>
+    choice <setting> <option> <bytes>            the option's text; for flags its macro, or nothing
     uniform <setting> <name>
     define <setting> <bytes>                     the macro's name, with its parameters if it has any
     constant <setting> <specialization constant>

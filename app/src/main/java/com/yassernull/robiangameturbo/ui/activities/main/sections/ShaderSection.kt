@@ -64,7 +64,7 @@ private class AppShaderHost(
     override fun save(changes: Map<String, String?>, atStart: Boolean) = write(changes)
     override fun pickFile(picker: Intent, done: (Uri?) -> Unit) = PickFileActivity.pick(context, picker, done)
 
-    override fun ask(title: String, confirm: Int, onConfirm: () -> Unit, content: @Composable () -> Unit) {
+    override fun ask(title: String, confirm: Int, onConfirm: () -> Unit, typing: Boolean, content: @Composable () -> Unit) {
         dialog = Question(title, confirm, onConfirm, content)
     }
 

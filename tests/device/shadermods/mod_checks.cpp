@@ -44,6 +44,12 @@ std::string wholePlan() {
         .block("define tone", "TONE(c)")
         .line("setting tint color ff8000 0 0")
         .line("uniform tint u_tint")
+        .line("setting area vector 0.25,1 0 2")
+        .line("setting extras flags b 0 0")
+        .block("choice extras a", "A")
+        .block("choice extras b", "")
+        .block("choice extras ab", "AB")
+        .line("setting veil color ff800080 0 0")
         .block("gles " + hashOf(kGame), "void main() {}")
         .patch("fragment", {"main"}, {"a", "b", "c", ""})
         .end();
@@ -53,7 +59,7 @@ std::string reads() {
     const Read read(wholePlan());
     if (!read.error.empty()) return read.error;
     const Mod& mod = read.mod;
-    if (mod.id != "full" || mod.settings.size() != 5 || mod.gles.size() != 1 || mod.patches.size() != 1)
+    if (mod.id != "full" || mod.settings.size() != 8 || mod.gles.size() != 1 || mod.patches.size() != 1)
         return "another number of things than the file has";
     if (mod.settings[0].define != "GLOW" || mod.settings[1].uniform != "u_warmth" || mod.settings[2].constant != 7 ||
         mod.settings[3].choices.size() != 2 || mod.settings[3].choices[1].second != "c\n" ||
@@ -72,12 +78,14 @@ std::string readsTheApps() {
     const Read read(readFile(SHADERMODS_EXAMPLE "/plan.txt"));
     if (!read.error.empty()) return read.error;
     const Mod& mod = read.mod;
-    if (mod.id != "warm-light" || mod.settings.size() != 5 || mod.patches.size() != 1 || mod.files.size() != 1)
+    if (mod.id != "warm-light" || mod.settings.size() != 11 || mod.patches.size() != 1 || mod.files.size() != 1)
         return "not the example";
     std::string source =
         "precision mediump float;\nuniform sampler2D diffuse;\nvarying vec2 uv;\nvoid main() {\r\n"
         "vec4 color = texture2D(diffuse, uv);\ngl_FragColor = color;\n}\n";
-    const Values values = parseValues("warm-light/shadows false;warm-light/samples 8;warm-light/tone none");
+    const Values values = parseValues(
+        "warm-light/shadows false;warm-light/samples 8;warm-light/tone none;"
+        "warm-light/weather rain,snow;warm-light/wind 1,-0.5");
     if (changeSource({mod}, values, 1, "fragment", source, note) != "warm-light") return "its patch does not fit";
     const std::string patched =
         "precision mediump float;\nuniform sampler2D diffuse;\nvarying vec2 uv;\nuniform float u_warmth;\n"
@@ -85,7 +93,10 @@ std::string readsTheApps() {
     const std::string end =
         "void robian_main_1_() {\nvec4 color = texture2D(diffuse, uv, -0.5);\n"
         "gl_FragColor = vec4(TONE(warm(color.rgb)), color.a);\n}\n";
-    const std::string begin = "#define SAMPLES 8\n#define TONE(c) (c)\n" + patched + "\n//robian-line ";
+    const std::string begin =
+        "#define SAMPLES 8\n#define TONE(c) (c)\n#define RAIN 1\n#define SNOW 1\n#define WIND vec2(1.0, -0.5)\n"
+        "#define SEED 7\n" +
+        patched + "\n//robian-line ";
     if (source.compare(0, begin.size(), begin) != 0) return wrong("begins", source, begin);
     if (source.size() < end.size() || source.compare(source.size() - end.size(), end.size(), end) != 0)
         return wrong("ends", source, end);
@@ -144,14 +155,31 @@ std::string takesValues() {
         return valueOf(mod, mod.settings[size_t(setting)], parseValues(text));
     };
     const std::tuple<int, const char*, const char*> cases[] = {
-        {0, "full/glow false", "false"},    {0, "full/glow no", "true"},
-        {0, "other/glow false", "true"},    {0, "", "true"},
-        {0, ";;full/glow false;", "false"}, {1, "full/warmth 1.25", "1.25"},
-        {1, "full/warmth 2.1", "0.5"},      {1, "full/warmth nan", "0.5"},
-        {1, "full/warmth 1x", "0.5"},       {1, "a;full/glow true;full/warmth 0", "0"},
-        {3, "full/tone off", "off"},        {3, "full/tone none", "aces"},
-        {4, "full/tint 0000ff", "0000ff"},  {4, "full/tint 0000f", "ff8000"},
+        {0, "full/glow false", "false"},
+        {0, "full/glow no", "true"},
+        {0, "other/glow false", "true"},
+        {0, "", "true"},
+        {0, ";;full/glow false;", "false"},
+        {1, "full/warmth 1.25", "1.25"},
+        {1, "full/warmth 2.1", "0.5"},
+        {1, "full/warmth nan", "0.5"},
+        {1, "full/warmth 1x", "0.5"},
+        {1, "a;full/glow true;full/warmth 0", "0"},
+        {3, "full/tone off", "off"},
+        {3, "full/tone none", "aces"},
+        {4, "full/tint 0000ff", "0000ff"},
+        {4, "full/tint 0000f", "ff8000"},
         {4, "full/tint -000ff", "ff8000"},
+        {4, "full/tint 0000ff80", "ff8000"},
+        {5, "full/area 2,0", "2,0"},
+        {5, "full/area 2", "0.25,1"},
+        {5, "full/area 1,2.5", "0.25,1"},
+        {5, "full/area 1,", "0.25,1"},
+        {6, "full/extras a,ab", "a,ab"},
+        {6, "full/extras -", "-"},
+        {6, "full/extras ", "b"},
+        {6, "full/extras a,c", "b"},
+        {7, "full/veil 00000000", "00000000"},
     };
     for (const auto& [setting, text, want] : cases)
         if (value(setting, text) != want) return wrong(text, value(setting, text), want);
@@ -162,9 +190,19 @@ std::string writesLiterals() {
     const Read read(wholePlan());
     const auto& settings = read.mod.settings;
     const std::tuple<int, const char*, const char*> cases[] = {
-        {0, "true", "1"}, {0, "false", nullptr},   {1, "0.5", "0.5"},
-        {1, "1", "1.0"},  {1, "0.00001", "1e-05"}, {2, "4", "4"},
-        {2, "3.6", "4"},  {3, "off", "c\n"},       {4, "ff0000", "vec3(1.0, 0.0, 0.0)"},
+        {0, "true", "1"},
+        {0, "false", nullptr},
+        {1, "0.5", "0.5"},
+        {1, "1", "1.0"},
+        {1, "0.00001", "1e-05"},
+        {2, "4", "4"},
+        {2, "3.6", "4"},
+        {3, "off", "c\n"},
+        {4, "ff0000", "vec3(1.0, 0.0, 0.0)"},
+        {5, "1,0.5", "vec2(1.0, 0.5)"},
+        {6, "a,ab", "5"},
+        {6, "-", "0"},
+        {7, "ff000000", "vec4(1.0, 0.0, 0.0, 0.0)"},
     };
     for (const auto& [setting, value, want] : cases) {
         std::string text;
@@ -173,6 +211,8 @@ std::string writesLiterals() {
         if (want && text != want) return wrong(value, text, want);
     }
     float out[4] = {};
+    if (numbers(settings[6], "b,ab", out) != 1 || out[0] != 6.f) return "the bits of a checklist";
+    if (numbers(settings[7], "000000ff", out) != 4 || out[3] != 1.f) return "a see-through colour";
     Setting choice;
     choice.kind = Setting::Kind::Choice;
     choice.choices = {{"a", "0.5, 1,2"}, {"b", "aces(c)"}, {"c", "1,2,3,4,5"}, {"d", ""}};

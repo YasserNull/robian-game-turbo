@@ -111,7 +111,7 @@ internal class MenuShaderHost(private val menu: MenuActions) : ShaderModsHost {
     }
 
     override fun pickFile(picker: Intent, done: (Uri?) -> Unit) = menu.host.pickFile(picker, done)
-    override fun ask(title: String, confirm: Int, onConfirm: () -> Unit, content: @Composable () -> Unit) = menu.ask(MenuDialog(title, confirm, onConfirm, content = content))
+    override fun ask(title: String, confirm: Int, onConfirm: () -> Unit, typing: Boolean, content: @Composable () -> Unit) = menu.ask(MenuDialog(title, confirm, onConfirm, typing = typing, content = content))
     override fun openPage(page: Uri) = menu.host.openPage(page)
 }
 
