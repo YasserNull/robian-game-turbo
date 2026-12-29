@@ -153,8 +153,8 @@ shaders of a mod can declare any of these, and the engine fills them in. OpenGL 
 | `uniform highp sampler2D robian_SceneDepth;` | its depth, 0 to 1 in `.r`. 0 means that there is none |
 | `uniform highp vec4 robian_SceneSize;` | `xy` its size in pixels, `z` 1 when there is a last frame and otherwise 0, `w` counts frames, 0 to 63 |
 | `uniform highp vec4 robian_last_NAME[4];` | what the game's uniform `NAME` was in that frame, of the same type. Give it the game's camera matrix to find a point of the world in the last picture |
-| `uniform highp sampler2D robian_SunMap;` | the world as the sun sees it, as depth |
-| `uniform highp mat4 robian_SunMatrix;` | from the world to that map: `xy` in the texture, `z` its depth. One metre towards the sun is 1/16384 less. `[3][3]` is 0 while there is none |
+| `uniform highp sampler2D robian_SunMap;` | for each place, seen from above, the height up to which it is in the shade, as depth |
+| `uniform highp mat4 robian_SunMatrix;` | from the world to that map: `xy` in the texture, `z` its depth. One metre higher is 1/16384 less, and what is deeper than the map says is in the shade. `[3][3]` is 0 while there is none |
 
 **Look at `robian_SceneSize.z` and `robian_SunMatrix[3][3]` first.** Both are 0 in the first frame, after menus and where
 the phone's driver cannot copy the frame.

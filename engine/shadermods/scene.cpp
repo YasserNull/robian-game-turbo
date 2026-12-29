@@ -247,13 +247,17 @@ bool inverted(const Matrix& m, Matrix& out) {
     return true;
 }
 
-// The map of the sun: the depth of the world as the sun sees it, around the camera.
+// The map of the sun is made in two steps. What the camera sees goes into a map of heights, seen from above, which
+// is true for any sun. From it comes, for each place, the height up to which it is in the shade: that is all a
+// shader has to look up, and it is made anew as the sun moves on.
 constexpr int kSunSize = 1024;
 constexpr double kSunHalf = 160;                       // metres from the middle to the edge
 constexpr double kSunTexel = 2 * kSunHalf / kSunSize;  // metres
-constexpr double kSunRange = 8192;                     // depth 0 to 1 is this far to both sides of the world's origin
+constexpr double kSunRange = 8192;                     // depth 0 to 1 is this high to this deep
 constexpr int kSunStep = 64;                           // texels the middle moves by
-constexpr int kGridWide = 256, kGridHigh = 144;        // points taken from a frame
+constexpr int kShadePasses = 9;                        // each looks twice as far as the one before: 511 texels
+constexpr int kPassesAFrame = 3;
+constexpr int kGridWide = 256, kGridHigh = 144;  // points taken from a frame
 const char kPointsVertex[] = R"(#version 300 es
 uniform highp sampler2D uDepth;
 uniform highp mat4 uWorld, uSun;
@@ -268,20 +272,43 @@ void main() {
     highp float far = distance(world.xyz, uEye.xyz);
     bool taken = depth > 0.0 && depth < 1.0 && world.y > uEye.w && far < 220.0;
     gl_Position = taken ? uSun * vec4(world.xyz, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
-    gl_PointSize = clamp(far * uPoint.z + 1.0, 1.5, 8.0);
+    gl_PointSize = clamp(far * uPoint.z + 1.0, 1.5, 4.0);
 }
 )";
 const char kPointsPixel[] = "#version 300 es\nvoid main() {}\n";
+const char kWholeVertex[] = R"(#version 300 es
+void main() { gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0, 0.0, 1.0); }
+)";
+// The shade of a place is its own height, or that of the place uStep towards the sun less what the light falls on
+// the way. Steps of 1, 2, 4... reach every place in between.
+const char kShadePixel[] = R"(#version 300 es
+uniform highp sampler2D uHeights;
+uniform highp ivec2 uStep;
+uniform highp float uDrop;
+void main() {
+    highp ivec2 at = ivec2(gl_FragCoord.xy), other = at + uStep;
+    highp float height = texelFetch(uHeights, at, 0).r;
+    if (other == clamp(other, ivec2(0), textureSize(uHeights, 0) - 1))
+        height = min(height, texelFetch(uHeights, other, 0).r + uDrop);
+    gl_FragDepth = height;
+}
+)";
 
 struct SunMap {
-    GLuint textures[2] = {}, framebuffers[2] = {}, program = 0, vertices = 0;
+    GLuint heights[2] = {}, heightsIn[2] = {}, shades[3] = {}, shadesIn[3] = {};
+    GLuint points = 0, shade = 0, vertices = 0;
     GLint depth = -1, world = -1, sun = -1, eye = -1, point = -1, grid = -1;
-    int now = 0;
+    GLint from = -1, step = -1, drop = -1;
+    int now = 0;  // of heights
     bool filled = false, failed = false;
-    double axes[3][3] = {};    // to the right, up and towards the sun
-    long long middle[2] = {};  // in texels along the first two
+    long long middle[2] = {};  // in texels along x and z
     double eyeWas[3] = {};
-    float matrix[16] = {};  // the world to the map, 0 to 1. The last is 0 while there is none
+    // The shade being made: |pass| of kShadePasses, from |light| and the heights around |around|
+    int pass = kShadePasses, shown = 0, last = 0;
+    double light[3] = {};
+    long long around[2] = {};
+    float matrix[16] = {};  // the world to shades[shown], 0 to 1. The last is 0 while there is none
+    int told = -1;          // the log: 1 with the map, 0 without
 };
 struct Scene {
     EGLContext context = EGL_NO_CONTEXT;
@@ -410,10 +437,9 @@ void keepValues(Scene& scene, Program program, const Info& info, std::set<std::s
     }
 }
 
-GLuint pointsProgram() {
+GLuint programOf(const char* vertex, const char* pixel) {
     const GLuint program = gl().createProgram();
-    const std::pair<GLenum, const char*> sources[] = {{GL_VERTEX_SHADER, kPointsVertex},
-                                                      {GL_FRAGMENT_SHADER, kPointsPixel}};
+    const std::pair<GLenum, const char*> sources[] = {{GL_VERTEX_SHADER, vertex}, {GL_FRAGMENT_SHADER, pixel}};
     for (const auto& [type, text] : sources) {
         const GLuint shader = gl().createShader(type);
         gl().shaderSource(shader, 1, &text, nullptr);
@@ -428,21 +454,27 @@ GLuint pointsProgram() {
 }
 
 bool makeSunMap(Scene& scene, SunMap& map) {
-    map.program = pointsProgram();
-    if (!map.program) return false;
-    map.depth = gl().getUniformLocation(map.program, "uDepth");
-    map.world = gl().getUniformLocation(map.program, "uWorld");
-    map.sun = gl().getUniformLocation(map.program, "uSun");
-    map.eye = gl().getUniformLocation(map.program, "uEye");
-    map.point = gl().getUniformLocation(map.program, "uPoint");
-    map.grid = gl().getUniformLocation(map.program, "uGrid");
+    map.points = programOf(kPointsVertex, kPointsPixel);
+    map.shade = programOf(kWholeVertex, kShadePixel);
+    if (!map.points || !map.shade) return false;
+    map.depth = gl().getUniformLocation(map.points, "uDepth");
+    map.world = gl().getUniformLocation(map.points, "uWorld");
+    map.sun = gl().getUniformLocation(map.points, "uSun");
+    map.eye = gl().getUniformLocation(map.points, "uEye");
+    map.point = gl().getUniformLocation(map.points, "uPoint");
+    map.grid = gl().getUniformLocation(map.points, "uGrid");
+    map.from = gl().getUniformLocation(map.shade, "uHeights");
+    map.step = gl().getUniformLocation(map.shade, "uStep");
+    map.drop = gl().getUniformLocation(map.shade, "uDrop");
     gl().genVertexArrays(1, &map.vertices);
-    gl().genFramebuffers(2, map.framebuffers);
-    for (int i = 0; i < 2; ++i) {
-        map.textures[i] = texture(scene.firstUnit + kSunMap, GL_DEPTH_COMPONENT24, kSunSize, kSunSize, false);
-        gl().bindFramebuffer(GL_FRAMEBUFFER, map.framebuffers[i]);
-        gl().framebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, map.textures[i], 0);
-    }
+    const auto make = [&](GLuint& name, GLuint& in) {
+        gl().genFramebuffers(1, &in);
+        name = texture(scene.firstUnit + kSunMap, GL_DEPTH_COMPONENT24, kSunSize, kSunSize, false);
+        gl().bindFramebuffer(GL_FRAMEBUFFER, in);
+        gl().framebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, name, 0);
+    };
+    for (int i = 0; i < 2; ++i) make(map.heights[i], map.heightsIn[i]);
+    for (int i = 0; i < 3; ++i) make(map.shades[i], map.shadesIn[i]);
     return true;
 }
 
@@ -451,8 +483,8 @@ void moveSunMap(SunMap& map, const long long middle[2]) {
     const long long x = middle[0] - map.middle[0], y = middle[1] - map.middle[1];
     const int next = 1 - map.now;
     const float far = 1;
-    gl().bindFramebuffer(GL_READ_FRAMEBUFFER, map.framebuffers[map.now]);
-    gl().bindFramebuffer(GL_DRAW_FRAMEBUFFER, map.framebuffers[next]);
+    gl().bindFramebuffer(GL_READ_FRAMEBUFFER, map.heightsIn[map.now]);
+    gl().bindFramebuffer(GL_DRAW_FRAMEBUFFER, map.heightsIn[next]);
     gl().clearBufferfv(GL_DEPTH, 0, &far);
     if (map.filled && std::llabs(x) < kSunSize && std::llabs(y) < kSunSize) {
         const GLint fromX = GLint(std::max(x, 0LL)), fromY = GLint(std::max(y, 0LL));
@@ -466,9 +498,87 @@ void moveSunMap(SunMap& map, const long long middle[2]) {
     std::copy(middle, middle + 2, map.middle);
 }
 
-// Adds what this frame shows to the map: its points are put where the sun sees them. The map stays while the
-// player drives on, so a building goes on giving shadow when it is out of the picture. Only what stands higher
-// than the camera is taken. That leaves out the cars, which would leave a trail.
+// The world to the map around |middle|, -1 to 1.
+void fromAbove(const long long middle[2], float out[16]) {
+    std::fill(out, out + 16, 0.f);
+    out[0] = out[9] = float(1 / kSunHalf);
+    out[6] = float(-1 / kSunRange);
+    for (int i = 0; i < 2; ++i) out[12 + i] = float(-double(middle[i]) * kSunTexel / kSunHalf);
+    out[15] = 1;
+}
+
+// Adds what this frame shows to the heights. They stay while the player drives on, so a building goes on giving
+// shadow when it is out of the picture. Only what stands higher than the camera is taken. That leaves out the
+// cars, which would leave a trail.
+void addHeights(Scene& scene, const Matrix& forward, const Matrix& back, const double eye[3], float above) {
+    SunMap& map = scene.sunMap;
+    double moved = 0;
+    for (int i = 0; i < 3; ++i) moved = std::max(moved, std::fabs(eye[i] - map.eyeWas[i]));
+    std::copy(eye, eye + 3, map.eyeWas);
+    if (moved > 60) map.filled = false;  // another place
+    long long middle[2];
+    for (int i = 0; i < 2; ++i) {
+        const double at = eye[i * 2] / kSunTexel;
+        middle[i] = std::llround(at / kSunStep) * kSunStep;
+        // Not to and fro at the middle between two steps
+        if (map.filled && std::fabs(at - double(map.middle[i])) < kSunStep) middle[i] = map.middle[i];
+    }
+    if (!map.filled || middle[0] != map.middle[0] || middle[1] != map.middle[1]) moveSunMap(map, middle);
+
+    float world[16], picture[16];
+    for (size_t i = 0; i < 16; ++i) world[i] = float(back[i]);
+    fromAbove(map.middle, picture);
+    const float camera[4] = {float(eye[0]), float(eye[1]), float(eye[2]), float(eye[1] + above)};
+    // How wide the picture is, one metre away: the length of the matrix's first row.
+    const double zoom = std::sqrt(forward[0] * forward[0] + forward[4] * forward[4] + forward[8] * forward[8]);
+    const unsigned turn = scene.generation;
+    const float point[4] = {float(std::fmod(turn * 0.7548776662, 1.0)), float(std::fmod(turn * 0.5698402910, 1.0)),
+                            float(2 / std::max(zoom, 0.1) / kGridWide / kSunTexel), 0};
+    gl().bindFramebuffer(GL_FRAMEBUFFER, map.heightsIn[map.now]);
+    gl().depthFunc(GL_LESS);
+    gl().useProgram(map.points);
+    gl().uniform1i(map.depth, scene.firstUnit + kDepth);
+    gl().uniformMatrix4fv(map.world, 1, GL_FALSE, world);
+    gl().uniformMatrix4fv(map.sun, 1, GL_FALSE, picture);
+    gl().uniform4fv(map.eye, 1, camera);
+    gl().uniform4fv(map.point, 1, point);
+    gl().uniform2i(map.grid, kGridWide, kGridHigh);
+    gl().drawArrays(GL_POINTS, 0, kGridWide * kGridHigh);
+}
+
+// Goes on with the shade, or begins with the next one. The one that is shown stays until a new one is whole.
+void makeShade(Scene& scene, const double light[3]) {
+    SunMap& map = scene.sunMap;
+    if (map.pass >= kShadePasses) {
+        map.pass = 0;
+        std::copy(light, light + 3, map.light);
+        std::copy(map.middle, map.middle + 2, map.around);
+    }
+    gl().depthFunc(GL_ALWAYS);
+    gl().useProgram(map.shade);
+    gl().uniform1i(map.from, scene.firstUnit + kSunMap);
+    gl().activeTexture(GLenum(GL_TEXTURE0 + scene.firstUnit + kSunMap));
+    const double across = std::max(std::hypot(map.light[0], map.light[2]), 1e-3);
+    for (int i = 0; i < kPassesAFrame && map.pass < kShadePasses; ++i, ++map.pass) {
+        const int to = 3 - map.shown - (map.pass ? map.last : (map.shown + 1) % 3);
+        const double far = double(1 << map.pass);
+        const GLint x = GLint(std::lround(far * map.light[0] / across)),
+                    z = GLint(std::lround(far * map.light[2] / across));
+        gl().bindTexture(GL_TEXTURE_2D, map.pass ? map.shades[map.last] : map.heights[map.now]);
+        gl().bindFramebuffer(GL_FRAMEBUFFER, map.shadesIn[to]);
+        gl().uniform2i(map.step, x, z);
+        const float drop = float(std::hypot(x, z) * kSunTexel * map.light[1] / across / (2 * kSunRange));
+        gl().uniform1fv(map.drop, 1, &drop);
+        gl().drawArrays(GL_TRIANGLES, 0, 3);
+        map.last = to;
+    }
+    if (map.pass < kShadePasses) return;
+    map.shown = map.last;
+    fromAbove(map.around, map.matrix);
+    for (int i = 0; i < 16; ++i) map.matrix[i] *= i % 4 == 3 ? 1.f : 0.5f;
+    for (int row = 0; row < 3; ++row) map.matrix[12 + row] += 0.5f;
+}
+
 void drawSunMap(Scene& scene, Program from, const Info& info) {
     SunMap& map = scene.sunMap;
     if (map.failed || info.matrix.empty()) return;
@@ -479,87 +589,39 @@ void drawSunMap(Scene& scene, Program from, const Info& info) {
         std::sqrt(double(light[0]) * light[0] + double(light[1]) * light[1] + double(light[2]) * light[2]);
     Matrix forward, back;
     for (size_t i = 0; i < 16; ++i) forward[i] = view[i];
-    const bool day = length > 0.5 && light[1] / length > 0.08;
-    if (!day || !inverted(forward, back) || integer(GL_TRANSFORM_FEEDBACK_ACTIVE)) {
-        map.filled = false;
-        map.matrix[15] = 0;
-        return;
+    // The camera is where x, y and w of the picture are 0: along z of the inverse. Without perspective there is none.
+    const bool seen = inverted(forward, back) && std::fabs(back[11]) > 1e-12;
+    const bool up = length > 0.5 && light[1] / length > 0.03;
+    if (map.told != int(seen && up)) {
+        map.told = int(seen && up);
+        log(ANDROID_LOG_INFO, "scene: %s map of the sun, light from %.2f %.2f %.2f, camera at %.0f %.0f %.0f",
+            seen && up ? "a" : "no", light[0], light[1], light[2], seen ? back[8] / back[11] : 0,
+            seen ? back[9] / back[11] : 0, seen ? back[10] / back[11] : 0);
     }
-    // The camera is where x, y and w of the picture are 0: along z of the inverse.
-    if (!(std::fabs(back[11]) > 1e-12)) return;  // no perspective
+    if (!up) {
+        map.pass = kShadePasses;
+        map.matrix[15] = 0;
+    }
+    if (!seen || integer(GL_TRANSFORM_FEEDBACK_ACTIVE)) return;
     const double eye[3] = {back[8] / back[11], back[9] / back[11], back[10] / back[11]};
-    double sun[3];
-    for (int i = 0; i < 3; ++i) sun[i] = light[i] / length;
-    const auto dot = [](const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
-    double moved = 0;
-    for (int i = 0; i < 3; ++i) moved = std::max(moved, std::fabs(eye[i] - map.eyeWas[i]));
-    std::copy(eye, eye + 3, map.eyeWas);
-    // Another sun or another place: what the map has is wrong.
-    if (map.filled && (dot(sun, map.axes[2]) < 0.9994 || moved > 60)) map.filled = false;
+    const double sun[3] = {light[0] / length, light[1] / length, light[2] / length};
 
     GLint viewport[4];
     gl().getIntegerv(GL_VIEWPORT, viewport);
     const GLint program = integer(GL_CURRENT_PROGRAM), vertices = integer(GL_VERTEX_ARRAY_BINDING),
                 function = integer(GL_DEPTH_FUNC), mask = integer(GL_DEPTH_WRITEMASK);
     const Switched depthTest(GL_DEPTH_TEST, true), stencil(GL_STENCIL_TEST, false),
-        discard(GL_RASTERIZER_DISCARD, false);
+        discard(GL_RASTERIZER_DISCARD, false), cull(GL_CULL_FACE, false);
     gl().depthMask(GL_TRUE);
-    gl().depthFunc(GL_LESS);
-    if (!map.program && !makeSunMap(scene, map)) {
+    if (!map.points && !makeSunMap(scene, map)) {
         map.failed = true;
         log(ANDROID_LOG_ERROR, "scene: the driver refuses the map of the sun");
     } else {
-        if (!map.filled) {
-            std::copy(sun, sun + 3, map.axes[2]);
-            // Right: level, across the light. Any will do for a sun overhead.
-            double* right = map.axes[0];
-            const double across = std::hypot(sun[0], sun[2]);
-            right[0] = across > 1e-3 ? sun[2] / across : 1;
-            right[1] = 0;
-            right[2] = across > 1e-3 ? -sun[0] / across : 0;
-            double* up = map.axes[1];
-            up[0] = sun[1] * right[2] - sun[2] * right[1];
-            up[1] = sun[2] * right[0] - sun[0] * right[2];
-            up[2] = sun[0] * right[1] - sun[1] * right[0];
-        }
-        long long middle[2];
-        for (int i = 0; i < 2; ++i) {
-            const double at = dot(eye, map.axes[i]) / kSunTexel;
-            middle[i] = std::llround(at / kSunStep) * kSunStep;
-            // Not to and fro at the middle between two steps
-            if (map.filled && std::fabs(at - double(map.middle[i])) < kSunStep) middle[i] = map.middle[i];
-        }
-        if (!map.filled || middle[0] != map.middle[0] || middle[1] != map.middle[1]) moveSunMap(map, middle);
-
-        float picture[16] = {};  // -1 to 1
-        for (int row = 0; row < 3; ++row) {
-            const double scale = row < 2 ? 1 / kSunHalf : -1 / kSunRange;
-            for (int i = 0; i < 3; ++i) picture[i * 4 + row] = float(map.axes[row][i] * scale);
-            if (row < 2) picture[12 + row] = float(-double(map.middle[row]) * kSunTexel / kSunHalf);
-        }
-        picture[15] = 1;
-        for (int i = 0; i < 16; ++i) map.matrix[i] = picture[i] * (i % 4 == 3 ? 1.f : 0.5f);
-        for (int row = 0; row < 3; ++row) map.matrix[12 + row] += 0.5f;
-
-        gl().bindFramebuffer(GL_FRAMEBUFFER, map.framebuffers[map.now]);
         gl().viewport(0, 0, kSunSize, kSunSize);
-        gl().useProgram(map.program);
         gl().bindVertexArray(map.vertices);
-        float world[16];
-        for (size_t i = 0; i < 16; ++i) world[i] = float(back[i]);
-        const float camera[4] = {float(eye[0]), float(eye[1]), float(eye[2]), float(eye[1] + info.above)};
-        // How wide the picture is, one metre away: the length of the matrix's first row.
-        const double zoom = std::sqrt(forward[0] * forward[0] + forward[4] * forward[4] + forward[8] * forward[8]);
-        const unsigned turn = scene.generation;
-        const float point[4] = {float(std::fmod(turn * 0.7548776662, 1.0)), float(std::fmod(turn * 0.5698402910, 1.0)),
-                                float(2 / std::max(zoom, 0.1) / kGridWide / kSunTexel), 0};
-        gl().uniform1i(map.depth, scene.firstUnit + kDepth);
-        gl().uniformMatrix4fv(map.world, 1, GL_FALSE, world);
-        gl().uniformMatrix4fv(map.sun, 1, GL_FALSE, picture);
-        gl().uniform4fv(map.eye, 1, camera);
-        gl().uniform4fv(map.point, 1, point);
-        gl().uniform2i(map.grid, kGridWide, kGridHigh);
-        gl().drawArrays(GL_POINTS, 0, kGridWide * kGridHigh);
+        // Half of the frames are enough for what stands still.
+        if (scene.generation % 2 || !map.filled) addHeights(scene, forward, back, eye, info.above);
+        if (up) makeShade(scene, sun);
     }
     gl().useProgram(GLuint(program));
     gl().bindVertexArray(GLuint(vertices));
@@ -643,11 +705,10 @@ void take() {
         ++scene.generation;
         scene.taken = scene.frame;
         scene.fresh = true;
-        // Half of the frames are enough for what stands still.
-        if (scene.generation % 2) drawSunMap(scene, drew.front().first, drew.front().second);
-        if (scene.sunMap.program) {
+        drawSunMap(scene, drew.front().first, drew.front().second);
+        if (scene.sunMap.points) {
             gl().activeTexture(GLenum(GL_TEXTURE0 + scene.firstUnit + kSunMap));
-            gl().bindTexture(GL_TEXTURE_2D, scene.sunMap.textures[scene.sunMap.now]);
+            gl().bindTexture(GL_TEXTURE_2D, scene.sunMap.shades[scene.sunMap.shown]);
         }
         for (int unit = 0; unit < kUnits; ++unit) gl().bindSampler(GLuint(scene.firstUnit + unit), 0);
     } else {

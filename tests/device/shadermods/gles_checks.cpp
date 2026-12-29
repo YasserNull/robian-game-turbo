@@ -5,6 +5,7 @@
 #include "checks.h"
 #include "shaderdump/shaderdump.h"
 #include "shadermods/shadermods.h"
+#include <cmath>
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -439,7 +440,7 @@ std::string sunMap(const Gles& gl) {
         const float a = -500.1f / 499.9f, b = -100.f / 499.9f;
         const float camera[16] = {facing, 0, 0, 0, 0, 1, 0, 0, 0, 0, a * facing, -facing, -x * facing, -2, b, 0};
         gl.glUniform4fv_(gl.glGetUniformLocation_(scene, "camera"), 4, camera);
-        gl.glUniform4f_(gl.glGetUniformLocation_(scene, "sun"), 0, 0.6f * light, -0.8f * light, 0);
+        gl.glUniform4f_(gl.glGetUniformLocation_(scene, "sun"), 0, 0.6f * std::fabs(light), -0.8f * light, 0);
         const GLint plane = gl.glGetUniformLocation_(scene, "plane");
         gl.glUniform4f_(plane, 0, 0, 0, 0);
         gl.glDrawArrays_(GL_TRIANGLES, 0, 3);
@@ -463,6 +464,13 @@ std::string sunMap(const Gles& gl) {
         std::string got;
         for (int i = 0; i < 12; ++i) got = frame(step[0], step[1], step[2]);
         if (const std::string wrong = expect(got, 255, 0, 0); !wrong.empty()) return std::string(name) + ": " + wrong;
+    }
+    // The sun goes round to the other side of a wall the camera has not seen since, and back.
+    for (const float light : {-1.f, 1.f}) {
+        std::string got;
+        for (int i = 0; i < 12; ++i) got = frame(-20, -1, light);
+        if (const std::string wrong = expect(got, light > 0 ? 255 : 0, light > 0 ? 0 : 255, 0); !wrong.empty())
+            return (light > 0 ? "the sun back: " : "the sun on this side: ") + wrong;
     }
     // Far from the wall, and by night
     for (const auto& [x, light] : {std::pair<float, float>{400, 1}, {0, 0}}) {

@@ -74,7 +74,11 @@ A file that is not exactly this is left out whole, with a line in the log.
 - **The map of the sun is made of points of the depth**, every other frame, not by drawing the game's objects again. That
   needs nothing of how a game draws, costs the same in every scene, and keeps what left the picture, which a second pass
   over the frame's own draws would not have: the game does not draw what the camera cannot see. It starts over when the
-  sun turns by 2 degrees or the camera jumps 60 metres.
+  camera jumps 60 metres.
+- **What is kept are heights, not what the sun sees**, so they are right for every sun and a day can pass. The shade is
+  worked out from them in nine small passes over three frames, each looking twice as far towards the sun. A shader then
+  needs a single place of the map, whatever the height of the sun. The price: what stands under a bridge is in its shade
+  from all sides.
 
 ## What cannot be changed
 
