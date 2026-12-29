@@ -73,7 +73,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 import kotlin.math.round
 
-data class HomeGame(val packageName: String, val label: String, val icon: ImageBitmap)
+/** [onPhone] is false for a game only in the virtual environment: it never opens with the root module. */
+data class HomeGame(val packageName: String, val label: String, val icon: ImageBitmap, val onPhone: Boolean = true)
 
 private val MAX_TILE_SIZE = 128.dp
 private val MIN_TILE_SIZE = 72.dp
@@ -163,11 +164,13 @@ fun gameHome(
             start()
         }
     }
+    // A game added from an APK file is not on the phone: the root module cannot open it.
+    fun canUseModule(game: String) = modulePresent && games.firstOrNull { it.packageName == game }?.onPhone != false
     var choosing by remember { mutableStateOf<String?>(null) }
     choosing?.let { game ->
         launchDialog(
             title = games.firstOrNull { it.packageName == game }?.label ?: game,
-            modulePresent = modulePresent,
+            modulePresent = canUseModule(game),
             autoStart = remember(game) { autoStart(game) },
             onAutoStart = { onAutoStart(game, it) },
             onOpen = { virtual ->
@@ -255,7 +258,7 @@ fun gameHome(
                     gameCarousel(
                         games, tile, activePackage, starting, error, { entering }, { scroll = it }, { carouselArea = it }, onActiveChange,
                         // With the root module the installed game opens; without it, the virtual environment.
-                        onPlay = { game -> startAnimated(game) { onPlay(game, !modulePresent) } },
+                        onPlay = { game -> startAnimated(game) { onPlay(game, !canUseModule(game)) } },
                         onChoosePlay = { choosing = it },
                         onGameSettings, onExit,
                     )

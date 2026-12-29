@@ -367,6 +367,7 @@
     <string name="virtual_error_no_launch">The game has no screen to start.</string>
     <string name="virtual_error_launch_missing">The start screen is missing from the virtual install.</string>
     <string name="virtual_error_start">The game could not start (code %1$d).</string>
+    <string name="virtual_error_apk_missing">This game came from an APK file and is no longer in the virtual environment. Add it again with Select APK.</string>
     <string name="apk_error_invalid">This file is not an APK that can be read.</string>
     <string name="apk_error_install">The APK could not be added: %1$s</string>
     <string name="unit_percent" translatable="false">%1$d%%</string>

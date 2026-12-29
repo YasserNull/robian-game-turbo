@@ -245,7 +245,7 @@ internal fun mainContent(
 
     val homeGames = remember(selected, apps) {
         apps.filter { it.packageName in selected }
-            .map { HomeGame(it.packageName, it.label, it.icon.toBitmap(192, 192).asImageBitmap()) }
+            .map { HomeGame(it.packageName, it.label, it.icon.toBitmap(192, 192).asImageBitmap(), it.onPhone) }
     }
     // Game settings opened with no game selected: every game setting is shown locked.
     var settingsWithoutGame by rememberSaveable { mutableStateOf(false) }

@@ -56,7 +56,11 @@ internal object VirtualAppLauncher {
         } else {
             Log.w(TAG, "Virtual Google setup skipped, not on this phone: ${googlePackages - availableGooglePackages.toSet()}")
         }
+        // A game added from an APK file is only in the virtual environment: there is no
+        // installation on the phone to install or refresh it from.
+        val onPhone = VirtualApps.onPhone(hostContext, packageName)
         if (!packageManager.isInstalled(packageName, userId)) {
+            check(onPhone) { hostContext.getString(R.string.virtual_error_apk_missing) }
             val installed = core.installPackageAsUser(packageName, userId)
             check(installed.success) { installed.msg ?: hostContext.getString(R.string.virtual_error_install) }
         }
@@ -65,7 +69,7 @@ internal object VirtualAppLauncher {
             hostContext.getString(R.string.virtual_error_no_launch)
         }
         // Refresh installations created with incomplete component metadata.
-        if (packageManager.resolveActivity(intent, 0, null, userId)?.activityInfo == null) {
+        if (onPhone && packageManager.resolveActivity(intent, 0, null, userId)?.activityInfo == null) {
             val installed = core.installPackageAsUser(packageName, userId)
             check(installed.success) { installed.msg ?: hostContext.getString(R.string.virtual_error_install) }
         }
