@@ -23,6 +23,7 @@ set(DEVICE_TEST_TARGETS "" CACHE INTERNAL "")
 add_subdirectory(framegen)
 add_subdirectory(renderlog)
 add_subdirectory(scenecapture)
+add_subdirectory(shaderdump)
 add_subdirectory(render)
 add_subdirectory(injection)
 
