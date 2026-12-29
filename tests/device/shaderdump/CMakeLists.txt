@@ -1,18 +1,10 @@
 # ShaderDump (engine/shaderdump) on the phone's GLES and Vulkan drivers, through
 # RenderLog's wrappers. Uses the frame generation suite's driver loader (framegen_gl_loader).
-set(DUMP_DIR "${REPO_ROOT}/engine/shaderdump")
-set(LOG_DIR "${REPO_ROOT}/engine/renderlog")
-
 set(DUMP_SOURCES
     main.cpp
     store_checks.cpp
     gles_checks.cpp
-    "${DUMP_DIR}/shaderdump.cpp"
-    "${DUMP_DIR}/store.cpp"
-    "${DUMP_DIR}/gles.cpp"
-    "${LOG_DIR}/renderlog.cpp"
-    "${LOG_DIR}/gles.cpp"
-    "${LOG_DIR}/egl.cpp")
+    ${WRAPPER_SOURCES})
 
 # The Vulkan part needs vulkan/vulkan.h (Termux: pkg install vulkan-headers).
 include(CheckIncludeFileCXX)
@@ -20,8 +12,7 @@ set(CMAKE_REQUIRED_INCLUDES ${VULKAN_INCLUDE_DIR} ${KHRONOS_INCLUDE_DIR})
 check_include_file_cxx("vulkan/vulkan.h" SHADERDUMP_HAVE_VULKAN)
 unset(CMAKE_REQUIRED_INCLUDES)
 if(SHADERDUMP_HAVE_VULKAN)
-    list(APPEND DUMP_SOURCES vulkan_checks.cpp "${DUMP_DIR}/vulkan.cpp" "${LOG_DIR}/vulkan.cpp"
-        "${LOG_DIR}/vulkan_map.cpp")
+    list(APPEND DUMP_SOURCES vulkan_checks.cpp ${WRAPPER_VULKAN_SOURCES})
 else()
     list(APPEND DUMP_SOURCES vulkan_stub.cpp)
 endif()

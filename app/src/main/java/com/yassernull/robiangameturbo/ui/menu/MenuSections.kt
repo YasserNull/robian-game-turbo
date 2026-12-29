@@ -67,6 +67,7 @@ private val START_KEYS = GPU_KEYS + setOf(
     RAM_TOTAL_KEY,
     RAM_FREE_KEY,
     ShaderSettings.CAPTURE_KEY,
+    ShaderSettings.MODS_KEY,
 )
 
 /** Settings a running game does not pick up. */

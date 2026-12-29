@@ -3,6 +3,7 @@
 // only); the device tests route the driver's functions through route().
 #include "internal.h"
 #include "../shaderdump/shaderdump.h"
+#include "../shadermods/shadermods.h"
 #include <android/log.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
@@ -197,7 +198,12 @@ bool ownCall() {
 }
 bool threadMuted() { return !enabled() || ownCall(); }
 bool dumping() { return shader_dump::active() && !ownCall(); }
-bool wanted(const Entry& entry) { return enabled() || (entry.more && shader_dump::active()); }
+bool modding(Api api) {
+    if (api == Api::Egl) return false;
+    return shader_mods::active(api == Api::Gles ? shader_mods::Api::Gles : shader_mods::Api::Vulkan) && !ownCall();
+}
+bool shadersWanted() { return shader_dump::active() || shader_mods::active(); }
+bool wanted(const Entry& entry) { return enabled() || (entry.more && shadersWanted()); }
 
 void emit(const char* line) {
     if (gCapturing.load(std::memory_order_relaxed)) {
@@ -331,7 +337,7 @@ std::mutex gSlotMutex;
 }  // namespace
 
 void* engineOriginal(const char* name, void* original) {
-    if (!(enabled() || shader_dump::active()) || !name || !original) return original;
+    if (!(enabled() || shadersWanted()) || !name || !original) return original;
     const auto [table, index] = entryOf(name);
     if (!table || !wanted(table->entries[index])) return original;
     std::lock_guard<std::mutex> lock(gSlotMutex);
@@ -342,7 +348,7 @@ void* engineOriginal(const char* name, void* original) {
 }
 
 void* route(const char* name, void* resolved) {
-    if (!(enabled() || shader_dump::active()) || !name || !resolved) return resolved;
+    if (!(enabled() || shadersWanted()) || !name || !resolved) return resolved;
     const auto [found, index] = entryOf(name);
     if (!found) return resolved;
     const Table& table = *found;
@@ -360,8 +366,8 @@ void* route(const char* name, void* resolved) {
     }
     // Another device or context with its own driver function, and every slot
     // taken: this one goes unwrapped.
-    if (entry.more && shader_dump::active())
-        __android_log_print(ANDROID_LOG_WARN, "ShaderDump", "%s has one address too many, %p: its shaders are missed",
+    if (entry.more && shadersWanted())
+        __android_log_print(ANDROID_LOG_WARN, "RenderLog", "%s has one address too many, %p: its shaders are missed",
                             name, resolved);
     if (enabled() && shouldLogFirst(table.api, index))
         emitf("route: %s has another address %p (first %p); not wrapped", name, resolved, table.originals[index][1]);

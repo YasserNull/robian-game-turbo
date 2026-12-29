@@ -46,12 +46,13 @@ To start again, delete the folder while the game is closed (the bin beside Expor
 | Line | Meaning |
 |---|---|
 | `on: <folder>, a queue of N bytes` | started |
-| `hooks: N exports that carry shaders, N functions not exported ...` | the hooks went in |
 | `gles source <hash> N bytes <path>` | a new item; `(already saved)` when an earlier run wrote it |
 | `vulkan module_identifier <id> stage <stage>: ...` | a pipeline that names a shader without its code |
 | `summary: gles source 40 (31 saved, 0 known), ...` | every 10 seconds: how often each kind came, how many were written or already there, then bytes written, items dropped, write failures |
 | `off: cannot write in <folder>: ...` | once, and nothing is saved in this run |
-| `<function> has one address too many, ...` | the shaders sent to that address are missed |
+
+RenderLog's own tag has `hooks: N exports that carry shaders ...` as the hooks go in, and `<function> has one address too
+many ...` for an address whose shaders are missed.
 
 ## How it works
 
@@ -64,7 +65,8 @@ To start again, delete the folder while the game is closed (the bin beside Expor
 - **A file is renamed into place when it is whole**, so one with a shader's name is complete.
 - **The engine's own shaders are left out**: calls under `render_log::Mute` and those of the frame generation presenter.
 - **After a link that worked, the program's binary is read** if the driver says it has one.
-  `GL_PROGRAM_BINARY_RETRIEVABLE_HINT` is not set, because that would change the game's program.
+  `GL_PROGRAM_BINARY_RETRIEVABLE_HINT` is not set, because that would change the game's program. None is read while a
+  mod changes GLES shaders (`../shadermods`): they would not be the game's.
 
 ## What is not caught
 

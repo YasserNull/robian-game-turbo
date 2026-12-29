@@ -2,7 +2,6 @@
 // libvulkan. Engine builds only (needs Dobby through hook.h).
 #include "internal.h"
 #include "../hook.h"
-#include "../shaderdump/shaderdump.h"
 #include <android/log.h>
 #include <dlfcn.h>
 #include <mutex>
@@ -31,12 +30,11 @@ void hookExport(const Table& table, int index, int number, void* symbol, Result&
     const int slot = kExportSlots[number];
     void*& original = table.originals[index][slot];
     table.targets[index][number] = symbol;
-    if (engine::hookFunction(symbol, entry.at(slot), &original, enabled() ? "render_log" : "shader_dump") != 0 ||
+    if (engine::hookFunction(symbol, entry.at(slot), &original, enabled() ? "render_log" : "shaders") != 0 ||
         !original) {
         ++result.failed;
         original = table.targets[index][number] = nullptr;
-        __android_log_print(ANDROID_LOG_WARN, entry.more && shader_dump::active() ? "ShaderDump" : "RenderLog",
-                            "hook %s at %p failed", entry.name, symbol);
+        __android_log_print(ANDROID_LOG_WARN, "RenderLog", "hook %s at %p failed", entry.name, symbol);
         return;
     }
     ++result.hooked;
@@ -63,7 +61,7 @@ void hookTable(const Table& table, void* const* libraries, int libraryCount, Res
 }  // namespace
 
 void install() {
-    if (!enabled() && !shader_dump::active()) return;
+    if (!enabled() && !shadersWanted()) return;
     static std::once_flag once;
     std::call_once(once, [] {
         void* egl[] = {dlopen("libEGL.so", RTLD_NOW | RTLD_LOCAL)};
@@ -77,8 +75,8 @@ void install() {
         hookTable(eglTable(), egl, 1, result);
         hookTable(glesTable(), gles, 2, result);
         hookTable(vulkanTable(), vulkan, 1, result);
-        if (shader_dump::active())
-            __android_log_print(ANDROID_LOG_INFO, "ShaderDump",
+        if (shadersWanted())
+            __android_log_print(ANDROID_LOG_INFO, "RenderLog",
                                 "hooks: %d exports that carry shaders, %d functions not exported (reached through "
                                 "proc-address routing)",
                                 result.shaderHooks, result.shaderMissing);

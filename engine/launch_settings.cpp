@@ -4,6 +4,7 @@
 #include "renderlog/renderlog.h"
 #include "scenecapture/scenecapture.h"
 #include "shaderdump/shaderdump.h"
+#include "shadermods/shadermods.h"
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -160,6 +161,11 @@ void start(const std::string& profile, const Host& host) {
         capture.folder = host.shaderCapture;
         shader_dump::start(capture);
     }
+    shader_mods::Options mods;
+    mods.files = host.shaderMods;
+    mods.mods = profileValue(profile, "VIRTUAL_SHADER_MODS");
+    mods.values = profileValue(profile, "VIRTUAL_SHADER_VALUES");
+    shader_mods::start(mods);
     device::configure(profile);
     device::hookProperties();
     if (!host.cpuInfo.empty() && !profileValue(profile, "prop>ro.soc.model").empty())
@@ -191,7 +197,9 @@ void startFromFile(const std::string& path, const Host& host) {
             std::ifstream cpu(folder + "cpuinfo_" + package, std::ios::binary);
             withFiles.cpuInfo.assign(std::istreambuf_iterator<char>(cpu), std::istreambuf_iterator<char>());
         }
-        if (withFiles.shaderCapture.empty()) withFiles.shaderCapture = folder + "shaders/" + package + "/captured";
+        const std::string shaders = folder + "shaders/" + package;
+        if (withFiles.shaderCapture.empty()) withFiles.shaderCapture = shaders + "/captured";
+        if (withFiles.shaderMods.empty()) withFiles.shaderMods = shaders + "/plans/";
     }
     start(profile, withFiles);
     setLiveConfigPath(path);

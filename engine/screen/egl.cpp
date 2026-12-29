@@ -1,5 +1,6 @@
 // EGL windows: surfaces, swaps, swap intervals, display timestamps.
 #include "internal.h"
+#include "../shadermods/shadermods.h"
 
 namespace robian::screen {
 // Guards the window maps below and the measured sizes of their windows.
@@ -553,6 +554,7 @@ EGLBoolean swapped(EGLDisplay d, EGLSurface s, Call call) {
     robian::render_log::frameEnd("egl");
     robian::render_log::Mute logMute;
     refreshLiveConfig();
+    robian::shader_mods::frame();
     auto window = findEgl(d, s);
     if (window && !window->gameWindow) {
         window->followWindowSize();

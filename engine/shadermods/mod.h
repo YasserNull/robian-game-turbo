@@ -1,0 +1,65 @@
+#pragma once
+// A shader mod as the engine has it: what it changes and the settings its author gave it. No driver
+// calls here. The app makes the file from the mod's zip (core/shaders/ShaderPlan.kt), so the
+// engine reads no zip and no JSON inside a game.
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace robian::shader_mods {
+
+struct Setting {
+    enum class Kind { Toggle, Float, Int, Choice, Color };
+    std::string id;
+    Kind kind = Kind::Toggle;
+    std::string initial;
+    double low = 0, high = 0;                                  // Float and Int
+    std::vector<std::pair<std::string, std::string>> choices;  // id and GLSL text
+    // Where the value goes. Any of them, or none.
+    std::string uniform;    // a uniform's name: changes as the game runs
+    std::string define;     // a macro's name, with its parameters if it has any
+    int64_t constant = -1;  // a SPIR-V specialization constant
+};
+
+// Changes a part of the GLSL shaders it fits, by their text: a hash is another one wherever the game
+// writes something of the phone's into its shaders.
+struct Patch {
+    std::string stage;                  // "vertex", ..., or "any"
+    std::vector<std::string> contains;  // all of them, or it does not fit
+    std::vector<std::pair<std::string, std::string>> replace;
+};
+
+struct Mod {
+    std::string id;
+    std::vector<Setting> settings;
+    std::map<uint64_t, std::string> gles;             // by the hash of the game's own shader
+    std::map<uint64_t, std::vector<uint32_t>> spirv;  // the same
+    std::vector<Patch> patches;
+};
+
+// Reads the app's file. On a false |error| says what is wrong with it.
+bool parse(const std::string& file, Mod& mod, std::string& error);
+
+// The chosen values of every mod's settings, "mod/setting value;mod/setting value".
+using Values = std::map<std::string, std::string>;
+Values parseValues(const std::string& text);
+// The value |setting| has: the chosen one when it is one of its own, otherwise the author's default.
+std::string valueOf(const Mod& mod, const Setting& setting, const Values& values);
+
+// The value as numbers, for a uniform or a constant. Returns how many of |out| it is, 0 for text.
+int numbers(const Setting& setting, const std::string& value, float out[4]);
+// The text of its #define, or false when there is to be none (a toggle that is off).
+bool literal(const Setting& setting, const std::string& value, std::string& text);
+
+// What the mods make of a game's GLSL, applied one after the other. |note| gets a line for each thing
+// worth the author's notice. Returns the ids of the mods that changed it, "" for none.
+std::string changeSource(const std::vector<Mod>& mods, const Values& values, uint64_t hash, const std::string& stage,
+                         std::string& source, void (*note)(const std::string& line));
+// The same for SPIR-V: the first mod with a file for it.
+std::string changeSpirv(const std::vector<Mod>& mods, const Values& values, uint64_t hash, const uint32_t* code,
+                        size_t words, std::vector<uint32_t>& out, void (*note)(const std::string& line));
+
+}  // namespace robian::shader_mods

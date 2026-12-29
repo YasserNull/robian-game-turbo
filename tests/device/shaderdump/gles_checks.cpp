@@ -1,138 +1,20 @@
 // ShaderDump on the phone's GLES driver. The same calls run on the driver's own functions and
 // through the wrappers a game gets, each in a context of its own, and must answer the same.
 #define FGTEST_GL_LOADER_IMPL 1
-#include "gl_loader.h"
+#include "gles_test.h"
 #include "checks.h"
 #include "renderlog/renderlog.h"
 #include "shaderdump/shaderdump.h"
-#include <GLES3/gl32.h>
-#include <dlfcn.h>
 #include <algorithm>
 #include <cstring>
 
 namespace shaderdump_test {
 namespace {
-namespace egl = fgtest::gl;
-using robian::render_log::route;
-
-std::string gGlesLibrary;
-void* driverFunction(const char* name) {
-    static void* const library = dlopen(gGlesLibrary.c_str(), RTLD_NOW);
-    if (void* symbol = library ? dlsym(library, name) : nullptr) return symbol;
-    if (!std::strcmp(name, "eglGetCurrentContext")) return reinterpret_cast<void*>(egl::eglGetCurrentContext);
-    if (!std::strcmp(name, "eglQueryContext")) return reinterpret_cast<void*>(egl::eglQueryContext);
-    return reinterpret_cast<void*>(egl::eglGetProcAddress(name));
-}
-
-// The functions of the checks: the driver's own, or what a game's lookup of them returns.
-#define SHADERDUMP_GLES(X)                                   \
-    X(PFNGLCREATESHADERPROC, glCreateShader)                 \
-    X(PFNGLSHADERSOURCEPROC, glShaderSource)                 \
-    X(PFNGLCOMPILESHADERPROC, glCompileShader)               \
-    X(PFNGLGETSHADERIVPROC, glGetShaderiv)                   \
-    X(PFNGLDELETESHADERPROC, glDeleteShader)                 \
-    X(PFNGLSHADERBINARYPROC, glShaderBinary)                 \
-    X(PFNGLCREATEPROGRAMPROC, glCreateProgram)               \
-    X(PFNGLATTACHSHADERPROC, glAttachShader)                 \
-    X(PFNGLDETACHSHADERPROC, glDetachShader)                 \
-    X(PFNGLLINKPROGRAMPROC, glLinkProgram)                   \
-    X(PFNGLGETPROGRAMIVPROC, glGetProgramiv)                 \
-    X(PFNGLPROGRAMBINARYPROC, glProgramBinary)               \
-    X(PFNGLGETPROGRAMBINARYPROC, glGetProgramBinary)         \
-    X(PFNGLCREATESHADERPROGRAMVPROC, glCreateShaderProgramv) \
-    X(PFNGLGETINTEGERVPROC, glGetIntegerv)                   \
-    X(PFNGLGETERRORPROC, glGetError)                         \
-    X(PFNGLENABLEPROC, glEnable)                             \
-    X(PFNGLUSEPROGRAMPROC, glUseProgram)                     \
-    X(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation)     \
-    X(PFNGLUNIFORM4FPROC, glUniform4f)                       \
-    X(PFNGLVIEWPORTPROC, glViewport)                         \
-    X(PFNGLDRAWARRAYSPROC, glDrawArrays)                     \
-    X(PFNGLREADPIXELSPROC, glReadPixels)
-struct Gles {
-#define SHADERDUMP_MEMBER(type, name) type name##_ = nullptr;
-    SHADERDUMP_GLES(SHADERDUMP_MEMBER)
-#undef SHADERDUMP_MEMBER
-    std::string missing;
-
-    explicit Gles(bool wrapped) {
-#define SHADERDUMP_FIND(type, name)                                              \
-    {                                                                            \
-        void* found = driverFunction(#name);                                     \
-        if (!found) missing += " " #name;                                        \
-        name##_ = reinterpret_cast<type>(wrapped ? route(#name, found) : found); \
-    }
-        SHADERDUMP_GLES(SHADERDUMP_FIND)
-#undef SHADERDUMP_FIND
-    }
-};
-const Gles& direct() {
-    static const Gles functions(false);
-    return functions;
-}
-const Gles& wrapped() {
-    static const Gles functions(true);
-    return functions;
-}
-
-// A context of this version on this thread, gone with the object. |error| says why there is none.
-class Context {
-public:
-    explicit Context(int version) {
-        static std::string failure;
-        static const bool loaded = [] {
-            egl::Libraries libraries;
-            if (!egl::load(libraries, failure)) return false;
-            gGlesLibrary = libraries.gles;
-            robian::shader_dump::setDriverLookup(driverFunction);
-            return true;
-        }();
-        if (!loaded) {
-            error = failure;
-            return;
-        }
-        display_ = egl::eglGetDisplay(EGL_DEFAULT_DISPLAY);
-        EGLConfig config = nullptr;
-        EGLint count = 0;
-        const EGLint attributes[] = {EGL_RENDERABLE_TYPE,
-                                     EGL_OPENGL_ES3_BIT_KHR,
-                                     EGL_SURFACE_TYPE,
-                                     EGL_PBUFFER_BIT,
-                                     EGL_RED_SIZE,
-                                     8,
-                                     EGL_GREEN_SIZE,
-                                     8,
-                                     EGL_BLUE_SIZE,
-                                     8,
-                                     EGL_ALPHA_SIZE,
-                                     8,
-                                     EGL_NONE};
-        const EGLint size[] = {EGL_WIDTH, 16, EGL_HEIGHT, 16, EGL_NONE};
-        const EGLint wanted[] = {EGL_CONTEXT_CLIENT_VERSION, version, EGL_NONE};
-        if (!egl::eglInitialize(display_, nullptr, nullptr) || !egl::eglBindAPI(EGL_OPENGL_ES_API) ||
-            !egl::eglChooseConfig(display_, attributes, &config, 1, &count) || !count) {
-            error = "no EGL display or config";
-            return;
-        }
-        context_ = egl::eglCreateContext(display_, config, EGL_NO_CONTEXT, wanted);
-        surface_ = egl::eglCreatePbufferSurface(display_, config, size);
-        if (!current()) error = "no GLES " + std::to_string(version) + " context";
-    }
-    ~Context() {
-        if (!display_) return;
-        egl::eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-        if (context_) egl::eglDestroyContext(display_, context_);
-        if (surface_) egl::eglDestroySurface(display_, surface_);
-    }
-    bool current() const { return context_ && egl::eglMakeCurrent(display_, surface_, surface_, context_); }
-
-    std::string error;
-
-private:
-    EGLDisplay display_ = EGL_NO_DISPLAY;
-    EGLContext context_ = EGL_NO_CONTEXT;
-    EGLSurface surface_ = EGL_NO_SURFACE;
-};
+using gles_test::Context;
+using gles_test::direct;
+using gles_test::driverFunction;
+using gles_test::Gles;
+using gles_test::wrapped;
 
 const std::string kVertex =
     "#version 300 es\nvoid main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);"

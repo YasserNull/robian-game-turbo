@@ -28,8 +28,8 @@ constexpr int kExportSlots[kExports] = {0, 2};
 struct Entry {
     const char* name;
     void* wrapper[2];
-    // The wrappers of slots 2 and up, for a function that carries shaders: ShaderDump sees its calls,
-    // so it is wrapped whether RenderLog logs or not. Null for the others.
+    // The wrappers of slots 2 and up, for a function that carries shaders: ShaderDump and ShaderMods
+    // work in its calls, so it is wrapped whether RenderLog logs or not. Null for the others.
     void* const* more = nullptr;
 
     void* at(int slot) const { return slot < 2 ? wrapper[slot] : more ? more[slot - 2] : nullptr; }
@@ -69,8 +69,12 @@ bool ownCall();
 bool threadMuted();
 // Whether ShaderDump takes this thread's calls.
 bool dumping();
+// Whether ShaderMods may change this thread's calls of |api|.
+bool modding(Api api);
+// Whether ShaderDump or ShaderMods runs, which need the functions that carry shaders.
+bool shadersWanted();
 // Whether a function is to be wrapped: every one while RenderLog is on, those that carry shaders while
-// ShaderDump runs.
+// they are wanted.
 bool wanted(const Entry& entry);
 
 // One wrapped call. Counts it, decides whether its arguments are logged, and

@@ -33,7 +33,7 @@ The wrappers reach the game two ways:
   functions and most GLES 3 games are reached.
 
 The functions that carry shaders (`SHADERS` in `generate.py`) are wrapped with
-RenderLog off too while `../shaderdump` runs, because it sees them here. They
+RenderLog off too while `../shaderdump` or `../shadermods` runs, because they work here. They
 have more slots than the others (`kSlots` in `internal.h`), so that a second
 driver's address is not missed.
 

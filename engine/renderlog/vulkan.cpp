@@ -7,6 +7,7 @@
 #include "vulkan_map.h"
 #include "../shader_hash.h"
 #include "../shaderdump/vulkan_types.h"
+#include "../shadermods/vulkan_kept.h"
 #include <vulkan/vulkan.h>
 #include <algorithm>
 #include <string>
@@ -14,6 +15,9 @@
 
 namespace robian::shader_dump {
 #include "generated/vulkan_shader_observers.inc"
+}
+namespace robian::shader_mods {
+#include "generated/vulkan_mod_changes.inc"
 }
 
 namespace robian::render_log {

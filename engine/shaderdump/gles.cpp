@@ -1,10 +1,11 @@
 // ShaderDump for GLES: sources, precompiled shaders and program binaries, and which shaders a
 // program was linked from.
 #include "store.h"
+#include "../renderlog/driver.h"
 #include "../renderlog/renderlog.h"
 #include "../shader_hash.h"
+#include "../shadermods/shadermods.h"
 #include <android/log.h>
-#include <dlfcn.h>
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
@@ -16,23 +17,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
-#include <type_traits>
 #include <vector>
 
 namespace robian::shader_dump {
 #include "../renderlog/generated/gles_shader_observers.inc"
 namespace {
-void* (*gLookup)(const char*) = nullptr;
-
-void* systemLookup(const char* name) {
-    static void* const libraries[] = {dlopen("libGLESv3.so", RTLD_NOW | RTLD_LOCAL),
-                                      dlopen("libGLESv2.so", RTLD_NOW | RTLD_LOCAL),
-                                      dlopen("libEGL.so", RTLD_NOW | RTLD_LOCAL)};
-    for (void* library : libraries)
-        if (void* symbol = library ? dlsym(library, name) : nullptr) return symbol;
-    return nullptr;
-}
-
 // The driver functions called here. The Magisk build has no such names of its own, only macros.
 // Every call is one that cannot fail: a GL error left behind would be the game's to find, and
 // reading the error here would take away one of its own.
@@ -53,24 +42,20 @@ struct Driver {
     bool complete = false;  // all but the two last
 
     Driver() {
-        auto find = [](auto& function, const char* name) {
-            void* symbol = gLookup ? gLookup(name) : systemLookup(name);
-            function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(symbol);
-            return symbol != nullptr;
-        };
-        complete = find(currentContext, "eglGetCurrentContext");
-        complete &= find(currentDisplay, "eglGetCurrentDisplay");
-        complete &= find(queryContext, "eglQueryContext");
-        complete &= find(isProgram, "glIsProgram");
-        complete &= find(isShader, "glIsShader");
-        complete &= find(getIntegerv, "glGetIntegerv");
-        complete &= find(getString, "glGetString");
-        complete &= find(getProgramiv, "glGetProgramiv");
-        complete &= find(getShaderiv, "glGetShaderiv");
-        complete &= find(getAttachedShaders, "glGetAttachedShaders");
-        complete &= find(getShaderSource, "glGetShaderSource");
-        find(getProgramBinary, "glGetProgramBinary");
-        find(getProgramBinaryOes, "glGetProgramBinaryOES");
+        using render_log::findDriver;
+        complete = findDriver(currentContext, "eglGetCurrentContext");
+        complete &= findDriver(currentDisplay, "eglGetCurrentDisplay");
+        complete &= findDriver(queryContext, "eglQueryContext");
+        complete &= findDriver(isProgram, "glIsProgram");
+        complete &= findDriver(isShader, "glIsShader");
+        complete &= findDriver(getIntegerv, "glGetIntegerv");
+        complete &= findDriver(getString, "glGetString");
+        complete &= findDriver(getProgramiv, "glGetProgramiv");
+        complete &= findDriver(getShaderiv, "glGetShaderiv");
+        complete &= findDriver(getAttachedShaders, "glGetAttachedShaders");
+        complete &= findDriver(getShaderSource, "glGetShaderSource");
+        findDriver(getProgramBinary, "glGetProgramBinary");
+        findDriver(getProgramBinaryOes, "glGetProgramBinaryOES");
         if (!complete)
             __android_log_print(ANDROID_LOG_WARN, "ShaderDump",
                                 "a GLES function is missing: no program binaries, nor the shaders of a program");
@@ -234,9 +219,12 @@ void loadedProgram(GLuint program, GLenum format, const void* binary, GLint leng
     out->add(Kind::GlesProgramBinary, binary, size_t(length), formatEnding(format), {}, shaders);
 }
 
+// The programs are of the mods' shaders then, not of the ones saved here.
+bool modded() { return shader_mods::active(shader_mods::Api::Gles); }
+
 void readProgram(GLuint program, GLsizei room, const GLsizei* length, const GLenum* format, const void* binary) {
     Store* out = store();
-    if (!out || !binary || !format) return;
+    if (!out || !binary || !format || modded()) return;
     render_log::Mute mute;
     // The call says only through glGetError whether it filled the buffer, and that is the game's to
     // read. These are the conditions it fails under.
@@ -265,8 +253,6 @@ void separableProgram(GLuint program, GLenum type, GLsizei count, const GLchar* 
     note(gPrograms[program], Program{context, hashText(hash)});
 }
 }  // namespace
-
-void setDriverLookup(void* (*lookup)(const char* name)) { gLookup = lookup; }
 
 // ---- What the game hands over ----
 
@@ -335,7 +321,7 @@ void after_glGetProgramBinaryOES(GLuint program, GLsizei room, GLsizei* length, 
 // a driver that links in the background is waited for here.
 void after_glLinkProgram(GLuint program) {
     Store* out = store();
-    if (!out) return;
+    if (!out || modded()) return;
     render_log::Mute mute;
     const EGLContext context = currentContext();
     if (context == EGL_NO_CONTEXT || !driver().isProgram(program)) return;

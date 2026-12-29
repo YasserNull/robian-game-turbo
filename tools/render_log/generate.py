@@ -131,7 +131,20 @@ SHADERS = {
         "after": ["vkGetPipelineBinaryDataKHR", "vkGetPipelineCacheData"],
     },
 }
-# Wrappers of one of those: kSlots in internal.h. Any other function has two.
+# The calls ShaderMods (engine/shadermods) takes part in, under the same wrappers. "change" can put its own
+# arguments in the place of the game's before the call; "done" puts the game's back for the observers after
+# it, sees the call's answer, may change it and may call the driver again.
+MODS = {
+    "gles": {
+        "change": ["glShaderSource", "glCreateShaderProgramv", "glCreateShaderProgramvEXT", "glProgramBinary",
+                   "glProgramBinaryOES"],
+        "done": ["glCompileShader", "glLinkProgram", "glCreateShaderProgramv", "glCreateShaderProgramvEXT",
+                 "glGetProgramBinary", "glGetProgramBinaryOES"],
+    },
+    "egl": {"change": [], "done": []},
+    "vulkan": {"change": ["vkCreateShaderModule"], "done": ["vkCreateShaderModule"]},
+}
+# Wrappers of a function of either table: kSlots in internal.h. Any other function has two.
 SHADER_SLOTS = 6
 
 # How an argument of a type is printed: "hex" for enums and bit fields, "str"
@@ -235,8 +248,11 @@ def emit(api, protos, out):
     observed = OBSERVED[api]
     before, after = set(observed["before"]), set(observed["after"])
     shader_before, shader_after = set(SHADERS[api]["before"]), set(SHADERS[api]["after"])
+    changes, done = (set(MODS[api][part]) for part in ("change", "done"))
+    modded = changes | done
+    shaders = shader_before | shader_after | modded
     names = {n for _, n, _ in protos}
-    unknown = (before | after | shader_before | shader_after) - names
+    unknown = (before | after | shaders) - names
     if unknown:
         sys.exit(f"{api}: observed functions not in the headers: {sorted(unknown)}")
     ns = {"gles": "gles", "egl": "egl", "vulkan": "vulkan"}[api]
@@ -263,6 +279,8 @@ def emit(api, protos, out):
         lines.append(f"    Call c(kApi, {index});")
         if name in shader_before | shader_after:
             lines.append("    const bool dump = dumping();")
+        if name in modded:
+            lines.append("    const bool mods = modding(kApi);")
         if params:
             args = "".join(f' c.arg("{p["name"]}", {arg_expr(api, p)});' for p in params)
             lines.append(f"    if (c.logging()) {{{args} }}")
@@ -271,14 +289,25 @@ def emit(api, protos, out):
         if name in shader_before:
             lines.append(f"    if (dump) shader_dump::before_{name}({call});")
         original = f"reinterpret_cast<{fn_type}>(original({index}, S))"
+        if name in modded:
+            lines.append(f"    shader_mods::{kept(api)} kept;")
+            lines.append(f"    {ret} (*const driver)({types}) = {original};")
+            original = "driver"
+        if name in changes:
+            lines.append(f"    if (mods) shader_mods::change_{name}(kept, {call});")
+        answered = f"shader_mods::done_{name}(kept, driver, {'' if void else 'r, '}{call});"
         if void:
             lines.append(f"    {original}({call});")
+            if name in done:
+                lines.append(f"    if (mods) {answered}")
             if name in after:
                 lines.append(f"    if (c.active()) after_{name}({call});")
             if name in shader_after:
                 lines.append(f"    if (dump) shader_dump::after_{name}({call});")
         else:
             lines.append(f"    {ret} r = {original}({call});")
+            if name in done:
+                lines.append(f"    if (mods) {answered}")
             if name in after:
                 lines.append(f"    if (c.active()) after_{name}(r{', ' if call else ''}{call});")
             if name in shader_after:
@@ -291,12 +320,12 @@ def emit(api, protos, out):
         lines.append("}")
     lines.append("")
     for _, name, _ in protos:
-        if name in shader_before | shader_after:
+        if name in shaders:
             more = ", ".join(f"reinterpret_cast<void*>(&rt_w_{name}<{slot}>)" for slot in range(2, SHADER_SLOTS))
             lines.append(f"void* const kMore_{name}[kSlots - 2] = {{{more}}};")
     lines.append("const Entry kEntries[kCount] = {")
     for ret, name, params in protos:
-        more = f", kMore_{name}" if name in shader_before | shader_after else ""
+        more = f", kMore_{name}" if name in shaders else ""
         lines.append(f'    {{"{name}", {{reinterpret_cast<void*>(&rt_w_{name}<0>), reinterpret_cast<void*>(&rt_w_{name}<1>)}}{more}}},')
     lines.append("};")
     lines.append("")
@@ -306,6 +335,32 @@ def emit(api, protos, out):
     if shader_before | shader_after:
         write_observers(out.parent / f"{api}_shader_observers.inc", protos, shader_before, shader_after,
                         f"// Observers of the {api} calls that carry shaders, defined by hand in ShaderDump.")
+    if modded:
+        write_changes(out.parent / f"{api}_mod_changes.inc", api, protos, changes, done)
+
+
+def kept(api):
+    """What a wrapper keeps for ShaderMods while its call runs (gles_kept.h, vulkan_kept.h)."""
+    return f"{api.capitalize()}Kept"
+
+
+def write_changes(out, api, protos, changes, done):
+    """Prototypes of what ShaderMods does in a call: its arguments, each by reference."""
+    lines = []
+    for ret, name, params in protos:
+        if name not in changes | done:
+            continue
+        if any(p["array"] for p in params):
+            sys.exit(f"{name}: an array cannot be changed by reference")
+        arguments = "".join(f", {p['type']} &{p['name']}" for p in params)
+        types = ", ".join(p["type"] for p in params)
+        if name in changes:
+            lines.append(f"void change_{name}({kept(api)} &kept{arguments});")
+        if name in done:
+            result = "" if ret == "void" else f", {ret} &result"
+            lines.append(f"void done_{name}({kept(api)} &kept, {ret} (*driver)({types}){result}{arguments});")
+    out.write_text("// Generated by tools/render_log/generate.py. Do not edit: change the script.\n"
+                   f"// The {api} calls ShaderMods takes part in, defined by hand there.\n" + "\n".join(lines) + "\n")
 
 
 def write_observers(out, protos, before, after, title):

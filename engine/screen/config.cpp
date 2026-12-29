@@ -1,5 +1,6 @@
 // Settings read from the profile, the FPS counters and their publishing.
 #include "internal.h"
+#include "../shadermods/shadermods.h"
 
 namespace robian::screen {
 std::atomic<int> requestedWidth{0}, requestedHeight{0};
@@ -135,6 +136,7 @@ void applyConfig(std::istream& input) {
     float frameBlendShutter = 1.f;
     bool holdGame = false;
     int sensitivity = 0;
+    std::string shaderValues;
     while (std::getline(input, line)) {
         auto split = line.find('=');
         if (split == std::string::npos) continue;
@@ -224,6 +226,8 @@ void applyConfig(std::istream& input) {
             frameBlend = value == "true";
         else if (key == "VIRTUAL_FRAME_BLENDING_SHUTTER")
             frameBlendShutter = std::clamp(std::strtof(value.c_str(), nullptr) / 100.f, 0.1f, 1.f);
+        else if (key == "VIRTUAL_SHADER_VALUES")
+            shaderValues = value;
     }
     // Absent keys mean the defaults, not the last values seen.
     options.color = virtual_blur::colorFilter(filters);
@@ -239,6 +243,7 @@ void applyConfig(std::istream& input) {
     bypassVsync = maxFps || unlockFps;
     lowLatency = holdGame;
     touchSensitivity = sensitivity;
+    robian::shader_mods::applyValues(shaderValues);
     // Windows pick up a new upscaler mode at their next swap.
     upscalerMode = upscaler;
     // The app's menu sets the second one while it is open, to show the figures itself.

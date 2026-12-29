@@ -815,9 +815,14 @@ template <int S> void rt_w_vkDestroyBufferView(VkDevice device, VkBufferView buf
 template <int S> VkResult rt_w_vkCreateShaderModule(VkDevice device, const VkShaderModuleCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator, VkShaderModule *pShaderModule) {
     Call c(kApi, 80);
     const bool dump = dumping();
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("device", device); c.arg("pCreateInfo", pCreateInfo); c.arg("pAllocator", pAllocator); c.arg("pShaderModule", pShaderModule); }
     if (dump) shader_dump::before_vkCreateShaderModule(device, pCreateInfo, pAllocator, pShaderModule);
-    VkResult r = reinterpret_cast<VkResult (*)(VkDevice, const VkShaderModuleCreateInfo *, const VkAllocationCallbacks *, VkShaderModule *)>(original(80, S))(device, pCreateInfo, pAllocator, pShaderModule);
+    shader_mods::VulkanKept kept;
+    VkResult (*const driver)(VkDevice, const VkShaderModuleCreateInfo *, const VkAllocationCallbacks *, VkShaderModule *) = reinterpret_cast<VkResult (*)(VkDevice, const VkShaderModuleCreateInfo *, const VkAllocationCallbacks *, VkShaderModule *)>(original(80, S));
+    if (mods) shader_mods::change_vkCreateShaderModule(kept, device, pCreateInfo, pAllocator, pShaderModule);
+    VkResult r = driver(device, pCreateInfo, pAllocator, pShaderModule);
+    if (mods) shader_mods::done_vkCreateShaderModule(kept, driver, r, device, pCreateInfo, pAllocator, pShaderModule);
     if (c.active()) after_vkCreateShaderModule(r, device, pCreateInfo, pAllocator, pShaderModule);
     if (c.logging()) c.ret(r);
     return r;

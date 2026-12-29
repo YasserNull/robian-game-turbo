@@ -4,6 +4,7 @@
 // each program and their values, uniform buffer contents, and per frame the
 // list of passes (framebuffer, draws, depth test, clears, invalidations).
 #include "internal.h"
+#include "../shadermods/gles_kept.h"
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
 // gl32.h only for its types and enums: the Magisk build force-includes
@@ -21,6 +22,9 @@
 
 namespace robian::shader_dump {
 #include "generated/gles_shader_observers.inc"
+}
+namespace robian::shader_mods {
+#include "generated/gles_mod_changes.inc"
 }
 
 namespace robian::render_log {

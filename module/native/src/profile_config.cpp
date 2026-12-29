@@ -52,8 +52,11 @@ bool readProperties(const std::string& path, std::string& out, int* error) {
         if (error) *error = errno;
         return false;
     }
-    struct stat st{};
-    int failure = fstat(file, &st) ? errno : !S_ISREG(st.st_mode) ? EINVAL : st.st_size > 8192 ? EFBIG : 0;
+    struct stat st {};
+    int failure = fstat(file, &st)                        ? errno
+                  : !S_ISREG(st.st_mode)                  ? EINVAL
+                  : size_t(st.st_size) > kMaxProfileBytes ? EFBIG
+                                                          : 0;
     if (failure) {
         if (error) *error = failure;
         close(file);
@@ -63,7 +66,7 @@ bool readProperties(const std::string& path, std::string& out, int* error) {
     for (;;) {
         ssize_t n = read(file, bytes, sizeof(bytes));
         if (n < 0 && errno == EINTR) continue;
-        if (n < 0 || out.size() + size_t(n) > 8192) {
+        if (n < 0 || out.size() + size_t(n) > kMaxProfileBytes) {
             if (error) *error = n < 0 ? errno : EFBIG;
             close(file);
             out.clear();

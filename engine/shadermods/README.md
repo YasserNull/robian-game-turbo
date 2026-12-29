@@ -1,0 +1,71 @@
+# ShaderMods
+
+Changes a game's shaders as the mods the player turned on say. How a mod is made is in `docs/shader-mods.md`; this is how
+the engine applies one.
+
+    game's shader -> its hash or its text matches a mod -> the driver gets the mod's version
+                                                        -> refused by the driver: the game's own again
+
+A game never sees the difference: a changed shader that does not compile or link is replaced by its own before the call
+returns, with the driver's message in the log.
+
+## What it gets
+
+| Host field, setting | |
+|---|---|
+| `VIRTUAL_SHADER_MODS` | ids of the mods, `;` between them, in the order they change a shader. Read as the game starts |
+| `VIRTUAL_SHADER_VALUES` | `mod/setting value;mod/setting value`, only those that are not the default. Followed while the game runs, for uniforms |
+| `Host::shaderMods` | the path of a mod's file without its id at the end |
+
+| Game | A mod's file |
+|---|---|
+| virtual, or patched | `shaders/<package>/plans/<id>` beside the profile (`startFromFile`) |
+| run by the module | `.robian_shader.<id>` in the game's data directory. The module's companion puts it there before the game's engine starts, and takes it away after the game |
+
+The app writes the file when a mod is imported (`core/shaders/ShaderPlan.kt`), so nothing here reads a zip or JSON inside
+a game. It is text, with sized blocks for code; every block is followed by a line end:
+
+    robian-shader-mod 1
+    id <id>
+    setting <id> <toggle|float|int|choice|color> <default> <lowest> <highest>
+    choice <setting> <option> <bytes>            the option's text
+    uniform <setting> <name>
+    define <setting> <bytes>                     the macro's name, with its parameters if it has any
+    constant <setting> <specialization constant>
+    gles <hash> <bytes>                          a whole shader
+    spirv <hash> <bytes>
+    patch <stage|any> <texts to contain> <replacements>
+    text <bytes>                                 for each text to contain, then each pair of find and with
+    end
+
+A file that is not exactly this is left out whole, with a line in the log.
+
+## How it works
+
+- **In RenderLog's wrappers** (`../renderlog`), like ShaderDump: `MODS` in `tools/render_log/generate.py` lists the calls.
+  `change_` puts other arguments in the place of the game's, `done_` sees the answer. ShaderDump still sees the game's own.
+- **`mod.cpp` has the rules and no driver call.** The first mod with a file for a shader replaces it. Patches of every mod
+  come in order, each whole or not at all. The macros of a mod go only into the shaders it changed, after `#version`.
+- **A changed shader is known by its last line**, `//robian-shader-mod <hash> <stage>`. The driver tells the text of any
+  shader, so no shader names are followed over contexts.
+- **Uniforms are set by the type the program has**, after a link and at the end of the first frame after a change, with
+  the program the game uses put back.
+- **Program binaries are refused both ways while a GLES mod is on.** A game would otherwise load a program it kept from
+  before the mod, or keep the changed one for after it. Games compile their shaders then, as after a driver update, so
+  the first loading takes longer.
+- **SPIR-V must have the entry points of the module it replaces**, because a pipeline that asks for one that is missing can
+  crash a driver. Constants are written into the module as defaults.
+
+## What cannot be changed
+
+- Shaders a game brings compiled for one GPU (`glShaderBinary`).
+- Vulkan code not given through `vkCreateShaderModule`: `VK_EXT_shader_object`, and modules inside a pipeline's `pNext`.
+- Settings of SPIR-V while the game runs.
+
+## The log
+
+    su -c "logcat -s ShaderMods"
+
+## Tests
+
+`tests/device/run.sh --suite=shadermods` on the phone, with no app.

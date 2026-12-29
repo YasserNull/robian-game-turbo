@@ -29,7 +29,4 @@ bool active();
 // Waits until everything taken so far is written (tests).
 void flush();
 
-// Tests: where the observers find the driver functions they call themselves (glGetProgramiv, ...).
-void setDriverLookup(void* (*lookup)(const char* name));
-
 }  // namespace robian::shader_dump

@@ -122,6 +122,8 @@ Version catalog at `gradle/libs.versions.toml` — always add new deps there.
 - `engine/shaderdump` saves every shader a game gives the driver in a private folder while `VIRTUAL_SHADER_CAPTURE` is on;
   the app exports it as a zip. It is called from RenderLog's wrappers; a new function that carries shaders goes into
   `SHADERS` in `tools/render_log/generate.py`.
+- `engine/shadermods` changes a game's shaders as the player's mods say, in the same wrappers (`MODS` there). The app
+  makes one file of each mod for it (`core/shaders/ShaderPlan.kt`); the two must agree on the format.
 - `CpuTuning` changes the CPU with root while a game runs and puts the phone's own settings back after it.
 
 ## Git

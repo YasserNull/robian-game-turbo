@@ -514,8 +514,12 @@ template <int S> void rt_w_glColorMask(GLboolean red, GLboolean green, GLboolean
 // 20: void glCompileShader(GLuint shader)
 template <int S> void rt_w_glCompileShader(GLuint shader) {
     Call c(kApi, 20);
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("shader", shader); }
-    reinterpret_cast<void (*)(GLuint)>(original(20, S))(shader);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLuint) = reinterpret_cast<void (*)(GLuint)>(original(20, S));
+    driver(shader);
+    if (mods) shader_mods::done_glCompileShader(kept, driver, shader);
 }
 // 21: void glCompressedTexImage2D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, GLsizei imageSize, const void *data)
 template <int S> void rt_w_glCompressedTexImage2D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, GLsizei imageSize, const void *data) {
@@ -962,8 +966,12 @@ template <int S> void rt_w_glLineWidth(GLfloat width) {
 template <int S> void rt_w_glLinkProgram(GLuint program) {
     Call c(kApi, 89);
     const bool dump = dumping();
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("program", program); }
-    reinterpret_cast<void (*)(GLuint)>(original(89, S))(program);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLuint) = reinterpret_cast<void (*)(GLuint)>(original(89, S));
+    driver(program);
+    if (mods) shader_mods::done_glLinkProgram(kept, driver, program);
     if (c.active()) after_glLinkProgram(program);
     if (dump) shader_dump::after_glLinkProgram(program);
 }
@@ -1021,10 +1029,14 @@ template <int S> void rt_w_glShaderBinary(GLsizei count, const GLuint *shaders, 
 template <int S> void rt_w_glShaderSource(GLuint shader, GLsizei count, const GLchar *const *string, const GLint *length) {
     Call c(kApi, 98);
     const bool dump = dumping();
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("shader", shader); c.arg("count", count); c.arg("string", string); c.arg("length", length); }
     if (c.active()) before_glShaderSource(shader, count, string, length);
     if (dump) shader_dump::before_glShaderSource(shader, count, string, length);
-    reinterpret_cast<void (*)(GLuint, GLsizei, const GLchar *const *, const GLint *)>(original(98, S))(shader, count, string, length);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLuint, GLsizei, const GLchar *const *, const GLint *) = reinterpret_cast<void (*)(GLuint, GLsizei, const GLchar *const *, const GLint *)>(original(98, S));
+    if (mods) shader_mods::change_glShaderSource(kept, shader, count, string, length);
+    driver(shader, count, string, length);
 }
 // 99: void glStencilFunc(GLenum func, GLint ref, GLuint mask)
 template <int S> void rt_w_glStencilFunc(GLenum func, GLint ref, GLuint mask) {
@@ -1908,17 +1920,25 @@ template <int S> void rt_w_glResumeTransformFeedback(void) {
 template <int S> void rt_w_glGetProgramBinary(GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary) {
     Call c(kApi, 238);
     const bool dump = dumping();
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("program", program); c.arg("bufSize", bufSize); c.arg("length", length); c.arg("binaryFormat", binaryFormat); c.arg("binary", binary); }
-    reinterpret_cast<void (*)(GLuint, GLsizei, GLsizei *, GLenum *, void *)>(original(238, S))(program, bufSize, length, binaryFormat, binary);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLuint, GLsizei, GLsizei *, GLenum *, void *) = reinterpret_cast<void (*)(GLuint, GLsizei, GLsizei *, GLenum *, void *)>(original(238, S));
+    driver(program, bufSize, length, binaryFormat, binary);
+    if (mods) shader_mods::done_glGetProgramBinary(kept, driver, program, bufSize, length, binaryFormat, binary);
     if (dump) shader_dump::after_glGetProgramBinary(program, bufSize, length, binaryFormat, binary);
 }
 // 239: void glProgramBinary(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length)
 template <int S> void rt_w_glProgramBinary(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length) {
     Call c(kApi, 239);
     const bool dump = dumping();
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("program", program); c.arg("binaryFormat", Hex{static_cast<unsigned long long>(binaryFormat)}); c.arg("binary", binary); c.arg("length", length); }
     if (dump) shader_dump::before_glProgramBinary(program, binaryFormat, binary, length);
-    reinterpret_cast<void (*)(GLuint, GLenum, const void *, GLsizei)>(original(239, S))(program, binaryFormat, binary, length);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLuint, GLenum, const void *, GLsizei) = reinterpret_cast<void (*)(GLuint, GLenum, const void *, GLsizei)>(original(239, S));
+    if (mods) shader_mods::change_glProgramBinary(kept, program, binaryFormat, binary, length);
+    driver(program, binaryFormat, binary, length);
 }
 // 240: void glProgramParameteri(GLuint program, GLenum pname, GLint value)
 template <int S> void rt_w_glProgramParameteri(GLuint program, GLenum pname, GLint value) {
@@ -2046,8 +2066,13 @@ template <int S> void rt_w_glActiveShaderProgram(GLuint pipeline, GLuint program
 template <int S> GLuint rt_w_glCreateShaderProgramv(GLenum type, GLsizei count, const GLchar *const *strings) {
     Call c(kApi, 259);
     const bool dump = dumping();
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("type", Hex{static_cast<unsigned long long>(type)}); c.arg("count", count); c.arg("strings", strings); }
-    GLuint r = reinterpret_cast<GLuint (*)(GLenum, GLsizei, const GLchar *const *)>(original(259, S))(type, count, strings);
+    shader_mods::GlesKept kept;
+    GLuint (*const driver)(GLenum, GLsizei, const GLchar *const *) = reinterpret_cast<GLuint (*)(GLenum, GLsizei, const GLchar *const *)>(original(259, S));
+    if (mods) shader_mods::change_glCreateShaderProgramv(kept, type, count, strings);
+    GLuint r = driver(type, count, strings);
+    if (mods) shader_mods::done_glCreateShaderProgramv(kept, driver, r, type, count, strings);
     if (dump) shader_dump::after_glCreateShaderProgramv(r, type, count, strings);
     if (c.logging()) c.ret(r);
     return r;
@@ -2658,17 +2683,25 @@ template <int S> void rt_w_glEGLImageTargetTexture2DOES(GLenum target, GLeglImag
 template <int S> void rt_w_glGetProgramBinaryOES(GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary) {
     Call c(kApi, 359);
     const bool dump = dumping();
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("program", program); c.arg("bufSize", bufSize); c.arg("length", length); c.arg("binaryFormat", binaryFormat); c.arg("binary", binary); }
-    reinterpret_cast<void (*)(GLuint, GLsizei, GLsizei *, GLenum *, void *)>(original(359, S))(program, bufSize, length, binaryFormat, binary);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLuint, GLsizei, GLsizei *, GLenum *, void *) = reinterpret_cast<void (*)(GLuint, GLsizei, GLsizei *, GLenum *, void *)>(original(359, S));
+    driver(program, bufSize, length, binaryFormat, binary);
+    if (mods) shader_mods::done_glGetProgramBinaryOES(kept, driver, program, bufSize, length, binaryFormat, binary);
     if (dump) shader_dump::after_glGetProgramBinaryOES(program, bufSize, length, binaryFormat, binary);
 }
 // 360: void glProgramBinaryOES(GLuint program, GLenum binaryFormat, const void *binary, GLint length)
 template <int S> void rt_w_glProgramBinaryOES(GLuint program, GLenum binaryFormat, const void *binary, GLint length) {
     Call c(kApi, 360);
     const bool dump = dumping();
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("program", program); c.arg("binaryFormat", Hex{static_cast<unsigned long long>(binaryFormat)}); c.arg("binary", binary); c.arg("length", length); }
     if (dump) shader_dump::before_glProgramBinaryOES(program, binaryFormat, binary, length);
-    reinterpret_cast<void (*)(GLuint, GLenum, const void *, GLint)>(original(360, S))(program, binaryFormat, binary, length);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLuint, GLenum, const void *, GLint) = reinterpret_cast<void (*)(GLuint, GLenum, const void *, GLint)>(original(360, S));
+    if (mods) shader_mods::change_glProgramBinaryOES(kept, program, binaryFormat, binary, length);
+    driver(program, binaryFormat, binary, length);
 }
 // 361: void * glMapBufferOES(GLenum target, GLenum access)
 template <int S> void * rt_w_glMapBufferOES(GLenum target, GLenum access) {
@@ -2751,13 +2784,19 @@ template <int S> void rt_w_glFramebufferTexture2DMultisampleEXT(GLenum target, G
 template <int S> GLuint rt_w_glCreateShaderProgramvEXT(GLenum type, GLsizei count, const GLchar * *strings) {
     Call c(kApi, 372);
     const bool dump = dumping();
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("type", Hex{static_cast<unsigned long long>(type)}); c.arg("count", count); c.arg("strings", strings); }
-    GLuint r = reinterpret_cast<GLuint (*)(GLenum, GLsizei, const GLchar * *)>(original(372, S))(type, count, strings);
+    shader_mods::GlesKept kept;
+    GLuint (*const driver)(GLenum, GLsizei, const GLchar * *) = reinterpret_cast<GLuint (*)(GLenum, GLsizei, const GLchar * *)>(original(372, S));
+    if (mods) shader_mods::change_glCreateShaderProgramvEXT(kept, type, count, strings);
+    GLuint r = driver(type, count, strings);
+    if (mods) shader_mods::done_glCreateShaderProgramvEXT(kept, driver, r, type, count, strings);
     if (dump) shader_dump::after_glCreateShaderProgramvEXT(r, type, count, strings);
     if (c.logging()) c.ret(r);
     return r;
 }
 
+void* const kMore_glCompileShader[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glCompileShader<2>), reinterpret_cast<void*>(&rt_w_glCompileShader<3>), reinterpret_cast<void*>(&rt_w_glCompileShader<4>), reinterpret_cast<void*>(&rt_w_glCompileShader<5>)};
 void* const kMore_glCreateShader[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glCreateShader<2>), reinterpret_cast<void*>(&rt_w_glCreateShader<3>), reinterpret_cast<void*>(&rt_w_glCreateShader<4>), reinterpret_cast<void*>(&rt_w_glCreateShader<5>)};
 void* const kMore_glLinkProgram[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glLinkProgram<2>), reinterpret_cast<void*>(&rt_w_glLinkProgram<3>), reinterpret_cast<void*>(&rt_w_glLinkProgram<4>), reinterpret_cast<void*>(&rt_w_glLinkProgram<5>)};
 void* const kMore_glShaderBinary[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glShaderBinary<2>), reinterpret_cast<void*>(&rt_w_glShaderBinary<3>), reinterpret_cast<void*>(&rt_w_glShaderBinary<4>), reinterpret_cast<void*>(&rt_w_glShaderBinary<5>)};
@@ -2789,7 +2828,7 @@ const Entry kEntries[kCount] = {
     {"glClearDepthf", {reinterpret_cast<void*>(&rt_w_glClearDepthf<0>), reinterpret_cast<void*>(&rt_w_glClearDepthf<1>)}},
     {"glClearStencil", {reinterpret_cast<void*>(&rt_w_glClearStencil<0>), reinterpret_cast<void*>(&rt_w_glClearStencil<1>)}},
     {"glColorMask", {reinterpret_cast<void*>(&rt_w_glColorMask<0>), reinterpret_cast<void*>(&rt_w_glColorMask<1>)}},
-    {"glCompileShader", {reinterpret_cast<void*>(&rt_w_glCompileShader<0>), reinterpret_cast<void*>(&rt_w_glCompileShader<1>)}},
+    {"glCompileShader", {reinterpret_cast<void*>(&rt_w_glCompileShader<0>), reinterpret_cast<void*>(&rt_w_glCompileShader<1>)}, kMore_glCompileShader},
     {"glCompressedTexImage2D", {reinterpret_cast<void*>(&rt_w_glCompressedTexImage2D<0>), reinterpret_cast<void*>(&rt_w_glCompressedTexImage2D<1>)}},
     {"glCompressedTexSubImage2D", {reinterpret_cast<void*>(&rt_w_glCompressedTexSubImage2D<0>), reinterpret_cast<void*>(&rt_w_glCompressedTexSubImage2D<1>)}},
     {"glCopyTexImage2D", {reinterpret_cast<void*>(&rt_w_glCopyTexImage2D<0>), reinterpret_cast<void*>(&rt_w_glCopyTexImage2D<1>)}},
