@@ -3,6 +3,7 @@ package com.yassernull.robiangameturbo.core.preferences
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.yassernull.robiangameturbo.core.virtual.VirtualApps
 
 internal object SelectedGames {
     private const val KEY = "selected_apps"
@@ -12,12 +13,9 @@ internal object SelectedGames {
     private val googleApps = listOf("com.android.vending", "com.google.android.gms")
 
     fun read(context: Context, prefs: SharedPreferences): Set<String> =
-        prefs.getStringSet(KEY, emptySet()).orEmpty().toSet() + googleApps.filter { onPhone(context, it) }
+        prefs.getStringSet(KEY, emptySet()).orEmpty().toSet() + googleApps.filter { VirtualApps.onPhone(context, it) }
 
     fun write(prefs: SharedPreferences, games: Set<String>, activePackage: String?) {
         prefs.edit().putStringSet(KEY, games).putString("active_package", activePackage).apply()
     }
-
-    private fun onPhone(context: Context, packageName: String): Boolean =
-        runCatching { context.packageManager.getApplicationInfo(packageName, 0) }.isSuccess
 }

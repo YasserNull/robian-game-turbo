@@ -363,6 +363,8 @@
     <string name="virtual_error_no_launch">ليس للعبة شاشة بدء.</string>
     <string name="virtual_error_launch_missing">شاشة البدء مفقودة من التثبيت الافتراضي.</string>
     <string name="virtual_error_start">تعذّر بدء اللعبة (الرمز %1$d).</string>
+    <string name="apk_error_invalid">هذا الملف ليس APK يمكن قراءته.</string>
+    <string name="apk_error_install">تعذّرت إضافة الـ APK: %1$s</string>
     <string name="unit_hz">%1$d Hz</string>
     <string name="resolution_custom_size">مخصص · %1$d×%2$d</string>
 </resources>
