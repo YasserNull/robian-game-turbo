@@ -13,9 +13,9 @@ wrapper per function into `generated/`:
 
 | API | Headers | Functions |
 |---|---|---|
-| GLES | `GLES3/gl32.h` and 12 extensions | 371 |
+| GLES | `GLES3/gl32.h` and 15 extensions | 373 |
 | EGL | `EGL/egl.h` and 9 extensions | 53 |
-| Vulkan | 1.0 to 1.3, `VK_KHR_surface`, `VK_KHR_swapchain` | 230 |
+| Vulkan | 1.0 to 1.3, `VK_KHR_surface`, `VK_KHR_swapchain`, and 4 extension functions that carry shaders | 233 |
 
 The wrappers reach the game two ways:
 
@@ -31,6 +31,11 @@ The wrappers reach the game two ways:
   `vkGetDeviceProcAddr` hand out a wrapper in place of the driver's pointer
   (`route()`, called from `virtualScreenProc`). This is how Vulkan device
   functions and most GLES 3 games are reached.
+
+The functions that carry shaders (`SHADERS` in `generate.py`) are wrapped in
+every game, with RenderLog off too, because `../shaderdump` sees them here. They
+have more slots than the others (`kSlots` in `internal.h`), so that a second
+driver's address is not missed.
 
 Calls made by frame generation itself (the presenter thread) and by the
 app's own `RenderThread` are not counted or logged.
