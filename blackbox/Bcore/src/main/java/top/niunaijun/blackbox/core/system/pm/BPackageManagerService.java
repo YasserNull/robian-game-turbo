@@ -558,15 +558,17 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 if (ps == null)
                     return;
                 BProcessManagerService.get().killAllByPackageName(packageName);
-                    for (Integer userId : ps.getUserIds()) {
-                        int i = BPackageInstallerService.get().uninstallPackageAsUser(ps, true, userId);
-                        if (i < 0) {
-                            continue;
-                        }
-                        onPackageUninstalled(packageName, true, userId);
-                    }
+                List<Integer> userIds = ps.getUserIds();
+                for (Integer userId : userIds) {
+                    BPackageInstallerService.get().uninstallPackageAsUser(ps, true, userId);
+                }
                 mSettings.removePackage(packageName);
                 mComponentResolver.removeAllComponents(ps.pkg);
+                // Only now, as uninstallPackageAsUser does: a listener that reads the packages again,
+                // as the account service does, must not find this one.
+                for (Integer userId : userIds) {
+                    onPackageUninstalled(packageName, true, userId);
+                }
             }
         }
     }
