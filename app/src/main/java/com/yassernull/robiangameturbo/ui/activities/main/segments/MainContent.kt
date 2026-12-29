@@ -28,6 +28,7 @@ import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.managers.CpuTuning
 import com.yassernull.robiangameturbo.core.managers.RootLaunch
 import com.yassernull.robiangameturbo.core.managers.RootModule
+import com.yassernull.robiangameturbo.core.preferences.SelectedGames
 import com.yassernull.robiangameturbo.core.preferences.readAppConfig
 import com.yassernull.robiangameturbo.core.preferences.readCpuInfo
 import com.yassernull.robiangameturbo.core.preferences.readDeviceModuleProps
@@ -75,7 +76,7 @@ internal fun mainContent(
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE) }
-    var selected by remember { mutableStateOf(prefs.getStringSet("selected_apps", emptySet()).orEmpty().toSet()) }
+    var selected by remember { mutableStateOf(SelectedGames.read(context, prefs)) }
     var activePackage by remember {
         val saved = prefs.getString("active_package", null)
         mutableStateOf(saved?.takeIf { it in selected } ?: selected.sorted().firstOrNull())
@@ -464,7 +465,7 @@ internal fun mainContent(
             onSave = {
                 selected = pending
                 if (activePackage !in pending) activePackage = pending.sorted().firstOrNull()
-                prefs.edit().putStringSet("selected_apps", selected).putString("active_package", activePackage).apply()
+                SelectedGames.write(prefs, selected, activePackage)
                 showPicker = false
             },
             onDismiss = { showPicker = false },
