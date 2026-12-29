@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -13,6 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -92,7 +95,40 @@ internal fun mainContent(
     var appSearch by remember { mutableStateOf("") }
     // System apps stay out of the app picker unless turned on in its menu.
     var showSystemApps by remember { mutableStateOf(false) }
-    val installedApps = rememberInstalledApps()
+    // Raised to load the app list again after Select APK or Save changed the virtual environment.
+    var appsVersion by remember { mutableIntStateOf(0) }
+    val installedApps = rememberInstalledApps(appsVersion)
+    // Games added with Select APK since the app picker opened: dropped again if not saved ticked.
+    var addedApks by remember { mutableStateOf(emptySet<String>()) }
+    var apkAdding by remember { mutableStateOf(false) }
+    var apkError by remember { mutableStateOf<String?>(null) }
+    // Takes games out of the virtual environment, then lists the apps again.
+    fun removeFromVirtual(packages: Set<String>) {
+        if (packages.isEmpty()) return
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { VirtualApps.remove(packages) } }
+            result.exceptionOrNull()?.let { virtualAppError = it.message ?: it.javaClass.simpleName }
+            appsVersion++
+        }
+    }
+    val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        apkAdding = true
+        apkError = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { VirtualApps.addApk(context, uri) } }
+            apkAdding = false
+            result
+                .onSuccess { packageName ->
+                    // The picker was closed while it installed: nothing ticked it.
+                    if (!showPicker) return@onSuccess removeFromVirtual(setOf(packageName))
+                    addedApks = addedApks + packageName
+                    pending = pending + packageName
+                    appsVersion++
+                }
+                .onFailure { apkError = it.message ?: it.javaClass.simpleName }
+        }
+    }
     val apps = installedApps.orEmpty()
     val gpuConfigOptions = remember { loadGpuConfigOptions(context) }
     val activeApp = apps.firstOrNull { it.packageName == activePackage && it.packageName in selected }
@@ -253,6 +289,8 @@ internal fun mainContent(
                 onAddGames = {
                     pending = selected
                     appSearch = ""
+                    addedApks = emptySet()
+                    apkError = null
                     showPicker = true
                 },
                 onExit = onExit,
@@ -463,24 +501,28 @@ internal fun mainContent(
             onSearchChange = { appSearch = it },
             showSystemApps = showSystemApps,
             onShowSystemAppsChange = { showSystemApps = it },
+            onSelectApk = { apkPicker.launch(APK_TYPES) },
+            apkAdding = apkAdding,
+            apkError = apkError,
             onSave = {
-                val unticked = selected - pending
+                // An unticked game leaves the virtual environment, its data with it.
+                val unticked = (selected - pending) + (addedApks - pending)
                 selected = pending
                 if (activePackage !in pending) activePackage = pending.sorted().firstOrNull()
                 SelectedGames.write(prefs, selected, activePackage)
                 showPicker = false
-                // An unticked game leaves the virtual environment, its data with it.
-                if (unticked.isNotEmpty()) {
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) { runCatching { VirtualApps.remove(unticked) } }
-                        result.exceptionOrNull()?.let { virtualAppError = it.message ?: it.javaClass.simpleName }
-                    }
-                }
+                removeFromVirtual(unticked)
             },
-            onDismiss = { showPicker = false },
+            onDismiss = {
+                showPicker = false
+                removeFromVirtual(addedApks - selected)
+            },
         )
     }
 }
+
+// An APK, and the generic type some file managers give one.
+private val APK_TYPES = arrayOf("application/vnd.android.package-archive", "application/octet-stream")
 
 private fun isCustomGpuValue(value: String, gpuNames: List<String>): Boolean = value == "Custom" || (value.isNotBlank() && value != "Default" && value !in gpuNames)
 

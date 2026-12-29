@@ -224,6 +224,7 @@
     <string name="screen_fps_short">الإطارات</string>
     <string name="add_apps">إضافة تطبيقات</string>
     <string name="search_apps">البحث في التطبيقات</string>
+    <string name="select_apk">اختيار APK</string>
     <string name="settings_trace_rules_label">القواعد، واحدة في كل سطر</string>
     <string name="settings_trace_rules_help">break &lt;loc&gt; [log|dump|snapshot|count] [count=N]\nwatch &lt;loc|[loc]+off&gt; [w|rw] [len=1|2|4|8] [action] [count=N]\non &lt;loc&gt; watch [&lt;reg&gt;+&lt;off&gt;] [w|rw] [len=N] [action] [count=N]\n&lt;loc&gt;: 0xADDR أو module+0xOFF أو mapping+0xOFF</string>
     <string name="settings_trace_rules_ok">%1$d قاعدة صالحة</string>
