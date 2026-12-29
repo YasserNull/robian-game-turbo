@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import top.niunaijun.blackbox.core.IBActivityThread;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.core.system.BProcessManagerService;
 import top.niunaijun.blackbox.core.system.ISystemService;
@@ -80,11 +81,13 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
 
         for (ResolveInfo resolve : resolves) {
             ProcessRecord processRecord = BProcessManagerService.get().findProcessRecord(resolve.activityInfo.packageName, resolve.activityInfo.processName, userId);
-            if (processRecord == null) {
+            // One that is still starting binds its application by itself.
+            IBActivityThread thread = processRecord == null ? null : processRecord.bActivityThread;
+            if (thread == null) {
                 continue;
             }
             try {
-                processRecord.bActivityThread.bindApplication();
+                thread.bindApplication();
             } catch (RemoteException e) {
                 e.printStackTrace();
             }
@@ -197,12 +200,14 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
         mBroadcastManager.sendBroadcast(pendingResultData);
         for (ResolveInfo resolve : resolves) {
             ProcessRecord processRecord = BProcessManagerService.get().findProcessRecord(resolve.activityInfo.packageName, resolve.activityInfo.processName, userId);
-            if (processRecord != null) {
+            // One that is still starting has no receiver yet, like one that does not run.
+            IBActivityThread thread = processRecord == null ? null : processRecord.bActivityThread;
+            if (thread != null) {
                 ReceiverData data = new ReceiverData();
                 data.intent = intent;
                 data.activityInfo = resolve.activityInfo;
                 data.data = pendingResultData;
-                processRecord.bActivityThread.scheduleReceiver(data);
+                thread.scheduleReceiver(data);
             }
         }
     }

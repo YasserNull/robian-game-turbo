@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import top.niunaijun.blackbox.core.IBActivityThread;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.core.IEmpty;
 import top.niunaijun.blackbox.core.system.BProcessManagerService;
@@ -253,10 +254,11 @@ public class ActiveServices {
             return null;
         ProcessRecord processRecord =
                 BProcessManagerService.get().findProcessRecord(resolveInfo.serviceInfo.packageName, resolveInfo.serviceInfo.processName, userId);
-        if (processRecord == null)
+        IBActivityThread thread = processRecord == null ? null : processRecord.bActivityThread;
+        if (thread == null)
             return null;
         try {
-            return processRecord.bActivityThread.peekService(intent);
+            return thread.peekService(intent);
         } catch (RemoteException e) {
             e.printStackTrace();
         }
