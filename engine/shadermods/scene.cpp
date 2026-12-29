@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <set>
 
 namespace robian::shader_mods {
 namespace {
@@ -145,7 +146,7 @@ const char* const kSamplers[kUnits] = {"robian_SceneColor", "robian_SceneDepth",
 struct Last {
     std::string name;
     GLenum type = 0;
-    std::vector<GLint> to, from;  // by element
+    std::vector<GLint> to, from;  // by element. The driver leaves out the last ones a shader does not use
 };
 struct Info {
     bool ends = false, reads = false;
@@ -195,23 +196,30 @@ void setFloats(GLint location, GLenum type, const float* values) {
     }
 }
 
-// Where a mat4, or a vec4[4], of this name is. Empty when it is neither.
-std::vector<GLint> matrixIn(GLuint program, const std::string& name) {
+// Where the elements of a uniform of this name and type are.
+std::vector<GLint> elements(GLuint program, const std::string& name, GLenum type) {
+    std::vector<GLint> found;
     GLint count = 0;
     gl().getProgramiv(program, GL_ACTIVE_UNIFORMS, &count);
     for (GLint i = 0; i < count; ++i) {
         char active[256] = {};
         GLint size = 0;
-        GLenum type = 0;
-        gl().getActiveUniform(program, GLuint(i), sizeof(active), nullptr, &size, &type, active);
-        if (type == GL_FLOAT_MAT4 && name == active) return {gl().getUniformLocation(program, active)};
-        if (type != GL_FLOAT_VEC4 || size != 4 || name + "[0]" != active) continue;
-        std::vector<GLint> columns;
-        for (int column = 0; column < 4; ++column)
-            columns.push_back(gl().getUniformLocation(program, (name + "[" + std::to_string(column) + "]").c_str()));
-        return columns;
+        GLenum its = 0;
+        gl().getActiveUniform(program, GLuint(i), sizeof(active), nullptr, &size, &its, active);
+        if (its != type || (name != active && name + "[0]" != active)) continue;
+        for (GLint at = 0; at < size; ++at)
+            found.push_back(gl().getUniformLocation(
+                program, (name + (name == active ? "" : "[" + std::to_string(at) + "]")).c_str()));
+        break;
     }
-    return {};
+    return found;
+}
+// Where a mat4, or a vec4[4], of this name is. Empty when it is neither.
+std::vector<GLint> matrixIn(GLuint program, const std::string& name) {
+    const std::vector<GLint> whole = elements(program, name, GL_FLOAT_MAT4);
+    if (whole.size() == 1) return whole;
+    const std::vector<GLint> columns = elements(program, name, GL_FLOAT_VEC4);
+    return columns.size() == 4 ? columns : std::vector<GLint>();
 }
 
 using Matrix = std::array<double, 16>;  // by column
@@ -282,9 +290,9 @@ struct Scene {
     GLuint color = 0, depth = 0, framebuffer = 0;
     GLenum colorFormat = 0, depthFormat = 0;
     GLint width = 0, height = 0;
-    bool pending = false;  // something that reads the scene drew, and no picture was taken since
-    Program last = 0;      // the one that did
-    unsigned frame = 0;    // this thread's: Android's own drawing has frames too
+    bool pending = false;       // something that reads the scene drew, and no picture was taken since
+    std::vector<Program> drew;  // those that did, the last one first
+    unsigned frame = 0;         // this thread's: Android's own drawing has frames too
     unsigned generation = 0, taken = 0;
     bool fresh = false;
     std::map<std::string, std::vector<float>> values;  // of the uniforms <name>
@@ -391,14 +399,14 @@ void resetFor(Scene& scene, EGLContext context) {
     scene.usable = scene.firstUnit > 0;
 }
 
-// What the uniforms <name> are now, in the program that drew last.
-void keepValues(Scene& scene, const Info& info) {
+// What the uniforms <name> are now, in the program that drew last and has them.
+void keepValues(Scene& scene, Program program, const Info& info, std::set<std::string>& kept) {
     for (const Last& last : info.last) {
-        if (last.from.empty()) continue;
+        if (last.from.empty() || !kept.insert(last.name).second) continue;
         const size_t size = size_t(parts(last.type));
         std::vector<float>& values = scene.values[last.name];
         values.assign(size * last.from.size(), 0.f);
-        for (size_t i = 0; i < last.from.size(); ++i) gl().getUniformfv(scene.last, last.from[i], &values[i * size]);
+        for (size_t i = 0; i < last.from.size(); ++i) gl().getUniformfv(program, last.from[i], &values[i * size]);
     }
 }
 
@@ -461,12 +469,12 @@ void moveSunMap(SunMap& map, const long long middle[2]) {
 // Adds what this frame shows to the map: its points are put where the sun sees them. The map stays while the
 // player drives on, so a building goes on giving shadow when it is out of the picture. Only what stands higher
 // than the camera is taken. That leaves out the cars, which would leave a trail.
-void drawSunMap(Scene& scene, const Info& info) {
+void drawSunMap(Scene& scene, Program from, const Info& info) {
     SunMap& map = scene.sunMap;
     if (map.failed || info.matrix.empty()) return;
     float view[16] = {}, light[16] = {};
-    for (size_t i = 0; i < info.matrix.size(); ++i) gl().getUniformfv(scene.last, info.matrix[i], view + 4 * i);
-    gl().getUniformfv(scene.last, info.sun, light);
+    for (size_t i = 0; i < info.matrix.size(); ++i) gl().getUniformfv(from, info.matrix[i], view + 4 * i);
+    gl().getUniformfv(from, info.sun, light);
     const double length =
         std::sqrt(double(light[0]) * light[0] + double(light[1]) * light[1] + double(light[2]) * light[2]);
     Matrix forward, back;
@@ -539,7 +547,7 @@ void drawSunMap(Scene& scene, const Info& info) {
         gl().bindVertexArray(map.vertices);
         float world[16];
         for (size_t i = 0; i < 16; ++i) world[i] = float(back[i]);
-        const float from[4] = {float(eye[0]), float(eye[1]), float(eye[2]), float(eye[1] + info.above)};
+        const float camera[4] = {float(eye[0]), float(eye[1]), float(eye[2]), float(eye[1] + info.above)};
         // How wide the picture is, one metre away: the length of the matrix's first row.
         const double zoom = std::sqrt(forward[0] * forward[0] + forward[4] * forward[4] + forward[8] * forward[8]);
         const unsigned turn = scene.generation;
@@ -548,7 +556,7 @@ void drawSunMap(Scene& scene, const Info& info) {
         gl().uniform1i(map.depth, scene.firstUnit + kDepth);
         gl().uniformMatrix4fv(map.world, 1, GL_FALSE, world);
         gl().uniformMatrix4fv(map.sun, 1, GL_FALSE, picture);
-        gl().uniform4fv(map.eye, 1, from);
+        gl().uniform4fv(map.eye, 1, camera);
         gl().uniform4fv(map.point, 1, point);
         gl().uniform2i(map.grid, kGridWide, kGridHigh);
         gl().drawArrays(GL_POINTS, 0, kGridWide * kGridHigh);
@@ -565,13 +573,16 @@ void take() {
     Scene& scene = tScene;
     scene.pending = false;
     if (!scene.usable) return;
-    Info info;
+    // The last program that fills the map of the sun first: it draws with the camera the others are to follow.
+    std::vector<std::pair<Program, Info>> drew;
     {
         std::lock_guard<std::mutex> lock(gMutex);
-        const auto found = gInfos.find(scene.last);
-        if (found == gInfos.end()) return;
-        info = found->second;
+        for (const Program program : scene.drew)
+            if (const auto found = gInfos.find(program); found != gInfos.end()) drew.emplace_back(*found);
     }
+    scene.drew.clear();
+    std::stable_partition(drew.begin(), drew.end(), [](const auto& one) { return !one.second.matrix.empty(); });
+    if (drew.empty()) return;
     const Own own;
     GLint viewport[4] = {};
     gl().getIntegerv(GL_VIEWPORT, viewport);
@@ -607,6 +618,13 @@ void take() {
                       {GL_DEPTH24_STENCIL8, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT32F,
                        GL_DEPTH32F_STENCIL8},
                       scene.depthFormat, scene.depth, scene.firstUnit + kDepth);
+        if (done) {
+            // Not every format a game draws in can have mipmaps: found now, so no later frame leaves an error.
+            gl().activeTexture(GLenum(GL_TEXTURE0 + scene.firstUnit + kColor));
+            gl().bindTexture(GL_TEXTURE_2D, scene.color);
+            gl().generateMipmap(GL_TEXTURE_2D);
+            done = gl().getError() == GL_NO_ERROR;
+        }
         if (done)
             log(ANDROID_LOG_INFO, "scene: %dx%d from framebuffer %d, colour 0x%x, depth 0x%x", width, height, draw,
                 scene.colorFormat, scene.depthFormat);
@@ -620,12 +638,13 @@ void take() {
         gl().activeTexture(GLenum(GL_TEXTURE0 + scene.firstUnit + kColor));
         gl().bindTexture(GL_TEXTURE_2D, scene.color);
         gl().generateMipmap(GL_TEXTURE_2D);
-        keepValues(scene, info);
+        std::set<std::string> kept;
+        for (const auto& [program, info] : drew) keepValues(scene, program, info, kept);
         ++scene.generation;
         scene.taken = scene.frame;
         scene.fresh = true;
         // Half of the frames are enough for what stands still.
-        if (scene.generation % 2) drawSunMap(scene, info);
+        if (scene.generation % 2) drawSunMap(scene, drew.front().first, drew.front().second);
         if (scene.sunMap.program) {
             gl().activeTexture(GLenum(GL_TEXTURE0 + scene.firstUnit + kSunMap));
             gl().bindTexture(GL_TEXTURE_2D, scene.sunMap.textures[scene.sunMap.now]);
@@ -687,11 +706,9 @@ void linked(Program program, const std::string& source) {
         if (array) last.name.resize(last.name.size() - 3);
         for (GLint at = 0; at < size; ++at) {
             const std::string element = last.name + (array ? "[" + std::to_string(at) + "]" : "");
-            const GLint from = gl().getUniformLocation(program, element.c_str());
             last.to.push_back(gl().getUniformLocation(program, (kLast + element).c_str()));
-            if (from >= 0) last.from.push_back(from);
         }
-        if (last.from.size() != last.to.size()) last.from.clear();
+        last.from = elements(program, last.name, last.type);
         info.last.push_back(std::move(last));
     }
     info.reads = info.size >= 0 || info.sunMatrix >= 0 || !info.last.empty();
@@ -730,13 +747,17 @@ void used(Program program) {
         ++scene.generation;
     }
     scene.pending = scene.usable;
-    scene.last = program;
+    if (scene.pending && (scene.drew.empty() || scene.drew.front() != program)) {
+        scene.drew.erase(std::remove(scene.drew.begin(), scene.drew.end(), program), scene.drew.end());
+        scene.drew.insert(scene.drew.begin(), program);
+    }
     if (info.given == scene.generation + 1) return;
     info.given = scene.generation + 1;
     const render_log::Mute mute;
-    // Before the first picture too: on unit 0 they would meet the game's own.
+    // Without a picture too: on unit 0 they would meet the game's own, and a draw with a sampler of another type
+    // there is an error.
     for (int i = 0; i < kUnits; ++i)
-        if (info.samplers[i] >= 0 && scene.usable) gl().uniform1i(info.samplers[i], scene.firstUnit + i);
+        if (info.samplers[i] >= 0 && scene.firstUnit > 0) gl().uniform1i(info.samplers[i], scene.firstUnit + i);
     const float size[4] = {float(scene.width), float(scene.height), scene.fresh ? 1.f : 0.f,
                            float(scene.generation % 64)};
     if (info.size >= 0) gl().uniform4fv(info.size, 1, size);
@@ -747,8 +768,8 @@ void used(Program program) {
     for (const Last& last : info.last) {
         const auto values = scene.values.find(last.name);
         const size_t each = size_t(parts(last.type));
-        if (values == scene.values.end() || values->second.size() != each * last.to.size()) continue;
-        for (size_t i = 0; i < last.to.size(); ++i)
+        if (values == scene.values.end()) continue;
+        for (size_t i = 0; i < last.to.size() && (i + 1) * each <= values->second.size(); ++i)
             if (last.to[i] >= 0) setFloats(last.to[i], last.type, &values->second[i * each]);
     }
 }

@@ -95,7 +95,7 @@ const std::string kReplaced = game("replaced"), kPatched = game("patched", "0.5,
                   kBadCompile = game("bad compile", "0, 0, 1"), kBadLink = game("bad link", "0, 0, 1"),
                   kSeparable = game("separable"), kBadSeparable = game("bad separable", "0, 0, 1"),
                   kUntouched = game("untouched", "0, 1, 1"), kTypes = game("types"), kScene = game("scene"),
-                  kInterface = game("interface", "1, 1, 1"), kSun = game("sun");
+                  kInterface = game("interface", "1, 1, 1"), kSun = game("sun"), kSky = game("sky");
 // A game's own, with a camera.
 const std::string kPlaced =
     "#version 300 es\nuniform vec4 camera[4];\nuniform vec4 sun;\nuniform vec4 plane;\nout highp vec3 at;\nout highp vec4 light;\n"
@@ -425,8 +425,9 @@ std::string lastFrame(const Gles& gl) {
 // A wall 20 metres high across the view, and the ground. The sun is low behind the wall: the ground in front of
 // it is in its shadow, also once the camera looks the other way.
 std::string sunMap(const Gles& gl) {
-    const GLuint scene = linked(gl, kPlaced, kSun), interface_ = linked(gl, kVertex, kInterface);
-    if (!linkedWell(gl, scene) || !linkedWell(gl, interface_)) return "a program does not link";
+    const GLuint scene = linked(gl, kPlaced, kSun), sky = linked(gl, kPlaced, kSky),
+                 interface_ = linked(gl, kVertex, kInterface);
+    if (!linkedWell(gl, scene) || !linkedWell(gl, sky) || !linkedWell(gl, interface_)) return "a program does not link";
     const Target target(gl, 128, 128, GL_DEPTH_COMPONENT24, 0);
     gl.glEnable_(GL_DEPTH_TEST);
     gl.glViewport_(0, 0, 128, 128);
@@ -446,6 +447,9 @@ std::string sunMap(const Gles& gl) {
         gl.glDrawArrays_(GL_TRIANGLES, 0, 3);
         uint8_t pixel[4] = {};
         gl.glReadPixels_(64, 40, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+        // Another one that knows less draws last, as a sky does.
+        gl.glUseProgram_(sky);
+        gl.glUniform4fv_(gl.glGetUniformLocation_(sky, "camera"), 4, camera);
         gl.glUseProgram_(interface_);
         robian::shader_mods::frame();
         const GLenum error = gl.glGetError_();
@@ -537,10 +541,13 @@ std::vector<TestMod> glesMods() {
                      "vec4 on = robian_SunMatrix * vec4(at, 1);"
                      " float first = texture(robian_SunMap, on.xy).r;"
                      " color = on.w < 0.5 ? vec4(0, 0, 1, 1) :"
-                     " first < on.z - 1.0 / 16384.0 ? vec4(1, 0, 0, 1) : vec4(0, 1, 0, 1); if (light.w > 5.0) color = vec4(0.5);",
+                     " first < on.z - 1.0 / 16384.0 ? vec4(1, 0, 0, 1) : vec4(0, 1, 0, 1); if (light.w > 5.0) color = vec4(0.5);"
+                     " if (on.w > 0.5 && robian_last_camera[2].z == 0.0) color = vec4(1);",
                      "//robian-sun-map camera sun 1.5\n"
                      "uniform highp sampler2D robian_SunMap;\nuniform mat4 robian_SunMatrix;\n"
-                     "in vec3 at;\nin vec4 light;\n"))
+                     "uniform vec4 robian_last_camera[4];\nin vec3 at;\nin vec4 light;\n"))
+             .block(gles + hashOf(kSky),
+                    modded("color = robian_last_camera[0];", "uniform vec4 robian_last_camera[4];\n"))
              .block(gles + hashOf(kInterface), modded("color = vec4(1);") + "//robian-scene-end\n")
              .end()},
         {"bad", Plan("bad")
