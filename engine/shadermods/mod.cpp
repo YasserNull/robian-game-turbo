@@ -142,12 +142,14 @@ size_t afterVersion(const std::string& source) {
     return end == std::string::npos ? std::string::npos : end + 1;
 }
 
-// The macros of |mod|, where its code can use them.
+// The macros of |mod|, where its code can use them, and the one that tells it of the last frame (scene.h).
 void addDefines(const Mod& mod, const Values& values, std::string& source) {
     std::string lines, text;
     for (const Setting& setting : mod.settings)
         if (!setting.define.empty() && literal(setting, valueOf(mod, setting, values), text))
             lines += "#define " + setting.define + " " + text + "\n";
+    if (source.find("ROBIAN_SCENE") != std::string::npos && source.find("#define ROBIAN_SCENE") == std::string::npos)
+        lines += "#define ROBIAN_SCENE 1\n";
     if (lines.empty()) return;
     const size_t at = afterVersion(source);
     if (at == std::string::npos)

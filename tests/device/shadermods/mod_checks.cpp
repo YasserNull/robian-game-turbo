@@ -223,6 +223,13 @@ std::string inOrder() {
         const std::string changed = changeSource(mods, {}, 1, "vertex", source, note);
         if (source != want || changed != by) return wrong(by, source + " by " + changed, want);
     }
+    // Once, however many mods ask for it
+    std::string source = "game";
+    changeSource({mod(Plan("d").patch("any", {}, {"game", "#version 300 es\n#ifdef ROBIAN_SCENE\n#endif"})),
+                  mod(Plan("e").patch("any", {}, {"#endif", "#endif // e"}))},
+                 {}, 1, "vertex", source, note);
+    if (source != "#version 300 es\n#define ROBIAN_SCENE 1\n#ifdef ROBIAN_SCENE\n#endif // e")
+        return "ROBIAN_SCENE: " + source;
     if (!noted("already replaced by a") || !noted("replaces what c changed")) return "no line about the lost change";
     return "";
 }

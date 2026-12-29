@@ -156,8 +156,11 @@ shaders of a mod can declare any of these, and the engine fills them in. OpenGL 
 | `uniform highp sampler2D robian_SunMap;` | the world as the sun sees it, as depth |
 | `uniform highp mat4 robian_SunMatrix;` | from the world to that map: `xy` in the texture, `z` its depth. One metre towards the sun is 1/16384 less. `[3][3]` is 0 while there is none |
 
-**Look at `robian_SceneSize.z` and `robian_SunMatrix[3][3]` first.** Both stay 0 in the first frame, in menus and in an
-app that is older than this.
+**Look at `robian_SceneSize.z` and `robian_SunMatrix[3][3]` first.** Both are 0 in the first frame, after menus and where
+the phone's driver cannot copy the frame.
+
+Put all of it between `#ifdef ROBIAN_SCENE` and `#endif`. An app older than this does not define the macro, and a sampler
+nobody sets can keep the object from being drawn.
 
 Two comments tell the engine about the game. They are read in the shaders the mod changes:
 
