@@ -1,5 +1,6 @@
 // ShaderMods for GLES: the sources the driver gets, what happens when it refuses one, and the uniforms.
 #include "gles_kept.h"
+#include "scene.h"
 #include "state.h"
 #include "../renderlog/driver.h"
 #include "../renderlog/renderlog.h"
@@ -393,6 +394,7 @@ void done_glLinkProgram(GlesKept&, PFNGLLINKPROGRAMPROC link, GLuint& program) {
         Changed found;
         if (originalOf(attached[i], found, false)) changed.emplace_back(attached[i], std::move(found));
     }
+    if (scene::wanted()) scene::forget(program);
     if (changed.empty()) return;
     if (!worked(program)) {
         std::string mods;
@@ -406,6 +408,20 @@ void done_glLinkProgram(GlesKept&, PFNGLLINKPROGRAMPROC link, GLuint& program) {
         return;
     }
     linkedProgram(program);
+    if (!scene::wanted()) return;
+    std::string text;
+    for (const auto& [shader, one] : changed)
+        text += answer(shader, driver().getShaderiv, GL_SHADER_SOURCE_LENGTH, driver().getShaderSource) + "\n";
+    scene::linked(program, text);
+}
+void change_glUseProgram(GlesKept&, GLuint& program) {
+    if (scene::wanted()) scene::beforeUse(program);
+}
+void done_glUseProgram(GlesKept&, PFNGLUSEPROGRAMPROC, GLuint& program) {
+    if (scene::wanted()) scene::used(program);
+}
+void change_glClear(GlesKept&, GLbitfield& mask) {
+    if (scene::wanted() && (mask & GL_DEPTH_BUFFER_BIT)) scene::leaving();
 }
 void change_glCreateShaderProgramv(GlesKept& kept, GLenum& type, GLsizei& count, const GLchar* const*& strings) {
     changeSeparable(kept, type, count, strings);
@@ -443,6 +459,7 @@ void done_glGetProgramBinaryOES(GlesKept&, PFNGLGETPROGRAMBINARYOESPROC, GLuint&
 }
 
 void frame() {
+    if (scene::wanted()) scene::frameEnd();
     State* mods = active(Api::Gles) ? state() : nullptr;
     const unsigned now = mods ? mods->generation.load(std::memory_order_acquire) : 0;
     if (!now || !ready()) return;

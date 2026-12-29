@@ -142,7 +142,34 @@ Each setting goes to at least one of these, with the name you use in your code:
 - **Macros are there by themselves**, right after `#version`, in every shader the mod changes. They can have parameters, as
   `TONE(c)` above, so an option can bring a formula of its own.
 
-## 5. Zip it
+## 5. Use the last frame
+
+A shader sees only its own object. For reflections of other things, contact shadows and shadows of buildings, GLES
+shaders of a mod can declare any of these, and the engine fills them in. OpenGL ES 3.0 and up.
+
+| Declare | What it is |
+|---|---|
+| `uniform highp sampler2D robian_SceneColor;` | the last frame's picture, with mipmaps for blurred reflections |
+| `uniform highp sampler2D robian_SceneDepth;` | its depth, 0 to 1 in `.r`. 0 means that there is none |
+| `uniform highp vec4 robian_SceneSize;` | `xy` its size in pixels, `z` 1 when there is a last frame and otherwise 0, `w` counts frames, 0 to 63 |
+| `uniform highp vec4 robian_last_NAME[4];` | what the game's uniform `NAME` was in that frame, of the same type. Give it the game's camera matrix to find a point of the world in the last picture |
+| `uniform highp sampler2D robian_SunMap;` | the world as the sun sees it, as depth |
+| `uniform highp mat4 robian_SunMatrix;` | from the world to that map: `xy` in the texture, `z` its depth. One metre towards the sun is 1/16384 less. `[3][3]` is 0 while there is none |
+
+**Look at `robian_SceneSize.z` and `robian_SunMatrix[3][3]` first.** Both stay 0 in the first frame, in menus and in an
+app that is older than this.
+
+Two comments tell the engine about the game. They are read in the shaders the mod changes:
+
+- `//robian-scene-end` in the shaders of the game's buttons and text: the picture is taken before the first of them draws.
+  Without it the picture is taken when the game clears the depth, changes its framebuffer or ends the frame, and may show
+  the buttons too.
+- `//robian-sun-map CAMERA SUN HEIGHT` in a shader that uses the map: the names of its uniforms for the matrix of the
+  camera (a `mat4` or `vec4[4]`) and for the way to the sun, and how many metres above the camera things begin to count.
+  The map is filled from what the camera has seen and kept while the player moves on, 160 metres around. Moving things
+  would leave a trail, so choose a height above the cars. The world must be in metres with y up.
+
+## 6. Zip it
 
 `manifest.json` stands at the top of the zip, or in one folder that holds everything, so the zip GitHub or GitLab makes of a
 repository can be imported as it is. A readme, a license and pictures may be in it, and are not kept.
@@ -179,5 +206,6 @@ message. From a computer, or on a phone with root:
 - Shaders the game brings compiled for one GPU (`shader_binary`).
 - Vulkan shaders given as `VK_EXT_shader_object`.
 - Vulkan settings while the game runs.
+- What the camera has not seen: neither the last frame nor the map of the sun has it.
 
 How the engine does it is in its [README](../engine/shadermods/README.md).

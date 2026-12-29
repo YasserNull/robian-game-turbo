@@ -483,9 +483,13 @@ template <int S> GLenum rt_w_glCheckFramebufferStatus(GLenum target) {
 // 15: void glClear(GLbitfield mask)
 template <int S> void rt_w_glClear(GLbitfield mask) {
     Call c(kApi, 15);
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("mask", Hex{static_cast<unsigned long long>(mask)}); }
     if (c.active()) before_glClear(mask);
-    reinterpret_cast<void (*)(GLbitfield)>(original(15, S))(mask);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLbitfield) = reinterpret_cast<void (*)(GLbitfield)>(original(15, S));
+    if (mods) shader_mods::change_glClear(kept, mask);
+    driver(mask);
 }
 // 16: void glClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha)
 template <int S> void rt_w_glClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha) {
@@ -1239,9 +1243,14 @@ template <int S> void rt_w_glUniformMatrix4fv(GLint location, GLsizei count, GLb
 // 130: void glUseProgram(GLuint program)
 template <int S> void rt_w_glUseProgram(GLuint program) {
     Call c(kApi, 130);
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("program", program); }
     if (c.active()) before_glUseProgram(program);
-    reinterpret_cast<void (*)(GLuint)>(original(130, S))(program);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLuint) = reinterpret_cast<void (*)(GLuint)>(original(130, S));
+    if (mods) shader_mods::change_glUseProgram(kept, program);
+    driver(program);
+    if (mods) shader_mods::done_glUseProgram(kept, driver, program);
 }
 // 131: void glValidateProgram(GLuint program)
 template <int S> void rt_w_glValidateProgram(GLuint program) {
@@ -2792,11 +2801,13 @@ template <int S> GLuint rt_w_glCreateShaderProgramvEXT(GLenum type, GLsizei coun
     return r;
 }
 
+void* const kMore_glClear[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glClear<2>), reinterpret_cast<void*>(&rt_w_glClear<3>), reinterpret_cast<void*>(&rt_w_glClear<4>), reinterpret_cast<void*>(&rt_w_glClear<5>)};
 void* const kMore_glCompileShader[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glCompileShader<2>), reinterpret_cast<void*>(&rt_w_glCompileShader<3>), reinterpret_cast<void*>(&rt_w_glCompileShader<4>), reinterpret_cast<void*>(&rt_w_glCompileShader<5>)};
 void* const kMore_glCreateShader[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glCreateShader<2>), reinterpret_cast<void*>(&rt_w_glCreateShader<3>), reinterpret_cast<void*>(&rt_w_glCreateShader<4>), reinterpret_cast<void*>(&rt_w_glCreateShader<5>)};
 void* const kMore_glLinkProgram[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glLinkProgram<2>), reinterpret_cast<void*>(&rt_w_glLinkProgram<3>), reinterpret_cast<void*>(&rt_w_glLinkProgram<4>), reinterpret_cast<void*>(&rt_w_glLinkProgram<5>)};
 void* const kMore_glShaderBinary[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glShaderBinary<2>), reinterpret_cast<void*>(&rt_w_glShaderBinary<3>), reinterpret_cast<void*>(&rt_w_glShaderBinary<4>), reinterpret_cast<void*>(&rt_w_glShaderBinary<5>)};
 void* const kMore_glShaderSource[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glShaderSource<2>), reinterpret_cast<void*>(&rt_w_glShaderSource<3>), reinterpret_cast<void*>(&rt_w_glShaderSource<4>), reinterpret_cast<void*>(&rt_w_glShaderSource<5>)};
+void* const kMore_glUseProgram[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glUseProgram<2>), reinterpret_cast<void*>(&rt_w_glUseProgram<3>), reinterpret_cast<void*>(&rt_w_glUseProgram<4>), reinterpret_cast<void*>(&rt_w_glUseProgram<5>)};
 void* const kMore_glGetProgramBinary[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glGetProgramBinary<2>), reinterpret_cast<void*>(&rt_w_glGetProgramBinary<3>), reinterpret_cast<void*>(&rt_w_glGetProgramBinary<4>), reinterpret_cast<void*>(&rt_w_glGetProgramBinary<5>)};
 void* const kMore_glProgramBinary[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glProgramBinary<2>), reinterpret_cast<void*>(&rt_w_glProgramBinary<3>), reinterpret_cast<void*>(&rt_w_glProgramBinary<4>), reinterpret_cast<void*>(&rt_w_glProgramBinary<5>)};
 void* const kMore_glCreateShaderProgramv[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glCreateShaderProgramv<2>), reinterpret_cast<void*>(&rt_w_glCreateShaderProgramv<3>), reinterpret_cast<void*>(&rt_w_glCreateShaderProgramv<4>), reinterpret_cast<void*>(&rt_w_glCreateShaderProgramv<5>)};
@@ -2819,7 +2830,7 @@ const Entry kEntries[kCount] = {
     {"glBufferData", {reinterpret_cast<void*>(&rt_w_glBufferData<0>), reinterpret_cast<void*>(&rt_w_glBufferData<1>)}},
     {"glBufferSubData", {reinterpret_cast<void*>(&rt_w_glBufferSubData<0>), reinterpret_cast<void*>(&rt_w_glBufferSubData<1>)}},
     {"glCheckFramebufferStatus", {reinterpret_cast<void*>(&rt_w_glCheckFramebufferStatus<0>), reinterpret_cast<void*>(&rt_w_glCheckFramebufferStatus<1>)}},
-    {"glClear", {reinterpret_cast<void*>(&rt_w_glClear<0>), reinterpret_cast<void*>(&rt_w_glClear<1>)}},
+    {"glClear", {reinterpret_cast<void*>(&rt_w_glClear<0>), reinterpret_cast<void*>(&rt_w_glClear<1>)}, kMore_glClear, true},
     {"glClearColor", {reinterpret_cast<void*>(&rt_w_glClearColor<0>), reinterpret_cast<void*>(&rt_w_glClearColor<1>)}},
     {"glClearDepthf", {reinterpret_cast<void*>(&rt_w_glClearDepthf<0>), reinterpret_cast<void*>(&rt_w_glClearDepthf<1>)}},
     {"glClearStencil", {reinterpret_cast<void*>(&rt_w_glClearStencil<0>), reinterpret_cast<void*>(&rt_w_glClearStencil<1>)}},
@@ -2934,7 +2945,7 @@ const Entry kEntries[kCount] = {
     {"glUniformMatrix2fv", {reinterpret_cast<void*>(&rt_w_glUniformMatrix2fv<0>), reinterpret_cast<void*>(&rt_w_glUniformMatrix2fv<1>)}},
     {"glUniformMatrix3fv", {reinterpret_cast<void*>(&rt_w_glUniformMatrix3fv<0>), reinterpret_cast<void*>(&rt_w_glUniformMatrix3fv<1>)}},
     {"glUniformMatrix4fv", {reinterpret_cast<void*>(&rt_w_glUniformMatrix4fv<0>), reinterpret_cast<void*>(&rt_w_glUniformMatrix4fv<1>)}},
-    {"glUseProgram", {reinterpret_cast<void*>(&rt_w_glUseProgram<0>), reinterpret_cast<void*>(&rt_w_glUseProgram<1>)}},
+    {"glUseProgram", {reinterpret_cast<void*>(&rt_w_glUseProgram<0>), reinterpret_cast<void*>(&rt_w_glUseProgram<1>)}, kMore_glUseProgram, true},
     {"glValidateProgram", {reinterpret_cast<void*>(&rt_w_glValidateProgram<0>), reinterpret_cast<void*>(&rt_w_glValidateProgram<1>)}},
     {"glVertexAttrib1f", {reinterpret_cast<void*>(&rt_w_glVertexAttrib1f<0>), reinterpret_cast<void*>(&rt_w_glVertexAttrib1f<1>)}},
     {"glVertexAttrib1fv", {reinterpret_cast<void*>(&rt_w_glVertexAttrib1fv<0>), reinterpret_cast<void*>(&rt_w_glVertexAttrib1fv<1>)}},

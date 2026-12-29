@@ -32,6 +32,9 @@ struct Entry {
     // work in its calls, so it is wrapped whether RenderLog logs or not. Null for the others.
     void* const* more = nullptr;
 
+    // One ShaderMods needs only for the last frame (shadermods/scene.h): called all the time.
+    bool scene = false;
+
     void* at(int slot) const { return slot < 2 ? wrapper[slot] : more ? more[slot - 2] : nullptr; }
 };
 

@@ -67,4 +67,5 @@ shaderdump/vulkan.cpp
 shadermods/shadermods.cpp
 shadermods/mod.cpp
 shadermods/gles.cpp
+shadermods/scene.cpp
 shadermods/vulkan.cpp

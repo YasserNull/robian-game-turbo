@@ -138,13 +138,16 @@ SHADERS = {
 MODS = {
     "gles": {
         "refuse": ["glProgramBinary", "glProgramBinaryOES"],
-        "change": ["glShaderSource", "glCreateShaderProgramv", "glCreateShaderProgramvEXT"],
+        "change": ["glShaderSource", "glCreateShaderProgramv", "glCreateShaderProgramvEXT",
+                   "glUseProgram", "glClear"],
         "done": ["glCompileShader", "glLinkProgram", "glCreateShaderProgramv", "glCreateShaderProgramvEXT",
-                 "glGetProgramBinary", "glGetProgramBinaryOES"],
+                 "glGetProgramBinary", "glGetProgramBinaryOES", "glUseProgram"],
     },
     "egl": {"refuse": [], "change": [], "done": []},
     "vulkan": {"refuse": [], "change": ["vkCreateShaderModule"], "done": ["vkCreateShaderModule"]},
 }
+# Those of them that are only wrapped for a mod that uses the last frame (engine/shadermods/scene.h).
+SCENE = {"glUseProgram", "glClear"}
 # Wrappers of a function of either table: kSlots in internal.h. Any other function has two.
 SHADER_SLOTS = 6
 
@@ -328,7 +331,7 @@ def emit(api, protos, out):
             lines.append(f"void* const kMore_{name}[kSlots - 2] = {{{more}}};")
     lines.append("const Entry kEntries[kCount] = {")
     for ret, name, params in protos:
-        more = f", kMore_{name}" if name in shaders else ""
+        more = f", kMore_{name}{', true' if name in SCENE else ''}" if name in shaders else ""
         lines.append(f'    {{"{name}", {{reinterpret_cast<void*>(&rt_w_{name}<0>), reinterpret_cast<void*>(&rt_w_{name}<1>)}}{more}}},')
     lines.append("};")
     lines.append("")

@@ -58,6 +58,24 @@ A file that is not exactly this is left out whole, with a line in the log.
 - **SPIR-V must have the entry points of the module it replaces**, because a pipeline that asks for one that is missing can
   crash a driver. Constants are written into the module as defaults.
 
+## The last frame
+
+`scene.cpp`, only when a mod's shaders name something with `robian_`. What a mod declares is in `docs/shader-mods.md`.
+
+- **When the picture is taken.** After the last draw that uses it and before the framebuffer is lost: at the first shader
+  marked `//robian-scene-end`, a clear of the depth, another framebuffer, its invalidation or the swap. The first is what
+  keeps the game's buttons out of it. `glUseProgram` and `glClear` are wrapped for this; the framebuffer calls belong to
+  the engine's raster hooks, which go in with such a mod even at the game's own resolution.
+- **By blits, not by reading the game's textures.** The game may draw straight to the window, whose depth has no name. A
+  depth can only go to its own format, so the first copy tries them, and later ones never ask for errors.
+- **The texture units are the last three.** Games count from the first, and the binding stays from frame to frame.
+- **Uniforms go in as the game uses a program**, once a frame each, because the program is in use then.
+- **A smaller camera** (mirror, map) takes no picture while a larger one does.
+- **The map of the sun is made of points of the depth**, every other frame, not by drawing the game's objects again. That
+  needs nothing of how a game draws, costs the same in every scene, and keeps what left the picture, which a second pass
+  over the frame's own draws would not have: the game does not draw what the camera cannot see. It starts over when the
+  sun turns by 2 degrees or the camera jumps 60 metres.
+
 ## What cannot be changed
 
 - Shaders a game brings compiled for one GPU (`glShaderBinary`).

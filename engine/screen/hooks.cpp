@@ -349,7 +349,9 @@ void installVirtualPresentationHooks() {
         swapDamageExt = swapDamageKhr;
     else
         hook(egl, "eglSwapBuffersWithDamageEXT", reinterpret_cast<void*>(damagedExt), swapDamageExt);
-    if (requestedWidth.load() > 0) installVirtualRasterHooks();
+    robian::shader_mods::setOwnDrawing([](bool on) { internalRendering = on; });
+    // ShaderMods hears of framebuffer changes from these hooks. With no resolution set they pass every call on.
+    if (requestedWidth.load() > 0 || robian::shader_mods::wantsScene()) installVirtualRasterHooks();
     void* vk = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
     hook(vk, "vkCreateAndroidSurfaceKHR", reinterpret_cast<void*>(createdVk), createVk);
     hook(vk, "vkDestroySurfaceKHR", reinterpret_cast<void*>(destroyedVk), destroyVk);

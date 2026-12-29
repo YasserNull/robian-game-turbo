@@ -203,7 +203,9 @@ bool modding(Api api) {
     return shader_mods::active(api == Api::Gles ? shader_mods::Api::Gles : shader_mods::Api::Vulkan) && !ownCall();
 }
 bool shadersWanted() { return shader_dump::active() || shader_mods::active(); }
-bool wanted(const Entry& entry) { return enabled() || (entry.more && shadersWanted()); }
+bool wanted(const Entry& entry) {
+    return enabled() || (entry.scene ? shader_mods::wantsScene() : entry.more && shadersWanted());
+}
 
 void emit(const char* line) {
     if (gCapturing.load(std::memory_order_relaxed)) {

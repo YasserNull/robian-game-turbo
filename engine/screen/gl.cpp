@@ -82,6 +82,7 @@ void bindFramebuffer(GLenum target, GLuint name) {
         return;
     }
     if (name == 0) name = redirectFramebuffer;
+    robian::shader_mods::bindingFramebuffer(target, name);
     raster.bind(target, name);
 }
 // Whether the redirect is bound to |target| (standing in for the window there).

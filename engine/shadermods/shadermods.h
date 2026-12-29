@@ -31,4 +31,13 @@ void applyValues(const std::string& values);
 // The end of a GLES frame, on the game's thread with its context: changed uniforms go in.
 void frame();
 
+// The last frame for the shaders of mods (scene.h). Whether one asks for it, from start() on.
+bool wantsScene();
+// From the engine's hooks: the game leaves or gives up the framebuffer it draws to, or binds another one.
+// |name| is the driver's.
+void leavingFramebuffer();
+void bindingFramebuffer(unsigned target, unsigned name);
+// Called with true before ShaderMods draws in the game's context, and with false after it.
+void setOwnDrawing(void (*around)(bool on));
+
 }  // namespace robian::shader_mods

@@ -6,6 +6,7 @@
 #include "shaderdump/shaderdump.h"
 #include "shadermods/shadermods.h"
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <thread>
 
@@ -93,7 +94,14 @@ const std::string kReplaced = game("replaced"), kPatched = game("patched", "0.5,
                   kSecond = game("second uniform"), kMacro = game("macro"),
                   kBadCompile = game("bad compile", "0, 0, 1"), kBadLink = game("bad link", "0, 0, 1"),
                   kSeparable = game("separable"), kBadSeparable = game("bad separable", "0, 0, 1"),
-                  kUntouched = game("untouched", "0, 1, 1"), kTypes = game("types");
+                  kUntouched = game("untouched", "0, 1, 1"), kTypes = game("types"), kScene = game("scene"),
+                  kInterface = game("interface", "1, 1, 1"), kSun = game("sun");
+// A game's own, with a camera.
+const std::string kPlaced =
+    "#version 300 es\nuniform vec4 camera[4];\nuniform vec4 sun;\nuniform vec4 plane;\nout highp vec3 at;\nout highp vec4 light;\n"
+    "void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0;"
+    " at = plane.w > 0.5 ? vec3(p.x * plane.x, plane.y + p.y * plane.x, plane.z) : vec3(p.x * 500.0, plane.y, p.y * 500.0);"
+    " light = sun; gl_Position = camera[0] * at.x + camera[1] * at.y + camera[2] * at.z + camera[3]; }\n";
 
 std::string replaces(const Gles& gl) {
     if (const std::string wrong = expect(drawnBy(gl, linked(gl, kVertex, kReplaced)), 0, 255, 0); !wrong.empty())
@@ -300,6 +308,168 @@ std::string gles2(const Gles& gl) {
     const GLenum error = gl.glGetError_();
     return expect(text(color[0], color[1], color[2]) + (error ? " error " + std::to_string(error) : ""), 255, 255, 0);
 }
+
+// A framebuffer of the size that is worth taking a picture of.
+struct Target {
+    const Gles& gl;
+    GLuint framebuffer = 0, buffers[2] = {};
+    Target(const Gles& functions, int width, int height, GLenum depth, int samples) : gl(functions) {
+        gl.glGenFramebuffers_(1, &framebuffer);
+        gl.glGenRenderbuffers_(2, buffers);
+        gl.glBindFramebuffer_(GL_FRAMEBUFFER, framebuffer);
+        const GLenum formats[] = {GL_RGBA8, depth};
+        const GLenum points[] = {GL_COLOR_ATTACHMENT0, GLenum(depth == GL_DEPTH24_STENCIL8 ? GL_DEPTH_STENCIL_ATTACHMENT
+                                                                                           : GL_DEPTH_ATTACHMENT)};
+        for (int i = 0; i < 2; ++i) {
+            gl.glBindRenderbuffer_(GL_RENDERBUFFER, buffers[i]);
+            gl.glRenderbufferStorageMultisample_(GL_RENDERBUFFER, samples, formats[i], width, height);
+            gl.glFramebufferRenderbuffer_(GL_FRAMEBUFFER, points[i], GL_RENDERBUFFER, buffers[i]);
+        }
+    }
+    ~Target() {
+        gl.glBindFramebuffer_(GL_FRAMEBUFFER, 0);
+        gl.glDeleteFramebuffers_(1, &framebuffer);
+        gl.glDeleteRenderbuffers_(2, buffers);
+    }
+};
+
+// The shader draws the last picture's red plus a quarter, the last value of a uniform in green, and the last
+// depth in blue. The end of the scene is the interface's shader, a clear or another framebuffer.
+std::string lastFrame(const Gles& gl) {
+    const GLuint scene = linked(gl, kPlaced, kScene), interface_ = linked(gl, kVertex, kInterface);
+    if (!linkedWell(gl, scene) || !linkedWell(gl, interface_)) return "a program does not link";
+    struct Case {
+        const char* name;
+        GLenum depth;
+        int samples, end;
+    };
+    const Case cases[] = {{"16 bits", GL_DEPTH_COMPONENT16, 0, 0},
+                          {"24 bits and stencil, cleared", GL_DEPTH24_STENCIL8, 0, 1},
+                          {"24 bits, multisampled", GL_DEPTH_COMPONENT24, 4, 0},
+                          {"32 bits, another framebuffer", GL_DEPTH_COMPONENT32F, 0, 2},
+                          {"16 bits, swapped", GL_DEPTH_COMPONENT16, 0, 3}};
+    // Everything the engine touches, set to what it does not use itself.
+    gl.glEnable_(GL_SCISSOR_TEST);
+    gl.glActiveTexture_(GL_TEXTURE3);
+    int number = 0;
+    for (const Case& one : cases) {
+        const std::string named = std::string(one.name) + ": ";
+        const int size = 64 + 16 * number;
+        ++number;
+        const Target target(gl, size, size, one.depth, one.samples);
+        const Target other(gl, size, size, GL_DEPTH_COMPONENT16, 0);
+        const Target seen(gl, size, size, GL_DEPTH_COMPONENT16, 0);
+        gl.glViewport_(0, 0, size, size);
+        for (int frame = 0; frame < 4; ++frame) {
+            gl.glBindFramebuffer_(GL_FRAMEBUFFER, target.framebuffer);
+            gl.glScissor_(0, 0, size, size);
+            gl.glEnable_(GL_DEPTH_TEST);
+            gl.glDepthFunc_(GL_ALWAYS);
+            gl.glClearColor_(0, 0, 0, 1);
+            gl.glClear_(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            gl.glUseProgram_(scene);
+            // Every point at half of the depth, and a value to see again in the next frame
+            const float camera[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0.2f * float(frame), 0, 0, 1};
+            gl.glUniform4fv_(gl.glGetUniformLocation_(scene, "camera"), 4, camera);
+            gl.glUniform4f_(gl.glGetUniformLocation_(scene, "plane"), 3, 0, 0, 1);
+            gl.glDrawArrays_(GL_TRIANGLES, 0, 3);
+            gl.glScissor_(1, 2, 5, 6);
+            if (one.end == 0) {
+                gl.glUseProgram_(interface_);
+                gl.glDrawArrays_(GL_TRIANGLES, 0, 3);
+            } else if (one.end == 1) {
+                gl.glClear_(GL_DEPTH_BUFFER_BIT);
+            } else if (one.end == 2) {
+                robian::shader_mods::bindingFramebuffer(GL_FRAMEBUFFER, other.framebuffer);
+                gl.glBindFramebuffer_(GL_FRAMEBUFFER, other.framebuffer);
+            }
+            GLint box[4], active = 0, draws = 0, reads = 0, function = 0;
+            const GLuint bound = one.end == 2 ? other.framebuffer : target.framebuffer;
+            robian::shader_mods::frame();
+            gl.glGetIntegerv_(GL_SCISSOR_BOX, box);
+            gl.glGetIntegerv_(GL_ACTIVE_TEXTURE, &active);
+            gl.glGetIntegerv_(GL_DRAW_FRAMEBUFFER_BINDING, &draws);
+            gl.glGetIntegerv_(GL_READ_FRAMEBUFFER_BINDING, &reads);
+            gl.glGetIntegerv_(GL_DEPTH_FUNC, &function);
+            if (box[2] != 5 || active != GL_TEXTURE3 || GLuint(draws) != bound || GLuint(reads) != bound ||
+                function != GL_ALWAYS || !gl.glIsEnabled_(GL_SCISSOR_TEST) || !gl.glIsEnabled_(GL_DEPTH_TEST))
+                return named + "the game's state is not as it was";
+            if (const GLenum error = gl.glGetError_()) return named + "error " + std::to_string(error);
+        }
+        // The 4th frame had 3 quarters from before, and 0.6 for the uniform.
+        gl.glBindFramebuffer_(GL_FRAMEBUFFER, seen.framebuffer);
+        gl.glScissor_(0, 0, size, size);
+        gl.glUseProgram_(scene);
+        gl.glDrawArrays_(GL_TRIANGLES, 0, 3);
+        uint8_t pixel[4] = {};
+        gl.glReadPixels_(size / 2, size / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+        if (const std::string wrong = expect(text(pixel[0], pixel[1], pixel[2]), 255, 153, 128); !wrong.empty())
+            return named + wrong;
+        robian::shader_mods::frame();
+    }
+    gl.glDisable_(GL_SCISSOR_TEST);
+    gl.glDisable_(GL_DEPTH_TEST);
+    gl.glDepthFunc_(GL_LESS);
+    // After frames without the scene there is no last picture.
+    for (int i = 0; i < 4; ++i) robian::shader_mods::frame();
+    const Target target(gl, 64, 64, GL_DEPTH_COMPONENT16, 0);
+    gl.glUseProgram_(interface_);
+    gl.glViewport_(0, 0, 64, 64);
+    gl.glUseProgram_(scene);
+    gl.glDrawArrays_(GL_TRIANGLES, 0, 3);
+    uint8_t pixel[4] = {};
+    gl.glReadPixels_(32, 32, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+    return expect(text(pixel[0], pixel[1], pixel[2]), 64, 0, 0);
+}
+
+// A wall 20 metres high across the view, and the ground. The sun is low behind the wall: the ground in front of
+// it is in its shadow, also once the camera looks the other way.
+std::string sunMap(const Gles& gl) {
+    const GLuint scene = linked(gl, kPlaced, kSun), interface_ = linked(gl, kVertex, kInterface);
+    if (!linkedWell(gl, scene) || !linkedWell(gl, interface_)) return "a program does not link";
+    const Target target(gl, 128, 128, GL_DEPTH_COMPONENT24, 0);
+    gl.glEnable_(GL_DEPTH_TEST);
+    gl.glViewport_(0, 0, 128, 128);
+    const auto frame = [&](float x, float facing, float light) {
+        gl.glClearColor_(0, 0, 0, 1);
+        gl.glClear_(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        gl.glUseProgram_(scene);
+        // At (x, 2, 0), looking along -z (facing 1) or +z (-1); 0.1 to 500 metres
+        const float a = -500.1f / 499.9f, b = -100.f / 499.9f;
+        const float camera[16] = {facing, 0, 0, 0, 0, 1, 0, 0, 0, 0, a * facing, -facing, -x * facing, -2, b, 0};
+        gl.glUniform4fv_(gl.glGetUniformLocation_(scene, "camera"), 4, camera);
+        gl.glUniform4f_(gl.glGetUniformLocation_(scene, "sun"), 0, 0.6f * light, -0.8f * light, 0);
+        const GLint plane = gl.glGetUniformLocation_(scene, "plane");
+        gl.glUniform4f_(plane, 0, 0, 0, 0);
+        gl.glDrawArrays_(GL_TRIANGLES, 0, 3);
+        gl.glUniform4f_(plane, 40, 0, -30, 1);
+        gl.glDrawArrays_(GL_TRIANGLES, 0, 3);
+        uint8_t pixel[4] = {};
+        gl.glReadPixels_(64, 40, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+        gl.glUseProgram_(interface_);
+        robian::shader_mods::frame();
+        const GLenum error = gl.glGetError_();
+        return text(pixel[0], pixel[1], pixel[2]) + (error ? " error " + std::to_string(error) : "");
+    };
+    const std::pair<const char*, std::array<float, 3>> steps[] = {{"in front of the wall", {0, 1, 1}},
+                                                                  {"after some way", {35, 1, 1}},
+                                                                  {"looking away", {35, -1, 1}},
+                                                                  {"driving along it", {-20, -1, 1}}};
+    for (const auto& [name, step] : steps) {
+        std::string got;
+        for (int i = 0; i < 12; ++i) got = frame(step[0], step[1], step[2]);
+        if (const std::string wrong = expect(got, 255, 0, 0); !wrong.empty()) return std::string(name) + ": " + wrong;
+    }
+    // Far from the wall, and by night
+    for (const auto& [x, light] : {std::pair<float, float>{400, 1}, {0, 0}}) {
+        std::string got;
+        for (int i = 0; i < 12; ++i) got = frame(x, -1, light);
+        if (const std::string wrong = expect(got, 0, x > 0 ? 255 : 0, x > 0 ? 0 : 255); !wrong.empty())
+            return (x > 0 ? "far away: " : "at night: ") + wrong;
+    }
+    gl.glDisable_(GL_DEPTH_TEST);
+    return "";
+}
 }  // namespace
 
 const char kStartValues[] = "uni/level 0.25;macro/bright true;macro/tone high;macro/off false";
@@ -353,6 +523,26 @@ std::vector<TestMod> glesMods() {
                              "out vec4 color;\nvoid main() {\ncolor = vec4(1, 0, TONE(1.0), 1);\n"
                              "#ifdef OFF\ncolor = vec4(0);\n#endif\n}\n")
                       .end()},
+        {"scene",
+         Plan("scene")
+             .block(gles + hashOf(kScene),
+                    modded("color = vec4(texture(robian_SceneColor, vec2(0.5)).r + 0.25,"
+                           " robian_last_camera[3].x, texture(robian_SceneDepth, vec2(0.5)).r, 1);"
+                           " if (robian_SceneSize.z < 0.5) color.rgb = vec3(0.25, 0, 0);",
+                           "uniform highp sampler2D robian_SceneColor, robian_SceneDepth;\n"
+                           "uniform vec4 robian_SceneSize;\nuniform vec4 robian_last_camera[4];\n"))
+             .block(
+                 gles + hashOf(kSun),
+                 modded(
+                     "vec4 on = robian_SunMatrix * vec4(at, 1);"
+                     " float first = texture(robian_SunMap, on.xy).r;"
+                     " color = on.w < 0.5 ? vec4(0, 0, 1, 1) :"
+                     " first < on.z - 1.0 / 16384.0 ? vec4(1, 0, 0, 1) : vec4(0, 1, 0, 1); if (light.w > 5.0) color = vec4(0.5);",
+                     "//robian-sun-map camera sun 1.5\n"
+                     "uniform highp sampler2D robian_SunMap;\nuniform mat4 robian_SunMatrix;\n"
+                     "in vec3 at;\nin vec4 light;\n"))
+             .block(gles + hashOf(kInterface), modded("color = vec4(1);") + "//robian-scene-end\n")
+             .end()},
         {"bad", Plan("bad")
                     .block(gles + hashOf(kBadCompile), modded("color = vec4(nothing, 1);"))
                     .block(gles + hashOf(kBadSeparable), modded("color = vec4(nothing, 1);"))
@@ -371,6 +561,8 @@ std::vector<Check> glesChecks() {
             {"gles/program-that-does-not-link", inContext(givesBackUnlinked)},
             {"gles/separable-programs", inContext(separable)},
             {"gles/kept-programs", inContext(binaries)},
+            {"gles/last-frame", inContext(lastFrame)},
+            {"gles/map-of-the-sun", inContext(sunMap)},
             {"gles/two-contexts", inContext(otherContexts)},
             {"gles/gles2", inContext(gles2, 2)}};
 }

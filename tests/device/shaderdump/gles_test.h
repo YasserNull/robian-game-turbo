@@ -22,36 +22,52 @@ inline void* driverFunction(const char* name) {
 }
 
 // The functions of the checks: the driver's own, or what a game's lookup of them returns.
-#define GLES_TEST_GLES(X)                                    \
-    X(PFNGLCREATESHADERPROC, glCreateShader)                 \
-    X(PFNGLSHADERSOURCEPROC, glShaderSource)                 \
-    X(PFNGLCOMPILESHADERPROC, glCompileShader)               \
-    X(PFNGLGETSHADERIVPROC, glGetShaderiv)                   \
-    X(PFNGLDELETESHADERPROC, glDeleteShader)                 \
-    X(PFNGLSHADERBINARYPROC, glShaderBinary)                 \
-    X(PFNGLCREATEPROGRAMPROC, glCreateProgram)               \
-    X(PFNGLATTACHSHADERPROC, glAttachShader)                 \
-    X(PFNGLDETACHSHADERPROC, glDetachShader)                 \
-    X(PFNGLLINKPROGRAMPROC, glLinkProgram)                   \
-    X(PFNGLGETPROGRAMIVPROC, glGetProgramiv)                 \
-    X(PFNGLPROGRAMBINARYPROC, glProgramBinary)               \
-    X(PFNGLGETPROGRAMBINARYPROC, glGetProgramBinary)         \
-    X(PFNGLCREATESHADERPROGRAMVPROC, glCreateShaderProgramv) \
-    X(PFNGLGETINTEGERVPROC, glGetIntegerv)                   \
-    X(PFNGLGETERRORPROC, glGetError)                         \
-    X(PFNGLENABLEPROC, glEnable)                             \
-    X(PFNGLUSEPROGRAMPROC, glUseProgram)                     \
-    X(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation)     \
-    X(PFNGLUNIFORM4FPROC, glUniform4f)                       \
-    X(PFNGLVIEWPORTPROC, glViewport)                         \
-    X(PFNGLDRAWARRAYSPROC, glDrawArrays)                     \
-    X(PFNGLREADPIXELSPROC, glReadPixels)                     \
-    X(PFNGLGENPROGRAMPIPELINESPROC, glGenProgramPipelines)   \
-    X(PFNGLBINDPROGRAMPIPELINEPROC, glBindProgramPipeline)   \
-    X(PFNGLUSEPROGRAMSTAGESPROC, glUseProgramStages)         \
-    X(PFNGLGETSHADERSOURCEPROC, glGetShaderSource)           \
-    X(PFNGLDELETEPROGRAMPROC, glDeleteProgram)               \
-    X(PFNGLUNIFORM1FPROC, glUniform1f)
+#define GLES_TEST_GLES(X)                                                        \
+    X(PFNGLCREATESHADERPROC, glCreateShader)                                     \
+    X(PFNGLSHADERSOURCEPROC, glShaderSource)                                     \
+    X(PFNGLCOMPILESHADERPROC, glCompileShader)                                   \
+    X(PFNGLGETSHADERIVPROC, glGetShaderiv)                                       \
+    X(PFNGLDELETESHADERPROC, glDeleteShader)                                     \
+    X(PFNGLSHADERBINARYPROC, glShaderBinary)                                     \
+    X(PFNGLCREATEPROGRAMPROC, glCreateProgram)                                   \
+    X(PFNGLATTACHSHADERPROC, glAttachShader)                                     \
+    X(PFNGLDETACHSHADERPROC, glDetachShader)                                     \
+    X(PFNGLLINKPROGRAMPROC, glLinkProgram)                                       \
+    X(PFNGLGETPROGRAMIVPROC, glGetProgramiv)                                     \
+    X(PFNGLPROGRAMBINARYPROC, glProgramBinary)                                   \
+    X(PFNGLGETPROGRAMBINARYPROC, glGetProgramBinary)                             \
+    X(PFNGLCREATESHADERPROGRAMVPROC, glCreateShaderProgramv)                     \
+    X(PFNGLGETINTEGERVPROC, glGetIntegerv)                                       \
+    X(PFNGLGETERRORPROC, glGetError)                                             \
+    X(PFNGLENABLEPROC, glEnable)                                                 \
+    X(PFNGLUSEPROGRAMPROC, glUseProgram)                                         \
+    X(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation)                         \
+    X(PFNGLUNIFORM4FPROC, glUniform4f)                                           \
+    X(PFNGLVIEWPORTPROC, glViewport)                                             \
+    X(PFNGLDRAWARRAYSPROC, glDrawArrays)                                         \
+    X(PFNGLREADPIXELSPROC, glReadPixels)                                         \
+    X(PFNGLGENPROGRAMPIPELINESPROC, glGenProgramPipelines)                       \
+    X(PFNGLBINDPROGRAMPIPELINEPROC, glBindProgramPipeline)                       \
+    X(PFNGLUSEPROGRAMSTAGESPROC, glUseProgramStages)                             \
+    X(PFNGLGETSHADERSOURCEPROC, glGetShaderSource)                               \
+    X(PFNGLDELETEPROGRAMPROC, glDeleteProgram)                                   \
+    X(PFNGLUNIFORM1FPROC, glUniform1f)                                           \
+    X(PFNGLUNIFORM4FVPROC, glUniform4fv)                                         \
+    X(PFNGLCLEARPROC, glClear)                                                   \
+    X(PFNGLCLEARCOLORPROC, glClearColor)                                         \
+    X(PFNGLDISABLEPROC, glDisable)                                               \
+    X(PFNGLISENABLEDPROC, glIsEnabled)                                           \
+    X(PFNGLSCISSORPROC, glScissor)                                               \
+    X(PFNGLDEPTHFUNCPROC, glDepthFunc)                                           \
+    X(PFNGLACTIVETEXTUREPROC, glActiveTexture)                                   \
+    X(PFNGLBINDFRAMEBUFFERPROC, glBindFramebuffer)                               \
+    X(PFNGLGENFRAMEBUFFERSPROC, glGenFramebuffers)                               \
+    X(PFNGLGENRENDERBUFFERSPROC, glGenRenderbuffers)                             \
+    X(PFNGLBINDRENDERBUFFERPROC, glBindRenderbuffer)                             \
+    X(PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC, glRenderbufferStorageMultisample) \
+    X(PFNGLFRAMEBUFFERRENDERBUFFERPROC, glFramebufferRenderbuffer)               \
+    X(PFNGLDELETEFRAMEBUFFERSPROC, glDeleteFramebuffers)                         \
+    X(PFNGLDELETERENDERBUFFERSPROC, glDeleteRenderbuffers)
 struct Gles {
 #define GLES_TEST_MEMBER(type, name) type name##_ = nullptr;
     GLES_TEST_GLES(GLES_TEST_MEMBER)

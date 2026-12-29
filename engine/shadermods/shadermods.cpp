@@ -1,4 +1,5 @@
 #include "shadermods.h"
+#include "scene.h"
 #include "state.h"
 #include <android/log.h>
 #include <cstdarg>
@@ -43,6 +44,17 @@ bool load(const std::string& path, const std::string& id, Mod& mod) {
     log(ANDROID_LOG_INFO, "%s: %zu GLES shaders, %zu Vulkan shaders, %zu patches, %zu settings", id.c_str(),
         mod.gles.size(), mod.spirv.size(), mod.patches.size(), mod.settings.size());
     return true;
+}
+
+// Whether a shader of |mod| names something scene.h gives.
+bool asksForScene(const Mod& mod) {
+    const auto asks = [](const std::string& text) { return text.find("robian_") != std::string::npos; };
+    for (const auto& [hash, text] : mod.gles)
+        if (asks(text)) return true;
+    for (const Patch& patch : mod.patches)
+        for (const auto& [find, with] : patch.replace)
+            if (asks(with)) return true;
+    return false;
 }
 
 // Fills in the values of |uniforms|, in the order the mods and their settings name them. True when one changed.
@@ -93,6 +105,7 @@ void start(const Options& options) {
         } else if (load(options.files + id, id, mod)) {
             gles |= !mod.gles.empty() || !mod.patches.empty();
             vulkan |= !mod.spirv.empty();
+            if (asksForScene(mod)) scene::want();
             made->mods.push_back(std::move(mod));
         }
     }
