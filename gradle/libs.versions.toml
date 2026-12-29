@@ -2,6 +2,7 @@
 agp = "9.2.1"
 coreKtx = "1.10.1"
 junit = "4.13.2"
+json = "20250517"
 junitVersion = "1.1.5"
 testRunner = "1.5.2"
 lifecycleRuntimeKtx = "2.6.1"
@@ -17,6 +18,7 @@ apksig = "9.2.1"
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+json = { group = "org.json", name = "json", version.ref = "json" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "testRunner" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }

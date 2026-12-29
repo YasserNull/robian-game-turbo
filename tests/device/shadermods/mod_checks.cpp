@@ -66,6 +66,24 @@ std::string reads() {
     return "";
 }
 
+// The file the app makes of the example mod (ShaderModTest.kt compares it with what it writes).
+std::string readsTheApps() {
+    const Read read(readFile(SHADERMODS_EXAMPLE "/plan.txt"));
+    if (!read.error.empty()) return read.error;
+    const Mod& mod = read.mod;
+    if (mod.id != "warm-light" || mod.settings.size() != 5 || mod.patches.size() != 1) return "not the example";
+    std::string source =
+        "precision mediump float;\nuniform sampler2D diffuse;\nvarying vec2 uv;\nvoid main() {\r\n"
+        "vec4 color = texture2D(diffuse, uv);\ngl_FragColor = color;\n}\n";
+    const Values values = parseValues("warm-light/shadows false;warm-light/samples 8;warm-light/tone none");
+    if (changeSource({mod}, values, 1, "fragment", source, note) != "warm-light") return "its patch does not fit";
+    return wrong("patched", source,
+                 "#define SAMPLES 8\n#define TONE(c) (c)\n"
+                 "precision mediump float;\nuniform sampler2D diffuse;\nvarying vec2 uv;\nuniform float u_warmth;\n"
+                 "vec3 warm(vec3 c) { return c * mix(vec3(1.0), vec3(1.2, 1.0, 0.8), u_warmth); }\nvoid main() {\n"
+                 "vec4 color = texture2D(diffuse, uv);\ngl_FragColor = vec4(TONE(warm(color.rgb)), color.a);\n}\n");
+}
+
 // A file cut anywhere, or with a wrong part, is refused whole and read past nowhere.
 std::string refuses() {
     const std::string whole = wholePlan();
@@ -309,6 +327,7 @@ std::string entryPoints() {
 
 std::vector<Check> modChecks() {
     return {{"mod/reads-its-file", reads},
+            {"mod/reads-the-apps-file", readsTheApps},
             {"mod/refuses-a-broken-file", refuses},
             {"mod/values", takesValues},
             {"mod/values-as-glsl", writesLiterals},

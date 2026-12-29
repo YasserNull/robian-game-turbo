@@ -1,0 +1,312 @@
+// What may be in a shader mod, what is refused, and the file made of it for the engine
+package com.yassernull.robiangameturbo.core.shaders
+
+import com.yassernull.robiangameturbo.R
+import com.yassernull.robiangameturbo.contract.SourceTree
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+private const val GAME = "com.example.game"
+
+class ShaderModTest {
+    private val example = File(SourceTree.root, "tests/device/shadermods/example")
+    private val manifest = File(example, "manifest.json").readText()
+    private val config = File(example, "config.json").readText()
+
+    private fun zip(vararg files: Pair<String, Any>): ByteArray = ByteArrayOutputStream().also { out ->
+        ZipOutputStream(out).use { zip ->
+            files.forEach { (name, content) ->
+                zip.putNextEntry(ZipEntry(name))
+                if (!name.endsWith("/")) zip.write(if (content is ByteArray) content else content.toString().toByteArray())
+                zip.closeEntry()
+            }
+        }
+    }.toByteArray()
+
+    private fun readZip(bytes: ByteArray): ShaderPackage {
+        val file = File.createTempFile("mod", ".zip").also { it.writeBytes(bytes) }
+        return try {
+            ShaderPackage.read(file, GAME)
+        } finally {
+            file.delete()
+        }
+    }
+
+    private fun read(vararg files: Pair<String, Any>) = readZip(zip(*files))
+
+    private fun refused(reason: Int, detail: String? = null, what: () -> Unit) {
+        try {
+            what()
+        } catch (e: ShaderException) {
+            assertEquals("another reason: ${e.message}", reason, e.reason)
+            if (detail != null) assertTrue("${e.message} does not name $detail", e.details.any { it == detail })
+            return
+        }
+        fail("Not refused: $detail")
+    }
+
+    private fun spirv(vararg words: Int = intArrayOf(5 shl 16 or 15, 5, 1, 0x6e69616d, 0)): ByteArray {
+        val all = intArrayOf(0x07230203, 0x10000, 0, 9, 0) + words
+        return ByteBuffer.allocate(all.size * 4).order(ByteOrder.LITTLE_ENDIAN).also { it.asIntBuffer().put(all) }.array()
+    }
+
+    // The same files are read by the engine's own test, tests/device/shadermods/mod_checks.cpp.
+    @Test
+    fun theEngineGetsWhatItReads() {
+        val shader = "gles/source/00c0ffee00c0ffee.fragment.glsl"
+        val made = read("manifest.json" to manifest, "config.json" to config, shader to File(example, shader).readBytes())
+        assertEquals(File(example, "plan.txt").readText(), String(ShaderPlan.bytes(made)))
+    }
+
+    @Test
+    fun readsWhatTheAuthorWrote() {
+        val mod = ShaderMod.parse(manifest, config)
+        assertEquals("Warm light", mod.name)
+        assertEquals("https://github.com/example/warm-light", mod.source)
+        assertTrue("two lines", '\n' in mod.description)
+        assertEquals(listOf("Light", "Warmth", "Fog colour", "Quality", "Shadows", "Samples", "Tone", "Night"), mod.controls.map { it.title })
+        val night = mod.controls.last() as ShaderControl.Button
+        assertEquals(mapOf("warmth" to "0.1", "fog" to "101830", "shadows" to "false"), night.set)
+        assertEquals(listOf(false, false, true, true, true), ShaderControl.values(mod.controls).map { it.target.atStart })
+        assertEquals(emptyList<ShaderControl>(), ShaderMod.parse(manifest, null).controls)
+    }
+
+    @Test
+    fun namesTheWrongPartOfTheManifest() {
+        val lines = mapOf(
+            "\"id\": \"warm-light\"" to listOf("\"id\": \"Warm\"", "\"id\": \"../x\"", "\"id\": \".x\"", "\"id\": 5", "\"id\": \"a;b\"", "\"x\": 1", "\"id\": \"${"a".repeat(65)}\""),
+            "\"name\": \"Warm light\"" to listOf("\"name\": \"\"", "\"name\": \" \"", "\"name\": null", "\"name\": \"${"a".repeat(65)}\""),
+            "\"format\": 1" to listOf("\"format\": 0", "\"format\": \"1\"", "\"format\": 0.5"),
+            "\"version\": \"1.2\"" to listOf("\"version\": 1.2"),
+        )
+        lines.forEach { (line, wrongs) ->
+            val key = line.substring(1).substringBefore('"')
+            wrongs.forEach { wrong -> refused(R.string.shader_error_field, key) { ShaderMod.parse(manifest.replace(line, wrong), null) } }
+        }
+        refused(R.string.shader_error_format) { ShaderMod.parse(manifest.replace("\"format\": 1", "\"format\": 2"), null) }
+        refused(R.string.shader_error_json, "manifest.json") { ShaderMod.parse(manifest.dropLast(5), null) }
+        refused(R.string.shader_error_json, "manifest.json") { ShaderMod.parse("[".repeat(200_000), null) }
+        refused(R.string.shader_error_field, "patches[0].stage") { ShaderMod.parse(manifest.replace("\"stage\": \"fragment\"", "\"stage\": \"pixel\""), null) }
+        refused(R.string.shader_error_field, "patches[0].replace[1].find") { ShaderMod.parse(manifest.replace("\"find\": \"gl_FragColor = color;\"", "\"find\": \"\""), null) }
+    }
+
+    @Test
+    fun takesASourceOnTwoSitesOnly() {
+        fun source(link: String) = ShaderMod.parse(manifest.replace("https://github.com/example/warm-light", link), null).source
+        listOf("https://github.com/a/b", "https://gitlab.com/a/b/-/tree/main", "https://github.com/a/b/").forEach { assertEquals(it, source(it)) }
+        assertNull(source(""))
+        listOf(
+            "http://github.com/a/b", "https://github.com", "https://github.com.evil.example/a", "https://github.com@evil.example/a", "https://evil.example/github.com/a",
+            "https://www.github.com/a", "https://gist.github.com/a", "https://githubXcom/a", "https://github.com/a?x=https://evil.example", "https://github.com/a b", "https://github.com//evil.example",
+            "javascript:alert(1)", "https://github.com/a#b", "https://GitHub.com/a", "https://github.com:81/a",
+        ).forEach { link -> refused(R.string.shader_error_source, link) { source(link) } }
+    }
+
+    // Text that turns what stands around it could show another link or name than the real one.
+    @Test
+    fun showsTextAsItIs() {
+        val mod = ShaderMod.parse(manifest.replace("Warm light", "Warm\\u202e\\u0007 li\\nght"), null)
+        assertEquals("Warm li ght", mod.name)
+    }
+
+    @Test
+    fun namesTheWrongPartOfTheSettings() {
+        fun settings(vararg rows: String) = "{\"settings\": [${rows.joinToString()}]}"
+        val slider = """{"type":"slider","id":"a","title":"A","min":0,"max":2,"default":1,"uniform":"u_a"}"""
+        val choice = """{"type":"dropdown","id":"b","title":"B","default":"x","uniform":"u_b","options":[{"id":"x","title":"X","value":"1, 2"}]}"""
+        assertEquals(2, ShaderControl.parse(settings(slider, choice)).size)
+        val wrongs = listOf(
+            "settings[0].type" to slider.replace("slider", "knob"),
+            "settings[0].id" to slider.replace("\"a\"", "\"a b\""),
+            "settings[0].title" to slider.replace("\"title\":\"A\",", ""),
+            "settings[0].min" to slider.replace("\"min\":0", "\"min\":\"0\""),
+            "settings[0].max" to slider.replace("\"max\":2", "\"max\":0"),
+            "settings[0].default" to slider.replace("\"default\":1", "\"default\":3"),
+            "settings[0].default" to slider.replace("\"default\":1", "\"whole\":true,\"default\":0.5"),
+            "settings[0].step" to slider.replace("\"max\"", "\"step\":0,\"max\""),
+            "settings[0].uniform" to slider.replace(",\"uniform\":\"u_a\"", ""),
+            "settings[0].uniform" to slider.replace("u_a", "gl_x"),
+            "settings[0].define" to slider.replace("\"uniform\":\"u_a\"", "\"define\":\"A 1\\n#define B\""),
+            "settings[0].constant" to slider.replace("\"uniform\":\"u_a\"", "\"constant\":-1"),
+            "settings[0].default" to choice.replace("\"default\":\"x\"", "\"default\":\"y\""),
+            "settings[0].options" to choice.replace(Regex("\\[.*]"), "[]"),
+            "settings[0].options[0].value" to choice.replace("1, 2", "1, 2, 3, 4, 5"),
+            "settings[0].options[0].value" to choice.replace("1, 2", "1f"),
+            "settings[0].options[0].value" to choice.replace("uniform\":\"u_b", "define\":\"B").replace("1, 2", "1\\n#undef C"),
+            "settings[0].set.z" to """{"type":"button","title":"T","set":{"z":1}}""",
+            "settings[0].default" to """{"type":"color","id":"c","title":"C","default":"red","uniform":"u_c"}""",
+            "settings[0].constant" to """{"type":"color","id":"c","title":"C","default":"#ff0000","constant":1}""",
+        )
+        wrongs.forEach { (place, row) -> refused(R.string.shader_error_field, place) { ShaderControl.parse(settings(row)) } }
+        refused(R.string.shader_error_field, "settings[0].id") { ShaderControl.parse(settings(slider, slider)) }
+        refused(R.string.shader_error_field, "settings[1].set.a") { ShaderControl.parse(settings(slider, """{"type":"button","title":"T","set":{"a":9}}""")) }
+    }
+
+    @Test
+    fun slidersStopAtTheirSteps() {
+        val slider = ShaderMod.parse(manifest, config).controls[1] as ShaderControl.Slider
+        assertEquals(listOf("0", "0.35", "0.35", "1", "1"), listOf(0.0, 0.34, 0.3501, 0.99, 5.0).map(slider::at))
+        assertEquals("1000000", ShaderControl.plain(1_000_000.0))
+        assertEquals("0", ShaderControl.plain(-0.0000001))
+    }
+
+    private val shader = "gles/source/0123456789abcdef.vertex.glsl"
+    private val module = "vulkan/spirv/0123456789abcdef.spv"
+    private val bare = manifest.replace(Regex("\"patches\": \\[.*]", RegexOption.DOT_MATCHES_ALL), "\"patches\": []")
+
+    @Test
+    fun takesShadersAndDocuments() {
+        val made = read(
+            "mod-main/" to "", "mod-main/README.md" to "Hello", "mod-main/LICENSE" to "MIT", "mod-main/docs/a.png" to byteArrayOf(0, 1), "mod-main/.gitignore" to "x", "mod-main/.github/workflows/x.yml" to "x",
+            "mod-main/manifest.json" to "\uFEFF$bare", "mod-main/$shader" to "void main() {}", "mod-main/$module" to spirv(), "__MACOSX/mod-main/._x" to "x",
+        )
+        assertEquals(setOf("0123456789abcdef"), made.gles.keys)
+        assertEquals(setOf("0123456789abcdef"), made.spirv.keys)
+        // Windows makes such names.
+        assertEquals(1, read("mod\\manifest.json" to bare, "mod\\${shader.replace('/', '\\')}" to "void main() {}").gles.size)
+    }
+
+    @Test
+    fun refusesEverythingElse() {
+        val good = "manifest.json" to bare
+        val elf = byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte(), 0, 1, 2, 3)
+        val native = R.string.shader_error_native
+        val code = R.string.shader_error_code
+        val file = R.string.shader_error_file
+        refused(native, "lib/arm64-v8a/libx.so") { read(good, shader to "x", "lib/arm64-v8a/libx.so" to elf) }
+        refused(native, "classes.dex") { read(good, shader to "x", "classes.dex" to "dex") }
+        refused(native, "gles/source/libx.so.1") { read(good, "gles/source/libx.so.1" to elf) }
+        refused(code, shader) { read(good, shader to elf) }
+        refused(code, shader) { read(good, shader to byteArrayOf(0xc3.toByte(), 0x28)) }
+        refused(code, shader) { read(good, shader to "") }
+        refused(code, module) { read(good, module to elf) }
+        refused(code, module) { read(good, module to spirv(200 shl 16 or 71)) }
+        refused(code, module) { read(good, module to spirv(1 shl 16 or 71)) }
+        refused(file, "gles/source/x.glsl") { read(good, "gles/source/x.glsl" to "x") }
+        refused(file, "../../$shader") { read(good, "../../$shader" to "x") }
+        refused(file, "data.bin") { read(good, "data.bin" to "x") }
+        refused(R.string.shader_error_compiled, "gles/program_binary/0123456789abcdef.8740.bin") { read(good, shader to "x", "gles/program_binary/0123456789abcdef.8740.bin" to "x") }
+        refused(R.string.shader_error_manifest) { read(shader to "x") }
+        refused(R.string.shader_error_empty) { read(good) }
+        refused(R.string.shader_error_package, "com.other.game") { read("manifest.json" to bare.replace(GAME, "com.other.game"), shader to "x") }
+        refused(R.string.shader_error_zip) { readZip("no zip".toByteArray()) }
+        val whole = zip(good, shader to (1..2000).joinToString("\n") { "// $it" })
+        refused(R.string.shader_error_zip) { readZip(whole.copyOf(whole.size / 2)) }
+        // A changed byte in the shader, which is most of the zip.
+        val broken = whole.copyOf().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() }
+        refused(R.string.shader_error_zip) { readZip(broken) }
+        refused(R.string.shader_error_big) { read(good, shader to ByteArray(49 shl 20) { 'a'.code.toByte() }) }
+    }
+
+    // The engine names a shader with its own FNV-1a (engine/shader_hash.h).
+    @Test
+    fun hashesAsTheEngine() {
+        assertEquals("14650fb0739d0383", ShaderHash.of(ByteArray(0)))
+        assertEquals("3f2e01a44f236fd7", ShaderHash.of("void main() {}\n".toByteArray()))
+        val start = Regex("kShaderHashStart = (\\d+)ull").find(SourceTree.text("engine/shader_hash.h"))!!.groupValues[1].toLong()
+        assertEquals("%016x".format(start), ShaderHash.of(ByteArray(0)))
+    }
+
+    private fun inTemporary(run: (File) -> Unit) {
+        val folder = File.createTempFile("shaders", null).also { it.delete() }
+        try {
+            run(folder)
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    // What Export gives can be edited and imported again whole: only the edited shaders are the mod's.
+    @Test
+    fun anEditedExportIsAMod() = inTemporary { folder ->
+        val texts = listOf("void main() { /* a */ }", "void main() { /* b */ }").associateBy { "gles/source/${ShaderHash.of(it.toByteArray())}.fragment.glsl" }
+        val binary = "gles/program_binary/${ShaderHash.of("driver".toByteArray())}.8740.bin"
+        (texts + (binary to "driver") + ("index.tsv" to "time\tapi\n1\tgles\n") + ("gles/source/0123456789abcdef.vertex.glsl.tmp" to "half") + ("notes.txt" to "x")).forEach { (path, text) ->
+            File(folder, path).also { it.parentFile!!.mkdirs() }.writeText(text)
+        }
+        val capture = ShaderCapture(GAME, listOf(LocalCaptured(folder), LocalCaptured(folder)))
+        assertEquals(3, capture.files().size)
+        val out = ByteArrayOutputStream()
+        assertEquals(3, capture.export(out))
+        val exported = HashMap<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(out.toByteArray())).use { zip -> generateSequence { zip.nextEntry }.forEach { exported[it.name] = zip.readBytes() } }
+        assertEquals(texts.keys + binary + setOf("index.tsv", "manifest.json"), exported.keys)
+        assertEquals("time\tapi\n1\tgles\n", String(exported.getValue("index.tsv")))
+        refused(R.string.shader_error_empty) { readZip(out.toByteArray()) }
+        val edited = texts.keys.first()
+        exported[edited] = "void main() { /* mine */ }".toByteArray()
+        val made = read(*exported.map { it.key to it.value }.toTypedArray())
+        assertEquals("my-mod", made.mod.id)
+        assertEquals(setOf(edited.substringAfterLast('/').substringBefore('.')), made.gles.keys)
+        capture.clear()
+        // The game may be running, and goes on with these.
+        assertEquals(setOf("gles", "gles/source", "gles/program_binary", "index.tsv"), folder.walk().drop(1).map { it.relativeTo(folder).invariantSeparatorsPath }.toSet())
+        assertEquals("time\tapi\n", File(folder, "index.tsv").readText())
+        refused(R.string.shader_error_nothing) { capture.export(ByteArrayOutputStream()) }
+    }
+
+    @Test
+    fun keepsTheModsOfAGame() = inTemporary { folder ->
+        val mods = ShaderFolder(File(folder, GAME), GAME)
+        assertEquals(emptyList<ShaderMod>(), mods.list())
+        fun add(id: String, name: String, config: String? = null) {
+            val text = bare.replace("warm-light", id).replace("Warm light", name)
+            mods.add(ByteArrayInputStream(zip(*listOfNotNull("manifest.json" to text, config?.let { "config.json" to it }, shader to "void main() {}").toTypedArray())))
+        }
+        add("b", "beta", config)
+        add("a", "Alpha")
+        assertEquals(listOf("a", "b"), mods.list().map { it.id })
+        assertTrue(File(folder, "shaders/$GAME/plans/b").readText().startsWith("robian-shader-mod 1\nid b\n"))
+        // Another version, without settings now.
+        add("b", "zeta")
+        assertEquals(listOf("Alpha", "zeta"), mods.list().map { it.name })
+        assertTrue(mods.list().all { it.controls.isEmpty() })
+        // A refused one leaves the old one as it was.
+        refused(R.string.shader_error_field) { add("b", "") }
+        assertEquals(2, mods.list().size)
+        File(folder, "shaders/$GAME/mods/a/manifest.json").writeText("{")
+        assertEquals(listOf("b"), mods.list().map { it.id })
+        mods.remove("b")
+        assertEquals(emptyList<ShaderMod>(), mods.list())
+        assertEquals(listOf("a"), File(folder, "shaders/$GAME/plans").list()!!.toList())
+    }
+
+    @Test
+    fun keepsTheSettingsOfTheMods() {
+        val mod = ShaderMod.parse(manifest, config)
+        val (warmth, fog) = ShaderControl.values(mod.controls)
+        var settings = emptyMap<String, String>()
+        fun save(changes: Map<String, String?>) {
+            settings = settings.toMutableMap().also { next -> changes.forEach { (key, value) -> if (value == null) next.remove(key) else next[key] = value } }
+        }
+        save(ShaderSettings.turn(settings, "b", true))
+        save(ShaderSettings.turn(settings, "a", true))
+        save(ShaderSettings.turn(settings, "b", true))
+        assertEquals("a;b", settings[ShaderSettings.MODS_KEY])
+        save(ShaderSettings.change(settings, mod, mapOf("warmth" to "0.1", "fog" to "101830")))
+        assertEquals("warm-light/warmth 0.1;warm-light/fog 101830", settings[ShaderSettings.VALUES_KEY])
+        assertEquals("0.1", ShaderSettings.value(settings, mod, warmth))
+        save(ShaderSettings.change(settings, mod, mapOf("warmth" to "0.5")))
+        assertEquals("warm-light/fog 101830", settings[ShaderSettings.VALUES_KEY])
+        assertEquals("0.5", ShaderSettings.value(settings, mod, warmth))
+        // A value another version of the mod had.
+        assertEquals("c0d0ff", ShaderSettings.value(mapOf(ShaderSettings.VALUES_KEY to "warm-light/fog no"), mod, fog))
+        save(ShaderSettings.turn(settings, "a", false))
+        save(ShaderSettings.remove(settings + (ShaderSettings.VALUES_KEY to "warm-light/fog 101830;warm-light2/x 1"), "warm-light"))
+        assertEquals(mapOf(ShaderSettings.MODS_KEY to "b", ShaderSettings.VALUES_KEY to "warm-light2/x 1"), settings)
+        save(ShaderSettings.remove(settings, "b"))
+        assertFalse(ShaderSettings.MODS_KEY in settings)
+    }
+}

@@ -1,0 +1,43 @@
+robian-shader-mod 1
+id warm-light
+setting warmth float 0.5 0 1
+uniform warmth u_warmth
+setting fog color c0d0ff 0 0
+uniform fog u_fog
+setting shadows toggle true 0 1
+define shadows 7
+SHADOWS
+setting samples int 4 1 16
+define samples 7
+SAMPLES
+constant samples 3
+setting tone choice soft 0 0
+choice tone soft 25
+((c) / ((c) + 0.6) * 1.6)
+choice tone none 3
+(c)
+define tone 7
+TONE(c)
+gles 00c0ffee00c0ffee 119
+#version 300 es
+precision mediump float;
+uniform vec3 u_fog;
+out vec4 color;
+void main() { color = vec4(u_fog, 1.0); }
+
+patch fragment 2 2
+text 26
+uniform sampler2D diffuse;
+text 13
+void main() {
+text 13
+void main() {
+text 117
+uniform float u_warmth;
+vec3 warm(vec3 c) { return c * mix(vec3(1.0), vec3(1.2, 1.0, 0.8), u_warmth); }
+void main() {
+text 21
+gl_FragColor = color;
+text 52
+gl_FragColor = vec4(TONE(warm(color.rgb)), color.a);
+end

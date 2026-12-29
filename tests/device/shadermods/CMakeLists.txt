@@ -28,6 +28,7 @@ if(VULKAN_INCLUDE_DIR)
 endif()
 # Vulkan structures are given their type and left empty otherwise.
 target_compile_options(shadermods_device_test PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_compile_definitions(shadermods_device_test PRIVATE SHADERMODS_EXAMPLE="${CMAKE_CURRENT_SOURCE_DIR}/example")
 find_package(Threads REQUIRED)
 target_link_libraries(shadermods_device_test PRIVATE framegen_gl_loader Threads::Threads)
 

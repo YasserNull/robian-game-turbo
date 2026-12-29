@@ -391,4 +391,44 @@
     <string name="resolution_custom_size">Custom · %1$d×%2$d</string>
     <string name="resolution_percent_size" translatable="false">%1$d%% · %2$d×%3$d</string>
     <string name="unit_ms_short" translatable="false">ms</string>
+    <string name="section_shaders">Shaders</string>
+    <string name="shader_import">Import shader</string>
+    <string name="shader_export">Export shader</string>
+    <string name="shader_none">No shader mods for this game yet. Import a zip its author made for it.</string>
+    <string name="shader_config">Config</string>
+    <string name="shader_delete">Delete</string>
+    <string name="shader_delete_question">Delete %1$s? Its settings go with it.</string>
+    <string name="shader_settings">Shader settings</string>
+    <string name="shader_at_start">Applies from the game\'s next start</string>
+    <string name="shader_version">Version</string>
+    <string name="shader_author">Author</string>
+    <string name="shader_game">Game</string>
+    <string name="shader_license">License</string>
+    <string name="shader_source">Source</string>
+    <string name="shader_open_source">Open source</string>
+    <string name="shader_capture">Capture shaders</string>
+    <string name="shader_capture_note">Saves every shader the game loads, from its next start, for Export. Turn it off when you are done: loading takes longer with it.</string>
+    <string name="shader_captured">Captured files: %1$d (%2$s)</string>
+    <string name="shader_captured_none">Nothing captured yet. Turn Capture on, then play for a while.</string>
+    <string name="shader_clear">Clear captured files</string>
+    <string name="shader_working">Working…</string>
+    <string name="shader_added">%1$s was added. Turn it on, then restart the game.</string>
+    <string name="shader_updated">%1$s was replaced. It applies from the game\'s next start.</string>
+    <string name="shader_exported">Exported files: %1$d</string>
+    <string name="shader_no_picker">This phone has no app to choose a file with.</string>
+    <string name="shader_error">Failed: %1$s</string>
+    <string name="shader_error_zip">This is not a zip that can be read.</string>
+    <string name="shader_error_big">The zip holds more than a shader mod may.</string>
+    <string name="shader_error_manifest">There is no manifest.json in the zip.</string>
+    <string name="shader_error_format">This mod needs a newer version of the app.</string>
+    <string name="shader_error_json">%1$s is not valid JSON. %2$s</string>
+    <string name="shader_error_field">%1$s: %2$s is missing or wrong.</string>
+    <string name="shader_error_source">The source must be a page on github.com or gitlab.com, not %1$s</string>
+    <string name="shader_error_package">This mod is for another game: %1$s</string>
+    <string name="shader_error_native">Native code and programs are not allowed: %1$s</string>
+    <string name="shader_error_compiled">Compiled for one GPU, so it cannot be changed: %1$s. Change the GLSL or SPIR-V instead.</string>
+    <string name="shader_error_code">This is not GLSL or SPIR-V: %1$s</string>
+    <string name="shader_error_file">Only shaders, manifest.json and config.json are allowed, not %1$s</string>
+    <string name="shader_error_empty">The mod changes no shader.</string>
+    <string name="shader_error_nothing">There are no captured shaders to export. Turn Capture on, restart the game and play for a while.</string>
 </resources>
