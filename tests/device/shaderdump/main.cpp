@@ -45,7 +45,7 @@ std::string newFolder() {
     return folder;
 }
 const std::string& dumpFolder() {
-    static const std::string folder = gRoot + "/dump/" + kPackage;
+    static const std::string folder = gRoot + "/dump";
     return folder;
 }
 std::string readFile(const std::string& path) {
@@ -159,18 +159,16 @@ int main(int argc, char** argv) {
     }
     gRoot = pattern;
 
-    // A name that is a path must not start it; then the one the driver checks share.
+    // Nothing without a folder; then the one the driver checks share.
     robian::shader_dump::Options options;
-    options.root = gRoot + "/dump";
     options.sink = collect;
-    options.package = "../outside";
     robian::shader_dump::start(options);
-    const bool startedByPath = robian::shader_dump::active();
-    options.package = kPackage;
+    const bool startedNowhere = robian::shader_dump::active();
+    options.folder = dumpFolder();
     robian::shader_dump::start(options);
 
-    int failed = startedByPath || !robian::shader_dump::active();
-    if (failed) std::printf("[ FAIL ] start: a package name that is a path, or none started\n");
+    int failed = startedNowhere || !robian::shader_dump::active();
+    if (failed) std::printf("[ FAIL ] start: with no folder, or not with one\n");
     for (const Check& check : checks) {
         const std::string answer = check.run();
         const bool skipped = answer.compare(0, 6, "skip: ") == 0;

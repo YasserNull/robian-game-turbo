@@ -12,14 +12,13 @@ namespace shaderdump_test {
 namespace {
 using namespace robian::shader_dump;
 
+std::string folderOf(const std::string& root) { return root + "/shader/captured"; }  // made by the dump
 Options optionsIn(const std::string& root) {
     Options options;
-    options.root = root + "/shader";  // made by the dump
-    options.package = kPackage;
+    options.folder = folderOf(root);
     options.sink = collect;
     return options;
 }
-std::string folderOf(const std::string& root) { return root + "/shader/" + kPackage; }
 uint64_t add(Store& store, Kind kind, const std::string& bytes, const std::string& ending,
              const std::string& stage = {}, const std::string& extra = {}) {
     return store.add(kind, bytes.data(), bytes.size(), ending, stage, extra);

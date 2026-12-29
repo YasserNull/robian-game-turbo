@@ -119,9 +119,9 @@ Version catalog at `gradle/libs.versions.toml` — always add new deps there.
   `VIRTUAL_FPS_REPORT` (set while the menu is open) is on.
 - The log and injection switches, the trace rules included, are each game's own (`HookSwitch`, `files/config/switches/<package>/`),
   in its settings and the in-game menu only: never in the app settings.
-- `engine/shaderdump` saves every shader a game gives the driver in `/sdcard/shader/<package>/`, in every game and with no
-  switch. The public folder is on purpose: do not move it to a private one. It is called from RenderLog's wrappers; a new
-  function that carries shaders goes into `SHADERS` in `tools/render_log/generate.py`.
+- `engine/shaderdump` saves every shader a game gives the driver in a private folder while `VIRTUAL_SHADER_CAPTURE` is on;
+  the app exports it as a zip. It is called from RenderLog's wrappers; a new function that carries shaders goes into
+  `SHADERS` in `tools/render_log/generate.py`.
 - `CpuTuning` changes the CPU with root while a game runs and puts the phone's own settings back after it.
 
 ## Git

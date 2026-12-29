@@ -1,12 +1,13 @@
 # ShaderDump
 
-Saves a copy of every shader a game gives the driver, and of every compiled one the driver gives back. It runs in every
-game the engine runs in, with no switch. It only reads: the driver gets the game's own arguments, the game gets the
-driver's own answers, and nothing is asked that could leave an error for the game to find.
+Saves a copy of every shader a game gives the driver, and of every compiled one the driver gives back, for the app to
+export. It runs while `VIRTUAL_SHADER_CAPTURE` is on in the game's settings, which is read as the game starts. It only
+reads: the driver gets the game's own arguments, the game gets the driver's own answers, and nothing is asked that could
+leave an error for the game to find.
 
 ## The files
 
-    /sdcard/shader/<package>/
+    <folder>/
       index.tsv
       gles/source/<hash>.<stage>.glsl
       gles/shader_binary/<hash>.<format>.bin
@@ -16,7 +17,12 @@ driver's own answers, and nothing is asked that could leave an error for the gam
       vulkan/pipeline_binary/<hash>.bin
       vulkan/pipeline_cache/<hash>.bin
 
-`/sdcard` is on purpose: the files are for the user to open. `<format>` is the GL enum in hex.
+`<format>` is the GL enum in hex. The folder is private, and the app's Export makes a zip of it:
+
+| Game | Folder |
+|---|---|
+| virtual, or patched | `shaders/<package>/captured` beside the profile (`startFromFile`) |
+| run by the module | `files/robian/shaders` in the game's own data: the game cannot reach the app's |
 
 `<hash>` is `shaderHash` of the bytes (`../shader_hash.h`), the one RenderLog prints. It is FNV-1a with a start value of
 its own, so other FNV-1a tools give other hashes. The same bytes are written once, over all the runs of a game.
@@ -31,7 +37,7 @@ its own, so other FNV-1a tools give other hashes. The same bytes are written onc
 | stage | `vertex`, `fragment`, ... SPIR-V can have several, one per entry point |
 | extra | program binary: the hashes of the shaders attached to the program, with commas. Pipeline binary: its key in hex |
 
-To start again, delete the folder while the game is closed.
+To start again, delete the folder while the game is closed (the bin beside Export does).
 
 ## The log
 
@@ -66,7 +72,6 @@ To start again, delete the folder while the game is closed.
 - `vkGetShaderBinaryDataEXT`. The binary is saved when the game loads it with `vkCreateShadersEXT`.
 - Shaders of a thread the game itself named `RenderThread`: that is Android's own drawing thread.
 - What is still in the queue when the game is killed.
-- Everything, where the game may not write to `/sdcard/shader`. There is no other place it goes.
 
 On a phone whose GLES driver is ANGLE, the SPIR-V ANGLE makes of the game's GLSL can appear under `vulkan/` too.
 

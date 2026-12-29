@@ -43,8 +43,7 @@ JNIEXPORT jboolean JNICALL Java_robian_embed_Engine_start(JNIEnv* env, jclass, j
     // Without the Java layer (ScreenHooks) Android's own drawing keeps its size: a game's Java
     // launcher was drawn at full size into the reduced buffer, and one corner of it filled the screen.
     host.scalesAndroidUi = javaLayer;
-    host.package = file.substr(file.rfind('/') + 1);  // the profile's name
-    engine::startFromFile(file, host);                // and follows the menu's changes
+    engine::startFromFile(file, host);  // and follows the menu's changes
     // Build was filled before the property hooks.
     robian::device::applyBuildFields(env);
     __android_log_print(ANDROID_LOG_INFO, "RobianGameTurbo", "Engine started: display %dx%d %.0f Hz", width, height,

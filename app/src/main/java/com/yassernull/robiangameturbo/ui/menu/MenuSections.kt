@@ -19,6 +19,7 @@ import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.graphics.Msaa
 import com.yassernull.robiangameturbo.core.graphics.TextureQuality
 import com.yassernull.robiangameturbo.core.graphics.Upscaler
+import com.yassernull.robiangameturbo.core.shaders.ShaderSettings
 import com.yassernull.robiangameturbo.data.models.customDevicePropKeys
 import com.yassernull.robiangameturbo.data.models.loadGpuConfigOptions
 import com.yassernull.robiangameturbo.data.models.loadScreenOptions
@@ -65,6 +66,7 @@ private val START_KEYS = GPU_KEYS + setOf(
     RENDER_LOG_KEY,
     RAM_TOTAL_KEY,
     RAM_FREE_KEY,
+    ShaderSettings.CAPTURE_KEY,
 )
 
 /** Settings a running game does not pick up. */

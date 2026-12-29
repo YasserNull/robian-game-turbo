@@ -56,7 +56,7 @@ bool writeAll(int file, const void* data, size_t size) {
 }
 }  // namespace
 
-Store::Store(const Options& options) : options_(options), folder_(options.root + "/" + options.package) {
+Store::Store(const Options& options) : options_(options), folder_(options.folder) {
     log(ANDROID_LOG_INFO, "on: %s, a queue of %zu bytes", folder_.c_str(), options_.queueBytes);
 }
 

@@ -32,8 +32,8 @@ The wrappers reach the game two ways:
   (`route()`, called from `virtualScreenProc`). This is how Vulkan device
   functions and most GLES 3 games are reached.
 
-The functions that carry shaders (`SHADERS` in `generate.py`) are wrapped in
-every game, with RenderLog off too, because `../shaderdump` sees them here. They
+The functions that carry shaders (`SHADERS` in `generate.py`) are wrapped with
+RenderLog off too while `../shaderdump` runs, because it sees them here. They
 have more slots than the others (`kSlots` in `internal.h`), so that a second
 driver's address is not missed.
 

@@ -16,7 +16,6 @@ std::vector<Check> storeChecks();
 std::vector<Check> glesChecks();
 std::vector<Check> vulkanChecks();
 
-constexpr const char* kPackage = "com.example.game";
 // A new empty folder of this run's own.
 std::string newFolder();
 // The folder of the dump the GLES and Vulkan checks share (started by main).

@@ -1,7 +1,7 @@
 #pragma once
 // ShaderDump: a copy of every shader the game gives the driver, and of every compiled one the
-// driver gives back, in files under /sdcard/shader/<package>/. It only reads: the driver gets the
-// game's own arguments, and the game gets the driver's own answers.
+// driver gives back, in files of a folder the app can export (VIRTUAL_SHADER_CAPTURE). It only
+// reads: the driver gets the game's own arguments, and the game gets the driver's own answers.
 //
 // The calls are seen in RenderLog's wrappers, whether RenderLog logs or not: they already stand in
 // front of every export and every proc address, and an address takes one hook.
@@ -13,9 +13,8 @@
 namespace robian::shader_dump {
 
 struct Options {
-    // The game's folder name under |root|. Without a valid one nothing is dumped.
-    std::string package;
-    std::string root = "/sdcard/shader";
+    // Made with the first shader. Without one nothing is dumped.
+    std::string folder;
     // The most bytes waiting for the writer thread. What does not fit is dropped and counted.
     size_t queueBytes = size_t(64) << 20;
     int summaryMs = 10000;
@@ -23,7 +22,7 @@ struct Options {
     void (*sink)(const char* line) = nullptr;
 };
 
-// Call before the engine's hooks go in. Only the first call with a valid package counts.
+// Call before the engine's hooks go in. Only the first call with a folder counts.
 void start(const Options& options);
 // False before start, and once the game's folder turned out not to be writable.
 bool active();
