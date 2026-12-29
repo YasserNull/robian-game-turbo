@@ -44,6 +44,13 @@ public class IUserManagerProxy extends BinderInvocationStub {
         }
     }
 
+    // What UserManager.getApplicationRestrictions really calls. Android answers it only
+    // for the caller's own package, and for the guest that is the host's: Play services
+    // asks before it opens the sign-in screen, and gave up on the refusal.
+    @ProxyMethod("getApplicationRestrictionsForUser")
+    public static class GetApplicationRestrictionsForUser extends GetApplicationRestrictions {
+    }
+
     @ProxyMethod("getProfileParent")
     public static class GetProfileParent extends MethodHook {
         @Override

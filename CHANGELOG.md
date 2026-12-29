@@ -3,7 +3,7 @@
 ## 1.2.0
 
 - Virtual environment: apps that choose which saved logins to offer, such as Instagram, no longer crash on their login screen.
-- Virtual environment: fixed two faults that kept Google's sign-in screen from opening when you press Sign in in the Play Store. Installing another app no longer drops Google from the account types, and Play services no longer refuses the request.
+- Virtual environment: fixed three faults that kept Google's sign-in screen from opening when you press Sign in in the Play Store. Installing another app no longer drops Google from the account types, Play services no longer refuses the request, and its question about app restrictions no longer fails.
 - Virtual environment: apps can now see which account types can be added before any account exists.
 - Virtual environment: an install that fails now says so and gives the reason, instead of passing for a success.
 - Virtual environment: removing or reinstalling an app no longer leaves its old screens, services and account type behind, and all its content providers work after a reinstall.
