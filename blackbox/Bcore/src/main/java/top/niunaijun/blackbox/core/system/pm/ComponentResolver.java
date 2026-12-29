@@ -55,48 +55,25 @@ public class ComponentResolver {
     }
 
     private void removeAllComponentsLocked(BPackage pkg) {
-        int componentSize;
-        StringBuilder r;
-        int i;
-
-        componentSize = pkg.activities.size();
-        r = null;
-        for (i = 0; i < componentSize; i++) {
-            BPackage.Activity a = pkg.activities.get(i);
-            mActivities.removeActivity(a, "activity");
-        }
-        componentSize = pkg.providers.size();
-        r = null;
-        for (i = 0; i < componentSize; i++) {
-            BPackage.Provider p = pkg.providers.get(i);
-            mProviders.removeProvider(p);
-            if (p.info.authority == null) {
-                
-                
-                
-                continue;
+        removePackage(mActivities, mActivities.mActivities, pkg.packageName);
+        removePackage(mProviders, mProviders.mProviders, pkg.packageName);
+        removePackage(mReceivers, mReceivers.mActivities, pkg.packageName);
+        removePackage(mServices, mServices.mServices, pkg.packageName);
+        for (int i = mProvidersByAuthority.size() - 1; i >= 0; i--) {
+            if (mProvidersByAuthority.valueAt(i).owner.packageName.equals(pkg.packageName)) {
+                mProvidersByAuthority.removeAt(i);
             }
-            String[] names = p.info.authority.split(";");
-            for (int j = 0; j < names.length; j++) {
-                if (mProvidersByAuthority.get(names[j]) == p) {
-                    mProvidersByAuthority.remove(names[j]);
-                }
+        }
+    }
+
+    private static void removePackage(IntentResolver<?, ?> filters,
+                                      ArrayMap<ComponentName, ? extends BPackage.Component<?>> components,
+                                      String packageName) {
+        filters.removePackageFilters(packageName);
+        for (int i = components.size() - 1; i >= 0; i--) {
+            if (components.valueAt(i).owner.packageName.equals(packageName)) {
+                components.removeAt(i);
             }
-            mProvidersByAuthority.remove(p.info.authority);
-        }
-
-        componentSize = pkg.receivers.size();
-        r = null;
-        for (i = 0; i < componentSize; i++) {
-            BPackage.Activity a = pkg.receivers.get(i);
-            mReceivers.removeActivity(a, "receiver");
-        }
-
-        componentSize = pkg.services.size();
-        r = null;
-        for (i = 0; i < componentSize; i++) {
-            BPackage.Service s = pkg.services.get(i);
-            mServices.removeService(s);
         }
     }
 
@@ -344,16 +321,6 @@ public class ComponentResolver {
             }
         }
 
-        void removeService(BPackage.Service s) {
-            mServices.remove(s.getComponentName());
-            final int intentsSize = s.intents.size();
-            int j;
-            for (j = 0; j < intentsSize; j++) {
-                BPackage.ServiceIntentInfo intent = s.intents.get(j);
-                removeFilter(intent);
-            }
-        }
-
         @Override
         protected boolean isPackageForFilter(String packageName,
                                              BPackage.ServiceIntentInfo info) {
@@ -449,15 +416,6 @@ public class ComponentResolver {
             }
         }
 
-        private void removeActivity(BPackage.Activity a, String type) {
-            mActivities.remove(a.getComponentName());
-            final int intentsSize = a.intents.size();
-            for (int j = 0; j < intentsSize; j++) {
-                BPackage.ActivityIntentInfo intent = a.intents.get(j);
-                removeFilter(intent);
-            }
-        }
-
         @Override
         protected boolean isPackageForFilter(String packageName,
                                              BPackage.ActivityIntentInfo info) {
@@ -549,16 +507,6 @@ public class ComponentResolver {
             for (j = 0; j < intentsSize; j++) {
                 BPackage.ProviderIntentInfo intent = p.intents.get(j);
                 addFilter(intent);
-            }
-        }
-
-        void removeProvider(BPackage.Provider p) {
-            mProviders.remove(p.getComponentName());
-            final int intentsSize = p.intents.size();
-            int j;
-            for (j = 0; j < intentsSize; j++) {
-                BPackage.ProviderIntentInfo intent = p.intents.get(j);
-                removeFilter(intent);
             }
         }
 

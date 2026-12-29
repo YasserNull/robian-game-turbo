@@ -140,6 +140,16 @@ public abstract class IntentResolver<F extends BPackage.IntentInfo, R extends Ob
         mFilters.remove(f);
     }
 
+    // By name, not by object: the caller may hold another parsed copy of the package than the one
+    // whose filters were added.
+    void removePackageFilters(String packageName) {
+        for (F filter : new ArrayList<>(mFilters)) {
+            if (isPackageForFilter(packageName, filter)) {
+                removeFilter(filter);
+            }
+        }
+    }
+
     void removeFilterInternal(F f) {
         if (localLOGV) {
             Slog.v(TAG, "Removing filter: " + f);
