@@ -65,6 +65,7 @@ import com.yassernull.robiangameturbo.ui.components.sessionLogs
 import com.yassernull.robiangameturbo.ui.dialogs.appIcon
 import com.yassernull.robiangameturbo.ui.dialogs.appPicker
 import com.yassernull.robiangameturbo.ui.dialogs.rememberInstalledApps
+import com.yassernull.robiangameturbo.ui.dialogs.removeGamesDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -110,6 +111,16 @@ internal fun mainContent(
             result.exceptionOrNull()?.let { virtualAppError = it.message ?: it.javaClass.simpleName }
             appsVersion++
         }
+    }
+    // Unticked games with a virtual install, waiting for the removal to be confirmed.
+    var confirmRemoval by remember { mutableStateOf<Set<String>?>(null) }
+    // Saves the ticked games; an unticked game leaves the virtual environment, its data with it.
+    fun saveSelection() {
+        val unticked = (selected - pending) + (addedApks - pending)
+        selected = pending
+        if (activePackage !in pending) activePackage = pending.sorted().firstOrNull()
+        SelectedGames.write(prefs, selected, activePackage)
+        removeFromVirtual(unticked)
     }
     val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -505,17 +516,37 @@ internal fun mainContent(
             apkAdding = apkAdding,
             apkError = apkError,
             onSave = {
-                // An unticked game leaves the virtual environment, its data with it.
-                val unticked = (selected - pending) + (addedApks - pending)
-                selected = pending
-                if (activePackage !in pending) activePackage = pending.sorted().firstOrNull()
-                SelectedGames.write(prefs, selected, activePackage)
                 showPicker = false
-                removeFromVirtual(unticked)
+                // A game unticked that has data in the virtual environment is removed only once
+                // confirmed; one just added from an APK file and unticked again has none.
+                val unticked = selected - pending
+                scope.launch {
+                    val inVirtual = withContext(Dispatchers.IO) { runCatching { VirtualApps.installed(unticked) }.getOrDefault(unticked) }
+                    if (inVirtual.isEmpty()) {
+                        saveSelection()
+                    } else {
+                        confirmRemoval = inVirtual
+                    }
+                }
             },
             onDismiss = {
                 showPicker = false
                 removeFromVirtual(addedApks - selected)
+            },
+        )
+    }
+
+    confirmRemoval?.let { games ->
+        removeGamesDialog(
+            games = games.map { game -> apps.firstOrNull { it.packageName == game }?.label ?: game }.sorted(),
+            onRemove = {
+                confirmRemoval = null
+                saveSelection()
+            },
+            // Back to the picker, with the games still unticked.
+            onCancel = {
+                confirmRemoval = null
+                showPicker = true
             },
         )
     }

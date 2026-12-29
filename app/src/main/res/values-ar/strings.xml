@@ -15,6 +15,7 @@
     <string name="action_back">رجوع</string>
     <string name="action_save">حفظ</string>
     <string name="action_cancel">إلغاء</string>
+    <string name="action_remove">حذف</string>
     <string name="action_close">إغلاق</string>
     <string name="action_ok">موافق</string>
     <string name="action_reset">إعادة ضبط</string>
@@ -225,6 +226,8 @@
     <string name="add_apps">إضافة تطبيقات</string>
     <string name="search_apps">البحث في التطبيقات</string>
     <string name="select_apk">اختيار APK</string>
+    <string name="remove_games_title">حذف من الوضع الافتراضي؟</string>
+    <string name="remove_games_text">ستُحذف هذه الألعاب وبياناتها من الوضع الافتراضي، وتبقى الألعاب المثبتة في الجوال.\n\n%1$s</string>
     <string name="settings_trace_rules_label">القواعد، واحدة في كل سطر</string>
     <string name="settings_trace_rules_help">break &lt;loc&gt; [log|dump|snapshot|count] [count=N]\nwatch &lt;loc|[loc]+off&gt; [w|rw] [len=1|2|4|8] [action] [count=N]\non &lt;loc&gt; watch [&lt;reg&gt;+&lt;off&gt;] [w|rw] [len=N] [action] [count=N]\n&lt;loc&gt;: 0xADDR أو module+0xOFF أو mapping+0xOFF</string>
     <string name="settings_trace_rules_ok">%1$d قاعدة صالحة</string>

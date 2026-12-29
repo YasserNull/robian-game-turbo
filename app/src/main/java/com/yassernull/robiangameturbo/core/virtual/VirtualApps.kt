@@ -61,6 +61,13 @@ internal object VirtualApps {
         }
     }
 
+    /** Those of [packages] installed in the virtual environment. Call from a worker thread. */
+    fun installed(packages: Collection<String>): Set<String> {
+        if (packages.isEmpty()) return emptySet()
+        val service = service()
+        return packages.filterTo(mutableSetOf()) { service.isInstalled(it, USER_ID) }
+    }
+
     /**
      * Removes each of [packages] from the virtual environment, its data with it. A game
      * unticked in the app picker leaves the virtual environment entirely; the installed
