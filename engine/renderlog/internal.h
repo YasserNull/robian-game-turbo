@@ -14,9 +14,25 @@ enum class Api : int { Gles = 0, Egl = 1, Vulkan = 2 };
 constexpr int kApis = 3;
 constexpr int kMaxPerApi = 512;
 
+// The addresses one function can be wrapped at. RenderLog's own functions have the first two; those
+// that carry shaders have all, because a dump that misses an address misses the shaders sent there.
+//   0  behind a hook on the library's export
+//   1  returned by a proc-address lookup
+//   2  behind a hook on libGLESv3's export, where that is another address than libGLESv2's
+//   3+ more addresses from lookups (vkGetInstanceProcAddr and vkGetDeviceProcAddr give two, a
+//      second driver its own)
+constexpr int kSlots = 6;
+constexpr int kExports = 2;
+constexpr int kExportSlots[kExports] = {0, 2};
+
 struct Entry {
     const char* name;
-    void* wrapper[2];  // [0]: behind a hook on the library's export, [1]: returned by a proc-address lookup
+    void* wrapper[2];
+    // The wrappers of slots 2 and up, for a function that carries shaders: ShaderDump sees its calls,
+    // so it is wrapped whether RenderLog logs or not. Null for the others.
+    void* const* more = nullptr;
+
+    void* at(int slot) const { return slot < 2 ? wrapper[slot] : more ? more[slot - 2] : nullptr; }
 };
 
 struct Table {
@@ -24,8 +40,8 @@ struct Table {
     const char* label;
     const Entry* entries;
     int count;
-    void* (*originals)[2];  // per entry: [0] trampoline of the export hook, [1] routed driver pointer
-    void** targets;         // per entry: the export RenderLog hooked, or null
+    void* (*originals)[kSlots];  // per entry and slot: what the wrapper calls, a hook's trampoline or a driver pointer
+    void* (*targets)[kExports];  // per entry: the exports hooked, or null
 };
 const Table& glesTable();
 const Table& eglTable();
@@ -48,7 +64,14 @@ bool capturing();
 long long frameNumber();
 bool shouldLogFirst(Api api, int index);
 void count(Api api, int index);
+// Calls the engine or Android's UI makes, not the game.
+bool ownCall();
 bool threadMuted();
+// Whether ShaderDump takes this thread's calls.
+bool dumping();
+// Whether a function is to be wrapped: every one while RenderLog is on, those that carry shaders while
+// ShaderDump runs.
+bool wanted(const Entry& entry);
 
 // One wrapped call. Counts it, decides whether its arguments are logged, and
 // writes its line when it goes out of scope (after the real call, so the
@@ -128,10 +151,10 @@ private:
 
 // Observers that call the driver go through these, never through the
 // exported names (the Magisk build turns those into macros).
-inline void* hookedTarget(const Table& table, int index) { return table.targets[index]; }
 inline void* anyOriginal(const Table& table, int index) {
-    void* first = table.originals[index][0];
-    return first ? first : table.originals[index][1];
+    for (int slot = 0; slot < kSlots; ++slot)
+        if (void* original = table.originals[index][slot]) return original;
+    return nullptr;
 }
 
 // Short names for formats and attachments in the log.

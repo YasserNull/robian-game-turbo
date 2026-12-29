@@ -61,3 +61,5 @@ scenecapture/gles.cpp
 scenecapture/install.cpp
 shaderdump/shaderdump.cpp
 shaderdump/store.cpp
+shaderdump/gles.cpp
+shaderdump/vulkan.cpp

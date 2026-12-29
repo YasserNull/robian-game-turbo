@@ -12,7 +12,9 @@ void startEngine() {
     }
     const std::string& profile = profileText();
     robian::engine::setFpsPublisher(publishFps);
-    robian::engine::start(profile, {});
+    robian::engine::Host host;
+    host.package = packageName();
+    robian::engine::start(profile, host);
     watchLiveProfile([](const std::string& text) { robian::engine::applyConfigText(text); });
     MODULE_INFO("[Engine] target=%s profileBytes=%zu", ENGINE_TARGET_NAME, profile.size());
 }

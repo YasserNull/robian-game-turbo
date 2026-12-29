@@ -83,7 +83,9 @@ JNIEXPORT void JNICALL
 Java_top_niunaijun_blackbox_core_NativeCore_startVirtualEngine(JNIEnv* env, jclass, jstring path, jfloat displayMaxRefreshRate) {
     robian::engine::Host host;
     host.displayMaxRefreshRate = displayMaxRefreshRate;
-    robian::engine::startFromFile(text(env, path), host);
+    const std::string file = text(env, path);
+    host.package = file.substr(file.rfind('/') + 1);  // the profile's name
+    robian::engine::startFromFile(file, host);
 }
 
 JNIEXPORT void JNICALL

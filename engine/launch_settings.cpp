@@ -3,6 +3,7 @@
 #include "device/device.h"
 #include "renderlog/renderlog.h"
 #include "scenecapture/scenecapture.h"
+#include "shaderdump/shaderdump.h"
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -153,6 +154,12 @@ void reducedSize(const std::string& profile, int& width, int& height) {
 }  // namespace
 
 void start(const std::string& profile, const Host& host) {
+    // Before anything that may install the hooks: applying the profile already can.
+    if (!host.package.empty()) {
+        shader_dump::Options shaders;
+        shaders.package = host.package;
+        shader_dump::start(shaders);
+    }
     device::configure(profile);
     device::hookProperties();
     if (!host.cpuInfo.empty() && !profileValue(profile, "prop>ro.soc.model").empty())

@@ -11,8 +11,8 @@ constexpr Api kApi = Api::Egl;
 }
 #include "generated/egl_observers.inc"
 namespace {
-void* gOriginals[512][2];
-void* gTargets[512];
+void* gOriginals[512][kSlots];
+void* gTargets[512][kExports];
 void* original(int index, int slot) { return gOriginals[index][slot]; }
 #include "generated/egl_calls.inc"
 static_assert(kCount <= kMaxPerApi, "raise kMaxPerApi");

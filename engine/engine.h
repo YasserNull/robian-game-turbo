@@ -19,6 +19,9 @@ struct Host {
     // The CPU chosen in the app (cpuinfo_<package>), served as /proc/cpuinfo when the
     // profile names a SoC model; empty to leave it. startFromFile reads it itself.
     std::string cpuInfo;
+    // The game's package, the name of the folder its shaders are saved in (engine/shaderdump).
+    // Empty: they are not saved.
+    std::string package;
 };
 // Starts the engine for a game from its profile text (key=value lines as the
 // app writes them) and installs its hooks. Every environment starts it this

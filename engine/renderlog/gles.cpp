@@ -19,6 +19,10 @@
 #include <string>
 #include <vector>
 
+namespace robian::shader_dump {
+#include "generated/gles_shader_observers.inc"
+}
+
 namespace robian::render_log {
 namespace gles {
 namespace {
@@ -26,8 +30,8 @@ constexpr Api kApi = Api::Gles;
 }
 #include "generated/gles_observers.inc"
 namespace {
-void* gOriginals[512][2];
-void* gTargets[512];
+void* gOriginals[512][kSlots];
+void* gTargets[512][kExports];
 void* original(int index, int slot) { return gOriginals[index][slot]; }
 #include "generated/gles_calls.inc"
 static_assert(kCount <= kMaxPerApi, "raise kMaxPerApi");
