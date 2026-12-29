@@ -1,6 +1,8 @@
 // The in-game menu: a bar of sections at the side and the chosen section's settings
 package com.yassernull.robiangameturbo.ui.menu
 
+import android.content.Intent
+import android.net.Uri
 import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.StayCurrentLandscape
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Texture
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
@@ -91,6 +94,7 @@ import com.yassernull.robiangameturbo.ui.activities.main.sections.touchSettings
 import com.yassernull.robiangameturbo.ui.components.FrameStats
 import com.yassernull.robiangameturbo.ui.components.filterProfilesSettings
 import com.yassernull.robiangameturbo.ui.components.ramSettings
+import com.yassernull.robiangameturbo.ui.components.shaderModsSettings
 import com.yassernull.robiangameturbo.ui.theme.ThemeSetting
 import com.yassernull.robiangameturbo.ui.theme.menuTheme
 import kotlinx.coroutines.delay
@@ -104,6 +108,7 @@ internal enum class MenuTab(val title: Int, val icon: ImageVector) {
     FRAMES(R.string.menu_frames, Icons.Default.Animation),
     GRAPHICS(R.string.section_graphics, Icons.Default.ViewInAr),
     FILTERS(R.string.section_filters, Icons.Default.Palette),
+    SHADERS(R.string.section_shaders, Icons.Default.Texture),
     SCREEN(R.string.section_screen, Icons.Default.StayCurrentLandscape),
     HUD(R.string.section_hud, Icons.Default.Speed),
     TOUCH(R.string.section_touch, Icons.Default.TouchApp),
@@ -141,6 +146,12 @@ internal interface GameMenuHost {
 
     /** The menu takes the keyboard from the game while a text is edited. */
     fun setTyping(typing: Boolean)
+
+    /** Closes the menu and opens a file picker; [done] gets the file, or null when the phone has none. */
+    fun pickFile(picker: Intent, done: (Uri?) -> Unit)
+
+    /** Closes the menu and opens a page in the browser. */
+    fun openPage(page: Uri)
     fun close()
 }
 
@@ -367,6 +378,7 @@ private fun ColumnScope.menuSection(tab: MenuTab, menu: MenuActions) {
         MenuTab.FRAMES -> framesSettings(menu.host.values, enabled = true, menu::save)
         MenuTab.GRAPHICS -> graphicsSettings(menu.host.values, enabled = true, menu::save)
         MenuTab.FILTERS -> filterProfilesSettings(menu.host.values, menu::save, menu::askText)
+        MenuTab.SHADERS -> shaderModsSettings(remember(menu.host) { MenuShaderHost(menu) })
         MenuTab.SCREEN -> screenSection(menu)
         MenuTab.HUD -> hudSection(menu)
         MenuTab.TOUCH -> touchSettings(menu.host.values, enabled = true, menu::save)

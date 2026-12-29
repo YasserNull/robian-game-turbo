@@ -400,6 +400,7 @@
     <string name="shader_delete_question">Delete %1$s? Its settings go with it.</string>
     <string name="shader_settings">Shader settings</string>
     <string name="shader_at_start">Applies from the game\'s next start</string>
+    <string name="shader_details">Details</string>
     <string name="shader_version">Version</string>
     <string name="shader_author">Author</string>
     <string name="shader_game">Game</string>

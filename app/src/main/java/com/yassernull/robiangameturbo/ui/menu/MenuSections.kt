@@ -1,6 +1,8 @@
 // The settings of each section of the in-game menu
 package com.yassernull.robiangameturbo.ui.menu
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedButton
@@ -29,6 +31,7 @@ import com.yassernull.robiangameturbo.ui.components.RAM_FREE_KEY
 import com.yassernull.robiangameturbo.ui.components.RAM_TOTAL_KEY
 import com.yassernull.robiangameturbo.ui.components.RENDER_LOG_KEY
 import com.yassernull.robiangameturbo.ui.components.SCENE_KEY
+import com.yassernull.robiangameturbo.ui.components.ShaderModsHost
 import com.yassernull.robiangameturbo.ui.components.configDropdownRow
 import com.yassernull.robiangameturbo.ui.components.crashCaptureSwitch
 import com.yassernull.robiangameturbo.ui.components.dpiSlider
@@ -95,6 +98,21 @@ internal fun screenSection(menu: MenuActions) {
         storedValue = values["SCREEN_DPI"].orEmpty(),
         onCustomClick = { menu.askText(dpi, values["SCREEN_DPI"].custom()) { menu.save("SCREEN_DPI", it.ifBlank { "Default" }) } },
     ) { menu.save("SCREEN_DPI", it) }
+}
+
+/** The Shaders section over the game: its dialogs are the menu's, and the menu closes for a file or a page. */
+internal class MenuShaderHost(private val menu: MenuActions) : ShaderModsHost {
+    override val game get() = menu.host.game
+    override val values get() = menu.host.values
+
+    override fun save(changes: Map<String, String?>, atStart: Boolean) {
+        menu.host.save(changes)
+        if (atStart) menu.restart()
+    }
+
+    override fun pickFile(picker: Intent, done: (Uri?) -> Unit) = menu.host.pickFile(picker, done)
+    override fun ask(title: String, confirm: Int, onConfirm: () -> Unit, content: @Composable () -> Unit) = menu.ask(MenuDialog(title, confirm, onConfirm, content = content))
+    override fun openPage(page: Uri) = menu.host.openPage(page)
 }
 
 /** What shows over the game, like the frame counter. */

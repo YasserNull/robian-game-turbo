@@ -1,6 +1,8 @@
 package com.yassernull.robiangameturbo
 
+import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -45,12 +47,15 @@ class FloatingPanelTest {
         override val rooted = false
         override val virtualMode = true
         override val patched = false
+        override val gameFiles = null
         override fun save(changes: Map<String, String?>) = Unit
         override fun saveCpuModel(socModel: String?, socManufacturer: String?, cpuInfo: String) = Unit
         override fun cpuInfo() = ""
         override fun reset() = Unit
         override suspend fun sessionLog() = ""
         override fun setTyping(typing: Boolean) = Unit
+        override fun pickFile(picker: Intent, done: (Uri?) -> Unit) = Unit
+        override fun openPage(page: Uri) = Unit
         override fun close() {
             closed = true
         }

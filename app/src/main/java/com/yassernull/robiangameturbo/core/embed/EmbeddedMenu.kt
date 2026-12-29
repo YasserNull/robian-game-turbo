@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.WindowManager
+import android.webkit.ValueCallback
 import android.widget.Toast
 import androidx.annotation.Keep
 import com.yassernull.robiangameturbo.R
@@ -105,6 +106,12 @@ class EmbeddedMenu(private val host: Context, archive: String) {
 
         // The game's files/robian: the archive context keeps its own files there already.
         override fun gameFiles() = LocalGameFiles(context.filesDir.let { if (it.name == "robian") it else File(it, "robian") })
+
+        // An activity of the game's own APK (tools/apk_patch): those of the app are not installed with it.
+        override fun pickFile(picker: Intent, done: (Uri?) -> Unit) {
+            val activity = Class.forName("robian.embed.PickFileActivity", true, host.classLoader)
+            activity.getMethod("pick", Context::class.java, Intent::class.java, ValueCallback::class.java).invoke(null, host, picker, ValueCallback<Uri?> { done(it) })
+        }
 
         // The window of the activity went away; the next one brings the icon back.
         override fun failed() = hide()

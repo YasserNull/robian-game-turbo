@@ -374,6 +374,7 @@
     <string name="shader_delete_question">حذف %1$s؟ ستُحذف إعداداته معه.</string>
     <string name="shader_settings">إعدادات الشيدر</string>
     <string name="shader_at_start">يُطبَّق عند تشغيل اللعبة التالي</string>
+    <string name="shader_details">التفاصيل</string>
     <string name="shader_version">الإصدار</string>
     <string name="shader_author">المطوّر</string>
     <string name="shader_game">اللعبة</string>

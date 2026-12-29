@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.yassernull.robiangameturbo.R
 
+/** One of [options], shown as [labels]. "Default" is also shown for no value, and "Custom" for one that is not among them. */
 @Composable
 internal fun configDropdownRow(
     label: String,
@@ -42,13 +43,14 @@ internal fun configDropdownRow(
     enabled: Boolean = true,
     dividerAfterFirst: Boolean = false,
     onCustomOptionClick: (() -> Unit)? = null,
+    labels: List<String> = options.map { optionLabel(it) },
     onSelect: (String) -> Unit,
 ) {
     var expanded by remember(label) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().alpha(if (enabled) 1f else DISABLED_ALPHA), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).clickable(enabled = enabled) { expanded = true }.padding(vertical = 8.dp)) {
             Text(label, style = MaterialTheme.typography.titleMedium)
-            val displayValue = optionLabel(value.ifBlank { "Default" })
+            val displayValue = labels.getOrNull(options.indexOf(value)) ?: optionLabel(value.ifBlank { "Default" })
             Text(displayValue, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Box(Modifier.wrapContentSize(Alignment.TopEnd)) {
@@ -63,7 +65,7 @@ internal fun configDropdownRow(
                             (option == "Custom" && value.isNotBlank() && value !in options)
                         DropdownMenuItem(
                             modifier = if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier,
-                            text = { Text(optionLabel(option), color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface) },
+                            text = { Text(labels[index], color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface) },
                             trailingIcon = if (option == "Custom" && onCustomOptionClick != null) {
                                 { Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit_custom_value, label)) }
                             } else {
