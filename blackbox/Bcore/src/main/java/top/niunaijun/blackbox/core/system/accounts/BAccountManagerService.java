@@ -201,15 +201,12 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     @Override
     public AuthenticatorDescription[] getAuthenticatorTypes(int userId) throws RemoteException {
-        
-        BUserAccounts userAccounts = getUserAccounts(userId);
+        // Those of every app the user has, as Android does: with no account yet, an app asks this to
+        // learn which kinds it can add.
         List<AuthenticatorDescription> authenticatorDescriptions = new ArrayList<>();
-        synchronized (userAccounts.lock) {
-            for (BAccount account : userAccounts.accounts) {
-                AuthenticatorInfo authenticatorInfo = mAuthenticatorCache.authenticators.get(account.account.type);
-                if (authenticatorInfo != null) {
-                    authenticatorDescriptions.add(authenticatorInfo.desc);
-                }
+        for (AuthenticatorInfo authenticatorInfo : mAuthenticatorCache.authenticators.values()) {
+            if (mPms.isInstalled(authenticatorInfo.desc.packageName, userId)) {
+                authenticatorDescriptions.add(authenticatorInfo.desc);
             }
         }
         return authenticatorDescriptions.toArray(new AuthenticatorDescription[]{});
