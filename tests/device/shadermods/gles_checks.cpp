@@ -8,7 +8,9 @@
 #include <cmath>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdlib>
+#include <set>
 #include <thread>
 
 namespace shadermods_test {
@@ -96,7 +98,7 @@ const std::string kReplaced = game("replaced"), kPatched = game("patched", "0.5,
                   kBadCompile = game("bad compile", "0, 0, 1"), kBadLink = game("bad link", "0, 0, 1"),
                   kSeparable = game("separable"), kBadSeparable = game("bad separable", "0, 0, 1"),
                   kUntouched = game("untouched", "0, 1, 1"), kTypes = game("types"), kScene = game("scene"),
-                  kInterface = game("interface", "1, 1, 1"), kSun = game("sun"), kSky = game("sky");
+                  kInterface = game("interface", "1, 1, 1"), kSun = game("sun"), kSky = game("sky"), kDay = game("day");
 // A game's own, with a camera.
 const std::string kPlaced =
     "#version 300 es\nuniform vec4 camera[4];\nuniform vec4 sun;\nuniform vec4 plane;\nout highp vec3 at;\nout highp vec4 light;\n"
@@ -482,6 +484,38 @@ std::string sunMap(const Gles& gl) {
     gl.glDisable_(GL_DEPTH_TEST);
     return "";
 }
+
+// The clock of a mod's day: set by its setting, going on with the frames, standing at 0 minutes.
+std::string day(const Gles& gl) {
+    const GLuint program = linked(gl, kVertex, kDay);
+    if (!linkedWell(gl, program)) return "does not link";
+    const auto at = [&](const std::string& values, int frames) {
+        robian::shader_mods::applyValues(std::string(kStartValues) + values);
+        std::string got;
+        for (int i = 0; i < frames; ++i) {
+            robian::shader_mods::frame();
+            got = drawnBy(gl, program);
+        }
+        return got;
+    };
+    // Red: the height of the sun from -1 to 1, green: that of what shines, blue: the hour of 24
+    if (const std::string wrong = expect(at(";scene/hour 12", 2), 240, 240, 128); !wrong.empty())
+        return "noon: " + wrong;
+    if (const std::string wrong = expect(at(";scene/hour 0", 2), 15, 240, 0); !wrong.empty())
+        return "midnight: " + wrong;
+    if (const std::string wrong = expect(at(";scene/hour 18", 2), 128, 128, 191); !wrong.empty())
+        return "evening: " + wrong;
+    // A day of 0.6 seconds: in 0.3 of them noon turns to midnight, and the clock goes round.
+    at(";scene/hour 12;scene/minutes 0.01", 1);
+    std::set<std::string> seen;
+    for (int i = 0; i < 40; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        seen.insert(at(";scene/hour 12;scene/minutes 0.01", 1));
+    }
+    if (seen.size() < 15) return "the clock stands: " + std::to_string(seen.size()) + " hours seen";
+    at("", 2);
+    return "";
+}
 }  // namespace
 
 const char kStartValues[] = "uni/level 0.25;macro/bright true;macro/tone high;macro/off false";
@@ -537,6 +571,14 @@ std::vector<TestMod> glesMods() {
                       .end()},
         {"scene",
          Plan("scene")
+             .line("setting hour float 12 0 24")
+             .line("uniform hour u_hour")
+             .line("setting minutes float 0 0 60")
+             .line("uniform minutes u_minutes")
+             .block(
+                 gles + hashOf(kDay),
+                 modded("color = vec4(robian_Sun.y * 0.5 + 0.5, robian_Light.y * 0.5 + 0.5, robian_Sun.w / 24.0, 1);",
+                        "//robian-day u_hour u_minutes\nuniform highp vec4 robian_Sun, robian_Light;\n"))
              .block(gles + hashOf(kScene),
                     modded("color = vec4(texture(robian_SceneColor, vec2(0.5)).r + 0.25,"
                            " robian_last_camera[3].x, texture(robian_SceneDepth, vec2(0.5)).r, 1);"
@@ -578,6 +620,7 @@ std::vector<Check> glesChecks() {
             {"gles/kept-programs", inContext(binaries)},
             {"gles/last-frame", inContext(lastFrame)},
             {"gles/map-of-the-sun", inContext(sunMap)},
+            {"gles/day", inContext(day)},
             {"gles/two-contexts", inContext(otherContexts)},
             {"gles/gles2", inContext(gles2, 2)}};
 }

@@ -11,6 +11,7 @@
 #include <GLES3/gl32.h>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -138,7 +139,8 @@ const Driver& gl() {
     return *found;
 }
 
-constexpr char kEnd[] = "//robian-scene-end", kSun[] = "//robian-sun-map ", kLast[] = "robian_last_";
+constexpr char kEnd[] = "//robian-scene-end", kDay[] = "//robian-day ", kSun[] = "//robian-sun-map ",
+               kLast[] = "robian_last_";
 constexpr int kColor = 0, kDepth = 1, kSunMap = 2, kUnits = 3;  // the texture units, from the last one down
 const char* const kSamplers[kUnits] = {"robian_SceneColor", "robian_SceneDepth", "robian_SunMap"};
 
@@ -151,17 +153,66 @@ struct Last {
 struct Info {
     bool ends = false, reads = false;
     GLint samplers[kUnits] = {-1, -1, -1};
-    GLint size = -1, sunMatrix = -1;
+    GLint size = -1, sunMatrix = -1, daySun = -1, dayLight = -1;
     std::vector<Last> last;
     // What the map of the sun is made from: the matrix of the camera, whole or in four columns, the way to the
     // sun, and metres above the camera.
     std::vector<GLint> matrix;
     GLint sun = -1;
     float above = 0;
-    unsigned given = 0;  // the Scene::generation its uniforms have
+    unsigned given = 0;  // the Scene::news its uniforms have
 };
 std::mutex gMutex;
 std::map<Program, Info> gInfos;  // the programs that end or read the scene, in whatever context
+
+// The day of a mod, by its settings: the hour, and how many minutes a whole day takes.
+struct Day {
+    std::string hourName, minutesName;
+    bool on = false;
+    float asked = -1;  // the setting, as it was last
+    double hour = 12;
+    std::chrono::steady_clock::time_point was;
+    float sun[4] = {}, light[4] = {};
+};
+Day gDay;  // under gMutex
+
+// The sun rises in +x at 6 and sets in -x at 18, a little to the side at noon. The moon is across from it.
+void placeSun(Day& day) {
+    const double angle = (day.hour - 6) / 12 * 3.14159265358979, high = std::sin(angle);
+    const double sun[3] = {std::cos(angle), high * 0.88, high * 0.475};
+    const double side = high >= 0 ? 1 : -1;
+    for (int i = 0; i < 3; ++i) {
+        day.sun[i] = float(sun[i]);
+        day.light[i] = float(sun[i] * side);
+    }
+    day.sun[3] = float(day.hour);
+    day.light[3] = side > 0 ? 1.f : 0.f;
+}
+// Called with gMutex. The clock goes on with the frames: a game in the background has no time.
+void passTime(Day& day) {
+    State* mods = state();
+    if (!mods) return;
+    float asked = 12, minutes = 0;
+    {
+        std::lock_guard<std::mutex> lock(mods->mutex);
+        for (const Uniform& uniform : mods->uniforms) {
+            if (uniform.name == day.hourName) asked = uniform.value[0];
+            if (uniform.name == day.minutesName) minutes = uniform.value[0];
+        }
+    }
+    const auto now = std::chrono::steady_clock::now();
+    const double seconds = std::min(std::chrono::duration<double>(now - day.was).count(), 0.25);
+    day.was = now;
+    // A new hour in the settings sets the clock, and a clock that stands shows the settings' hour.
+    if (asked != day.asked || !(minutes > 0)) {
+        day.hour = asked;
+        day.asked = asked;
+    } else {
+        day.hour += seconds * 24 / (double(minutes) * 60);
+    }
+    day.hour = std::fmod(std::fmod(day.hour, 24) + 24, 24);
+    placeSun(day);
+}
 
 int parts(GLenum type) {
     switch (type) {
@@ -321,6 +372,7 @@ struct Scene {
     std::vector<Program> drew;  // those that did, the last one first
     unsigned frame = 0;         // this thread's: Android's own drawing has frames too
     unsigned generation = 0, taken = 0;
+    unsigned news = 0;  // counts what the uniforms of a program may have missed
     bool fresh = false;
     std::map<std::string, std::vector<float>> values;  // of the uniforms <name>
     SunMap sunMap;
@@ -703,6 +755,7 @@ void take() {
         std::set<std::string> kept;
         for (const auto& [program, info] : drew) keepValues(scene, program, info, kept);
         ++scene.generation;
+        ++scene.news;
         scene.taken = scene.frame;
         scene.fresh = true;
         drawSunMap(scene, drew.front().first, drew.front().second);
@@ -746,6 +799,24 @@ void linked(Program program, const std::string& source) {
     for (int i = 0; i < kUnits; ++i) info.samplers[i] = gl().getUniformLocation(program, kSamplers[i]);
     info.size = gl().getUniformLocation(program, "robian_SceneSize");
     info.sunMatrix = gl().getUniformLocation(program, "robian_SunMatrix");
+    info.daySun = gl().getUniformLocation(program, "robian_Sun");
+    info.dayLight = gl().getUniformLocation(program, "robian_Light");
+    if (const size_t at = source.find(kDay); at != std::string::npos) {
+        char hour[128] = {}, minutes[128] = {};
+        const std::string line = source.substr(at + sizeof(kDay) - 1, source.find('\n', at) - at - sizeof(kDay) + 1);
+        if (std::sscanf(line.c_str(), "%127s %127s", hour, minutes) == 2) {
+            std::lock_guard<std::mutex> lock(gMutex);
+            if (!gDay.on) {
+                gDay.hourName = hour;
+                gDay.minutesName = minutes;
+                gDay.on = true;
+                passTime(gDay);
+                log(ANDROID_LOG_INFO, "scene: a day from %s and %s, now %.1f", hour, minutes, gDay.hour);
+            }
+        } else {
+            log(ANDROID_LOG_WARN, "scene: \"%s%s\" is not an hour and minutes", kDay, line.c_str());
+        }
+    }
     GLint count = 0, longest = 0;
     gl().getProgramiv(program, GL_ACTIVE_UNIFORMS, &count);
     gl().getProgramiv(program, GL_ACTIVE_UNIFORM_MAX_LENGTH, &longest);
@@ -772,7 +843,7 @@ void linked(Program program, const std::string& source) {
         last.from = elements(program, last.name, last.type);
         info.last.push_back(std::move(last));
     }
-    info.reads = info.size >= 0 || info.sunMatrix >= 0 || !info.last.empty();
+    info.reads = info.size >= 0 || info.sunMatrix >= 0 || info.daySun >= 0 || info.dayLight >= 0 || !info.last.empty();
     for (const GLint sampler : info.samplers) info.reads |= sampler >= 0;
     std::lock_guard<std::mutex> lock(gMutex);
     if (info.ends || info.reads)
@@ -806,14 +877,15 @@ void used(Program program) {
     if (scene.fresh && (!scene.usable || scene.frame - scene.taken > 2)) {
         scene.fresh = false;  // a menu was in between
         ++scene.generation;
+        ++scene.news;
     }
     scene.pending = scene.usable;
     if (scene.pending && (scene.drew.empty() || scene.drew.front() != program)) {
         scene.drew.erase(std::remove(scene.drew.begin(), scene.drew.end(), program), scene.drew.end());
         scene.drew.insert(scene.drew.begin(), program);
     }
-    if (info.given == scene.generation + 1) return;
-    info.given = scene.generation + 1;
+    if (info.given == scene.news + 1) return;
+    info.given = scene.news + 1;
     const render_log::Mute mute;
     // Without a picture too: on unit 0 they would meet the game's own, and a draw with a sampler of another type
     // there is an error.
@@ -822,6 +894,8 @@ void used(Program program) {
     const float size[4] = {float(scene.width), float(scene.height), scene.fresh ? 1.f : 0.f,
                            float(scene.generation % 64)};
     if (info.size >= 0) gl().uniform4fv(info.size, 1, size);
+    if (gDay.on && info.daySun >= 0) gl().uniform4fv(info.daySun, 1, gDay.sun);
+    if (gDay.on && info.dayLight >= 0) gl().uniform4fv(info.dayLight, 1, gDay.light);
     if (info.sunMatrix >= 0) {
         const float none[16] = {};
         gl().uniformMatrix4fv(info.sunMatrix, 1, GL_FALSE, scene.fresh ? scene.sunMap.matrix : none);
@@ -855,6 +929,10 @@ void binding(unsigned framebuffer) {
 void frameEnd() {
     leaving();
     ++tScene.frame;
+    std::lock_guard<std::mutex> lock(gMutex);
+    if (!gDay.on) return;
+    passTime(gDay);
+    ++tScene.news;
 }
 }  // namespace scene
 

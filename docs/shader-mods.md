@@ -156,13 +156,16 @@ shaders of a mod can declare any of these, and the engine fills them in. OpenGL 
 | `uniform highp sampler2D robian_SunMap;` | for each place, seen from above, the height up to which it is in the shade, as depth |
 | `uniform highp mat4 robian_SunMatrix;` | from the world to that map: `xy` in the texture, `z` its depth. One metre higher is 1/16384 less, and what is deeper than the map says is in the shade. `[3][3]` is 0 while there is none |
 
+| `uniform highp vec4 robian_Sun;` | `xyz` the way to the sun of the mod's own day, `w` the hour, 0 to 24 |
+| `uniform highp vec4 robian_Light;` | the same for what shines now, the sun or the moon across from it. `w` is 1 for the sun |
+
 **Look at `robian_SceneSize.z` and `robian_SunMatrix[3][3]` first.** Both are 0 in the first frame, after menus and where
 the phone's driver cannot copy the frame.
 
 Put all of it between `#ifdef ROBIAN_SCENE` and `#endif`. An app older than this does not define the macro, and a sampler
 nobody sets can keep the object from being drawn.
 
-Two comments tell the engine about the game. They are read in the shaders the mod changes:
+Three comments tell the engine about the game. They are read in the shaders the mod changes:
 
 - `//robian-scene-end` in the shaders of the game's buttons and text: the picture is taken before the first of them draws.
   Without it the picture is taken when the game clears the depth, changes its framebuffer or ends the frame, and may show
@@ -171,6 +174,10 @@ Two comments tell the engine about the game. They are read in the shaders the mo
   camera (a `mat4` or `vec4[4]`) and for the way to the sun, and how many metres above the camera things begin to count.
   The map is filled from what the camera has seen and kept while the player moves on, 160 metres around. Moving things
   would leave a trail, so choose a height above the cars. The world must be in metres with y up.
+- `//robian-day HOUR MINUTES` for a game without a sun that moves: the uniforms of two of the mod's settings, the hour and
+  how many minutes a whole day takes. 0 minutes stops the clock, and a new hour sets it. `robian_Sun` and `robian_Light`
+  follow. To light the game with them, put `#define _WorldSpaceLightPos0 robian_Light` between the game's uniforms and
+  its `main`, and name `robian_Light` as the `SUN` of the map. Both are 0 in an app older than this.
 
 ## 6. Zip it
 

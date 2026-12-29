@@ -75,6 +75,8 @@ A file that is not exactly this is left out whole, with a line in the log.
   needs nothing of how a game draws, costs the same in every scene, and keeps what left the picture, which a second pass
   over the frame's own draws would not have: the game does not draw what the camera cannot see. It starts over when the
   camera jumps 60 metres.
+- **A mod's day** is a clock here, because the map needs the sun on the CPU and every shader the same one. Its colours
+  and how the game is lit by it are the mod's.
 - **What is kept are heights, not what the sun sees**, so they are right for every sun and a day can pass. The shade is
   worked out from them in nine small passes over three frames, each looking twice as far towards the sun. A shader then
   needs a single place of the map, whatever the height of the sun. The price: what stands under a bridge is in its shade
