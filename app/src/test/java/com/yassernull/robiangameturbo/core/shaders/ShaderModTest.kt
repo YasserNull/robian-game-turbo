@@ -66,17 +66,73 @@ class ShaderModTest {
     @Test
     fun theEngineGetsWhatItReads() {
         val shader = "gles/source/00c0ffee00c0ffee.fragment.glsl"
-        val made = read("manifest.json" to manifest, "config.json" to config, shader to File(example, shader).readBytes())
+        val files = listOf(shader, "patches/20-night.glsl", "lib/edge.glsl").map { it to File(example, it).readBytes() }
+        val made = read("manifest.json" to manifest, "config.json" to config, *files.toTypedArray())
         assertEquals(File(example, "plan.txt").readText(), String(ShaderPlan.bytes(made)))
+    }
+
+    private val good = "manifest.json" to bareManifest()
+
+    private fun bareManifest() = manifest.replace(Regex("\"patches\": \\[.*]", RegexOption.DOT_MATCHES_ALL), "\"patches\": []")
+
+    private fun file(text: String, vararg lib: Pair<String, String>) = read(good, "patches/a.glsl" to text, *lib).files.single()
+
+    @Test
+    fun readsAFileOfPatches() {
+        val made = file("// Hello\r\n//! stage vertex\r\n//!  contains  uniform \$p vec4 _A;\n\n//! replace\na = \$p\n  + 1;\n//! with\n\nb = \$p;\n\n//! insert start\n#extension X : enable\n//! insert after vec4 _A;\nfloat x;")
+        assertEquals("vertex" to listOf("uniform \$p vec4 _A;"), made.stage to made.contains)
+        // The name is not in the pattern of the edit, but in it itself.
+        assertEquals(ShaderEdit("replace", "a = \$p\n  + 1;", "b = \$p;"), made.edits[0])
+        assertEquals(ShaderEdit("start", null, "//robian-line patches/a.glsl 13\n#extension X : enable\n//robian-line"), made.edits[1])
+        assertEquals("after" to "vec4 _A;", made.edits[2].kind to made.edits[2].at)
+    }
+
+    @Test
+    fun includesFiles() {
+        val lib = arrayOf("lib/a.glsl" to "#include \"lib/b.glsl\"\nfloat a;\n", "lib/b.glsl" to "float b;")
+        val text = file("//! wrap main\n#include \"lib/a.glsl\" // both\n  #  include \"lib/b.glsl\"\nvoid main() { game_main(); }", *lib).edits.single().text
+        val guards = Regex("#ifndef (\\w+)").findAll(text).map { it.groupValues[1] }.toList()
+        assertEquals(3, guards.size)
+        assertEquals(guards[1], guards[2])
+        assertFalse("a reserved name", "__" in text)
+        assertTrue("//robian-line lib/a.glsl 2\nfloat a;\n#endif\n//robian-line patches/a.glsl 3\n" in text)
+        assertTrue(text.endsWith("//robian-line patches/a.glsl 4\nvoid main() { game_main(); }\n//robian-line"))
+        refused(R.string.shader_error_include, "lib/x.glsl") { file("//! wrap main\n#include \"lib/x.glsl\"\nvoid main() {}") }
+        refused(R.string.shader_error_line, "lib/b.glsl") { file("//! wrap main\n#include \"lib/b.glsl\"\nvoid main() {}", "lib/b.glsl" to "#include \"lib/b.glsl\"") }
+        // Each includes the next one ten times.
+        val many = (0..9).map { "lib/$it.glsl" to "#include \"lib/${it + 1}.glsl\"\n".repeat(10) }.toTypedArray()
+        refused(R.string.shader_error_big) { file("//! wrap main\n#include \"lib/0.glsl\"\nvoid main() {}", *many, "lib/10.glsl" to "x") }
+    }
+
+    @Test
+    fun namesTheWrongLineOfAFile() {
+        val end = "\n//! wrap main\nvoid main() {}"
+        val wrongs = listOf(
+            1 to "", 1 to "// nothing", 1 to "float x;$end", 1 to "//! stage pixel$end", 1 to "//! contain x$end", 1 to "//! contains$end", 1 to "//! contains \$a b$end",
+            1 to "//! contains a \$$end", 1 to "//! contains a \$\$b$end", 1 to "//! contains a \$\$b, \$\$c, \$\$d;$end", 1 to "//! wrap surf\nvoid main() {}", 1 to "//! wrap main\nfloat x;",
+            3 to "//! wrap main\nvoid main() {}\n//! stage vertex", 1 to "//! insert main\nx", 1 to "//! insert after\nx", 1 to "//! insert after \$x\nx", 1 to "//! replace a \$b\n\$c", 1 to "//! replace\na\n//! replace b\nc",
+            1 to "//! replace\na", 2 to "//! replace a\n#include \"lib/a.glsl\"",
+        )
+        wrongs.forEach { (line, text) ->
+            try {
+                file(text)
+                fail("Not refused: $text")
+            } catch (e: ShaderException) {
+                assertEquals(text, listOf(R.string.shader_error_line, "patches/a.glsl", line), listOf(e.reason) + e.details.take(2))
+            }
+        }
     }
 
     // Authors copy them.
     @Test
     fun theExamplesOfTheGuideAreRight() {
-        val (patches, manifest, config) = Regex("```json\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(File(SourceTree.root, "docs/shader-mods.md").readText()).map { it.groupValues[1] }.toList()
+        val guide = File(SourceTree.root, "docs/shader-mods.md").readText()
+        val (patches, manifest, config) = Regex("```json\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(guide).map { it.groupValues[1] }.toList()
         val mod = ShaderMod.parse(manifest.replace("\"patches\": []", patches), config)
         assertEquals(GAME to 1, mod.packageName to mod.patches.size)
         assertEquals(6, mod.controls.size)
+        val code = Regex("```glsl\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(guide).map { it.groupValues[1] }.toList()
+        assertEquals("wrap", file(code[0], "lib/noise.glsl" to code[1]).edits.single().kind)
     }
 
     @Test
@@ -173,7 +229,7 @@ class ShaderModTest {
 
     private val shader = "gles/source/0123456789abcdef.vertex.glsl"
     private val module = "vulkan/spirv/0123456789abcdef.spv"
-    private val bare = manifest.replace(Regex("\"patches\": \\[.*]", RegexOption.DOT_MATCHES_ALL), "\"patches\": []")
+    private val bare = bareManifest()
 
     @Test
     fun takesShadersAndDocuments() {
@@ -205,6 +261,10 @@ class ShaderModTest {
         refused(code, module) { read(good, module to spirv(1 shl 16 or 71)) }
         refused(file, "gles/source/x.glsl") { read(good, "gles/source/x.glsl" to "x") }
         refused(file, "../../$shader") { read(good, "../../$shader" to "x") }
+        refused(file, "lib/../a.glsl") { read(good, "lib/../a.glsl" to "x") }
+        refused(file, "patches/a.txt.glsl.bin") { read(good, "patches/a.txt.glsl.bin" to "x") }
+        refused(code, "lib/a.glsl") { read(good, "lib/a.glsl" to elf) }
+        refused(R.string.shader_error_empty) { read(good, "lib/a.glsl" to "float x;") }
         refused(file, "data.bin") { read(good, "data.bin" to "x") }
         refused(R.string.shader_error_compiled, "gles/program_binary/0123456789abcdef.8740.bin") { read(good, shader to "x", "gles/program_binary/0123456789abcdef.8740.bin" to "x") }
         refused(R.string.shader_error_manifest) { read(shader to "x") }

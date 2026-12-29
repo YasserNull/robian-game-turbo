@@ -119,29 +119,6 @@ std::string glsl(double value) {
     return text;
 }
 
-// Where a line can go in: after #version, which only comments may precede.
-size_t afterVersion(const std::string& source) {
-    size_t at = 0;
-    for (;;) {
-        at = source.find_first_not_of(" \t\r\n", at);
-        if (at == std::string::npos) return 0;
-        if (source.compare(at, 2, "//") == 0) {
-            at = source.find('\n', at);
-        } else if (source.compare(at, 2, "/*") == 0) {
-            at = source.find("*/", at);
-            if (at != std::string::npos) at += 2;
-        } else {
-            break;
-        }
-        if (at == std::string::npos) return 0;
-    }
-    if (source[at] != '#') return 0;
-    const size_t word = source.find_first_not_of(" \t", at + 1);
-    if (word == std::string::npos || source.compare(word, 7, "version") != 0) return 0;
-    const size_t end = source.find('\n', word);
-    return end == std::string::npos ? std::string::npos : end + 1;
-}
-
 // The macros of |mod|, where its code can use them, and the one that tells it of the last frame (scene.h).
 void addDefines(const Mod& mod, const Values& values, std::string& source) {
     std::string lines, text;
@@ -158,17 +135,33 @@ void addDefines(const Mod& mod, const Values& values, std::string& source) {
         source.insert(at, lines);
 }
 
+// One line of a text for the log.
+std::string shown(const std::string& text) {
+    const std::string line = text.substr(0, std::min<size_t>(text.find('\n'), 60));
+    return "\"" + line + (line.size() < text.size() ? "...\"" : "\"");
+}
+
+// The files of |mod| for this shader, one after the other.
+bool applyFiles(const Mod& mod, const std::string& name, const std::string& stage, std::string& source,
+                void (*note)(const std::string&)) {
+    bool changed = false;
+    for (const EditFile& file : mod.files) {
+        std::string missing;
+        const bool done = applyFile(file, stage, source, missing);
+        if (done)
+            note(mod.id + ": " + file.name + " in " + name);
+        else if (!missing.empty() && !file.contains.empty())
+            note(mod.id + ": " + file.name + " fits " + name + ", which has no " + shown(missing));
+        changed |= done;
+    }
+    return changed;
+}
+
 bool replaceAll(std::string& text, const std::string& find, const std::string& with) {
     size_t at = text.find(find);
     if (at == std::string::npos) return false;
     for (; at != std::string::npos; at = text.find(find, at + with.size())) text.replace(at, find.size(), with);
     return true;
-}
-
-// One line of a text for the log.
-std::string shown(const std::string& text) {
-    const std::string line = text.substr(0, std::min<size_t>(text.find('\n'), 60));
-    return "\"" + line + (line.size() < text.size() ? "...\"" : "\"");
 }
 
 // All of a patch or nothing of it: half of one is a shader its author never saw.
@@ -196,6 +189,11 @@ std::string hex(uint64_t hash) {
     std::snprintf(text, sizeof(text), "%016" PRIx64, hash);
     return text;
 }
+
+const std::map<std::string, Edit::Kind> kEdits = {
+    {"wrap", Edit::Kind::Wrap},   {"replace", Edit::Kind::Replace},        {"before", Edit::Kind::Before},
+    {"after", Edit::Kind::After}, {"before-main", Edit::Kind::BeforeMain}, {"start", Edit::Kind::Start},
+};
 
 // ---- SPIR-V ----
 constexpr uint32_t kSpirvMagic = 0x07230203;
@@ -343,6 +341,34 @@ bool parse(const std::string& file, Mod& mod, std::string& error) {
                 patch.replace.emplace_back(std::move(find), text());
             }
             mod.patches.push_back(std::move(patch));
+        } else if (what == "file") {  // stage, its name, then conditions and edits until the next
+            if (!has(3)) break;
+            EditFile file;
+            file.stage = words[1];
+            file.name = in.bytes(words[2]);
+            mod.files.push_back(std::move(file));
+        } else if (what == "contains" || what == "without") {
+            if (!has(2)) break;
+            Pattern pattern;
+            if (mod.files.empty() || !pattern.parse(in.bytes(words[1]))) {
+                in.fail("a wrong " + what);
+                break;
+            }
+            EditFile& file = mod.files.back();
+            (what == "contains" ? file.contains : file.without).push_back(std::move(pattern));
+        } else if (const auto kind = kEdits.find(what); kind != kEdits.end()) {  // its place if it has one, its text
+            const bool placed = kind->second == Edit::Kind::Replace || kind->second == Edit::Kind::Before ||
+                                kind->second == Edit::Kind::After;
+            if (!has(placed ? 3 : 2)) break;
+            Edit edit;
+            edit.kind = kind->second;
+            const bool right = !placed || edit.at.parse(in.bytes(words[1]));
+            edit.text = in.bytes(words.back());
+            if (mod.files.empty() || !right) {
+                in.fail("a wrong " + what);
+                break;
+            }
+            mod.files.back().edits.push_back(std::move(edit));
         } else if (what == "end") {
             ended = true;
         } else {
@@ -442,11 +468,12 @@ std::string changeSource(const std::vector<Mod>& mods, const Values& values, uin
             owner = mod.id;
             note(mod.id + ": replaced " + name);
             changed = true;
-        } else if (!mod.patches.empty()) {
+        } else if (!mod.patches.empty() || !mod.files.empty()) {
             // Patches are written with plain line ends.
             source.erase(std::remove(source.begin(), source.end(), '\r'), source.end());
             for (size_t i = 0; i < mod.patches.size(); ++i)
                 changed |= apply(mod, mod.patches[i], i + 1, name, stage, source, note);
+            changed |= applyFiles(mod, name, stage, source, note);
         }
         if (!changed) continue;
         addDefines(mod, values, source);

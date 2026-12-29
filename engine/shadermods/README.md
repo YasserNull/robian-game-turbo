@@ -36,6 +36,10 @@ a game. It is text, with sized blocks for code; every block is followed by a lin
     spirv <hash> <bytes>
     patch <stage|any> <texts to contain> <replacements>
     text <bytes>                                 for each text to contain, then each pair of find and with
+    file <stage|any> <bytes>                     a file of patches/, by its name; what follows is its own
+    contains <bytes>, without <bytes>            words (Pattern in edit.h)
+    wrap <bytes>, before-main <bytes>, start <bytes>
+    replace <words> <text>                       two sizes, then the two blocks. before and after are the same
     end
 
 A file that is not exactly this is left out whole, with a line in the log.
@@ -46,6 +50,10 @@ A file that is not exactly this is left out whole, with a line in the log.
   `change_` puts other arguments in the place of the game's, `done_` sees the answer. ShaderDump still sees the game's own.
 - **`mod.cpp` has the rules and no driver call.** The first mod with a file for a shader replaces it. Patches of every mod
   come in order, each whole or not at all. The macros of a mod go only into the shaders it changed, after `#version`.
+- **`edit.cpp` looks for words, not for characters**, so the spaces and precisions games write differently do not matter.
+  It is no regular expression: a search has a most of steps, and a mod cannot hang a game with one.
+- **The app marks where each file's text begins** (`//robian-line <file> <line>`), after it has put the includes in. So a
+  driver's message about line 212 is logged with the file and the line its author wrote.
 - **A changed shader is known by its last line**, `//robian-shader-mod <hash> <stage>`. The driver tells the text of any
   shader, so no shader names are followed over contexts.
 - **Uniforms are set by the type the program has**, after a link and at the end of the first frame after a change, with

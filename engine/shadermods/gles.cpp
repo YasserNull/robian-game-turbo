@@ -166,6 +166,23 @@ std::string answer(GLuint name, Get get, GLenum lengthOf, Read read) {
     return text;
 }
 
+// The lines of |shader| that a driver's words are about: they count in what the mods made of the game's shader, which
+// no author has seen.
+void logLines(GLuint shader, const std::string& words) {
+    const std::vector<int> lines = linesIn(words);
+    if (lines.empty()) return;
+    const std::string text = answer(shader, driver().getShaderiv, GL_SHADER_SOURCE_LENGTH, driver().getShaderSource);
+    for (size_t i = 0; i < lines.size() && i < 8; ++i) {
+        size_t at = 0;
+        for (int line = 1; line < lines[i] && at != std::string::npos; ++line)
+            at = text.find('\n', at) == std::string::npos ? std::string::npos : text.find('\n', at) + 1;
+        if (at == std::string::npos) continue;
+        const std::string place = placeOf(text, lines[i]);
+        log(ANDROID_LOG_ERROR, "  line %d, %s: %s", lines[i], place.empty() ? "the game's own" : place.c_str(),
+            text.substr(at, std::min<size_t>(text.find('\n', at) - at, 200)).c_str());
+    }
+}
+
 // The driver's words, line by line: logcat cuts a long one.
 void logAnswer(const std::string& text) {
     for (size_t at = 0; at < text.size();) {
@@ -378,7 +395,9 @@ void done_glCompileShader(GlesKept&, PFNGLCOMPILESHADERPROC, GLuint& shader) {
     driver().getShaderiv(shader, GL_COMPILE_STATUS, &status);
     if (status) return;
     log(ANDROID_LOG_ERROR, "%s: the driver refuses the changed shader; the game gets its own:", changed.mods.c_str());
-    logAnswer(answer(shader, driver().getShaderiv, GL_INFO_LOG_LENGTH, driver().getShaderInfoLog));
+    const std::string words = answer(shader, driver().getShaderiv, GL_INFO_LOG_LENGTH, driver().getShaderInfoLog);
+    logAnswer(words);
+    logLines(shader, words);
     originalOf(shader, changed, true);
     giveBack(shader, changed.original);
 }

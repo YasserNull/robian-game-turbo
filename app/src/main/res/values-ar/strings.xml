@@ -403,7 +403,9 @@
     <string name="shader_error_native">الكود الأصلي (native) والبرامج ممنوعة: %1$s</string>
     <string name="shader_error_compiled">ملف مترجم لمعالج رسوميات واحد ولا يمكن تعديله: %1$s. عدّل GLSL أو SPIR-V بدلًا منه.</string>
     <string name="shader_error_code">هذا ليس GLSL ولا SPIR-V: %1$s</string>
-    <string name="shader_error_file">يُسمح فقط بالشيدرات وmanifest.json وconfig.json، وليس %1$s</string>
+    <string name="shader_error_file">لا مكان لهذا الملف في مود الشيدر: %1$s</string>
+    <string name="shader_error_line">%1$s، السطر %2$d فيه خطأ: %3$s</string>
+    <string name="shader_error_include">%1$s، السطر %2$d: لا يوجد %3$s في الملف المضغوط</string>
     <string name="shader_error_empty">لا يغيّر هذا المود أي شيدر.</string>
     <string name="shader_error_nothing">لا توجد شيدرات ملتقطة لاستخراجها. شغّل الالتقاط ثم أعد تشغيل اللعبة والعب قليلًا.</string>
 </resources>

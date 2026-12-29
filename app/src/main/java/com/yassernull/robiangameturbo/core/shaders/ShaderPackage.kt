@@ -12,14 +12,25 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
-/** A mod as it was read from its zip: [gles] and [spirv] are its shaders by the hash of the game's own. */
-internal class ShaderPackage(val mod: ShaderMod, val manifest: String, val config: String?, val gles: Map<String, ByteArray>, val spirv: Map<String, ByteArray>) {
+/** A mod as it was read from its zip: [gles] and [spirv] are its shaders by the hash of the game's own, [files] its patches/ in their order. */
+internal class ShaderPackage(
+    val mod: ShaderMod,
+    val manifest: String,
+    val config: String?,
+    val gles: Map<String, ByteArray>,
+    val spirv: Map<String, ByteArray>,
+    val files: List<ShaderFile> = emptyList(),
+) {
     companion object {
         /** The most a zip may hold, packed or not: a whole export of a big game with some room. */
         const val MOST_BYTES = 512L shl 20
         private const val MOST_FILES = 50_000
         private const val MOST_SHADERS = 48 shl 20
         private const val MOST_TEXT = 2 shl 20
+        private const val MOST_CODE_FILES = 512
+        private const val PATCHES = "patches/"
+        private val CODE = Regex("(patches|lib)(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+\\.glsl")
+        private val OWN = setOf("gles", "vulkan", "patches", "lib")
         private val GLES = Regex("gles/source/([0-9a-f]{16})\\.(${(ShaderMod.STAGES + "unknown").joinToString("|")})\\.glsl")
         private val SPIRV = Regex("vulkan/spirv/([0-9a-f]{16})\\.spv")
 
@@ -77,6 +88,7 @@ internal class ShaderPackage(val mod: ShaderMod, val manifest: String, val confi
         private val gles = LinkedHashMap<String, ByteArray>()
         private val spirv = LinkedHashMap<String, ByteArray>()
         private val texts = HashMap<String, String>()
+        private val code = java.util.TreeMap<String, String>()
         private var folder: String? = null
 
         fun add(entry: ZipEntry, zip: ZipFile) {
@@ -92,6 +104,7 @@ internal class ShaderPackage(val mod: ShaderMod, val manifest: String, val confi
                 name == ShaderMod.MANIFEST || name == ShaderMod.CONFIG -> {
                     if (texts.put(name, decode(name, read(zip, entry, MOST_TEXT, true).first)) != null) throw ShaderException(R.string.shader_error_file, name)
                 }
+                CODE.matches(name) -> addCode(name, read(zip, entry, MOST_TEXT, true).first)
                 shader != null -> addShader(name, shader.groupValues[1], read(zip, entry, MOST_SHADERS, true))
                 compiled != null -> if (read(zip, entry, Int.MAX_VALUE, false).second != compiled.groupValues[1]) throw ShaderException(R.string.shader_error_compiled, name)
                 NATIVE.matches(name) -> throw ShaderException(R.string.shader_error_native, full)
@@ -104,10 +117,18 @@ internal class ShaderPackage(val mod: ShaderMod, val manifest: String, val confi
         private fun inFolder(full: String): String {
             if (folder == null) {
                 val first = full.substringBefore('/', "")
-                folder = if (first.isEmpty() || first == "gles" || first == "vulkan") "" else "$first/"
+                folder = if (first.isEmpty() || first in OWN) "" else "$first/"
             }
             val inside = folder.orEmpty()
             return if (inside.isNotEmpty() && full.startsWith(inside)) full.removePrefix(inside) else full
+        }
+
+        private fun addCode(name: String, bytes: ByteArray) {
+            shaders += bytes.size
+            if (code.size == MOST_CODE_FILES || shaders > MOST_SHADERS) throw ShaderException(R.string.shader_error_big)
+            val text = decode(name, bytes)
+            if ('\u0000' in text) throw ShaderException(R.string.shader_error_code, name)
+            if (code.put(name, text) != null) throw ShaderException(R.string.shader_error_file, name)
         }
 
         private fun addShader(name: String, hash: String, content: Pair<ByteArray, String>) {
@@ -151,8 +172,9 @@ internal class ShaderPackage(val mod: ShaderMod, val manifest: String, val confi
             val config = texts[ShaderMod.CONFIG]
             val mod = ShaderMod.parse(manifest, config)
             if (mod.packageName != packageName) throw ShaderException(R.string.shader_error_package, mod.packageName)
-            if (gles.isEmpty() && spirv.isEmpty() && mod.patches.isEmpty()) throw ShaderException(R.string.shader_error_empty)
-            return ShaderPackage(mod, manifest, config, gles, spirv)
+            val files = code.keys.filter { it.startsWith(PATCHES) }.map { ShaderFile.parse(mod.id, it, code) }
+            if (gles.isEmpty() && spirv.isEmpty() && mod.patches.isEmpty() && files.isEmpty()) throw ShaderException(R.string.shader_error_empty)
+            return ShaderPackage(mod, manifest, config, gles, spirv, files)
         }
     }
 }

@@ -217,6 +217,7 @@ std::string givesBackUncompiled(const Gles& gl) {
     if (std::string wrong = expect(drawnBy(gl, linked(gl, kVertex, kBadCompile)), 0, 0, 255); !wrong.empty())
         return wrong;
     if (!logged("refuses the changed shader")) return "no line about the refused shader";
+    if (!logged("patches/bad.glsl:7:     color = vec4(nothing, 1);")) return "no line that says where the mistake is";
     if (logged("refuses the changed shader") != 1) return "the refused shader is tried again";
     return "";
 }
@@ -609,9 +610,13 @@ std::vector<TestMod> glesMods() {
              .block(gles + hashOf(kInterface), modded("color = vec4(1);") + "//robian-scene-end\n")
              .end()},
         {"bad", Plan("bad")
-                    .block(gles + hashOf(kBadCompile), modded("color = vec4(nothing, 1);"))
                     .block(gles + hashOf(kBadSeparable), modded("color = vec4(nothing, 1);"))
                     .block(gles + hashOf(kBadLink), modded("color = vec4(missing, 1);", "in vec3 missing;\n"))
+                    .block("file fragment", "patches/bad.glsl")
+                    .block("contains", "bad compile")
+                    .block("wrap",
+                           "//robian-line patches/bad.glsl 4\n\nvoid main() {\n    game_main();\n"
+                           "    color = vec4(nothing, 1);\n}\n//robian-line")
                     .end()},
     };
 }

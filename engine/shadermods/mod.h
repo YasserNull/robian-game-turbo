@@ -2,6 +2,7 @@
 // A shader mod as the engine has it: what it changes and the settings its author gave it. No driver
 // calls here. The app makes the file from the mod's zip (core/shaders/ShaderPlan.kt), so the
 // engine reads no zip and no JSON inside a game.
+#include "edit.h"
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -38,6 +39,7 @@ struct Mod {
     std::map<uint64_t, std::string> gles;             // by the hash of the game's own shader
     std::map<uint64_t, std::vector<uint32_t>> spirv;  // the same
     std::vector<Patch> patches;
+    std::vector<EditFile> files;  // after the patches, in the order the app gives them
 };
 
 // Reads the app's file. On a false |error| says what is wrong with it.

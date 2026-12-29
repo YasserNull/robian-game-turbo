@@ -27,14 +27,71 @@ rename a file**.
 
 ## 2. Change them
 
-There are two ways, and a mod can use both.
+There are two ways, and a mod can use both: whole files, and patches.
 
 **A whole file.** Edit `gles/source/<hash>.<stage>.glsl` or `vulkan/spirv/<hash>.spv` and keep its name. Files you did not
 change are left out by themselves, so you can zip the whole export again; deleting them keeps the mod small.
 
-**A patch.** Many games put something of the phone or of the graphics settings into the text of their shaders. The hash is
-then another one on another phone, and a whole file does not fit there. A patch, in `manifest.json`, finds shaders by what
-they say and works on all of them. It is for GLSL only.
+**A patch file.** Many games put something of the phone or of the graphics settings into the text of their shaders. The hash is
+then another one on another phone, and a whole file does not fit there. A patch finds shaders by what they say and works on
+all of them. It is for GLSL only. Each is a file of its own in the folder `patches/`, plain GLSL with lines that begin with
+`//!` and say where it goes:
+
+`patches/10-grain.glsl`
+
+```glsl
+// Film grain on everything that has fog
+//! stage fragment
+//! contains uniform $precision vec4 unity_FogColor;
+//! without _GlassTransparency
+
+//! wrap main
+#include "lib/noise.glsl"
+uniform highp float u_grain;
+void main() {
+    game_main();
+    SV_Target0.rgb += (noise(gl_FragCoord.xy) - 0.5) * u_grain;
+}
+```
+
+`lib/noise.glsl`
+
+```glsl
+highp float noise(highp vec2 at) {
+    return fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);
+}
+```
+
+First, which shaders it is for. All of it must be true; without any of these lines the patch is tried on every shader:
+
+| | |
+|---|---|
+| `//! stage fragment` | `vertex`, `fragment`, `compute`, `geometry`, `tess_control`, `tess_evaluation` or `any` |
+| `//! contains WORDS` | the shader has them. As many such lines as you like |
+| `//! without WORDS` | the shader does not have them |
+
+Then one or more changes. The lines below each, up to the next `//!`, are its code:
+
+| | |
+|---|---|
+| `//! wrap main` | your `main` takes the place of the game's, which you call as `game_main()`. For nearly everything this is all you need |
+| `//! replace WORDS` | every place that has them becomes the code. For words of several lines write `//! replace`, the words, `//! with`, the code |
+| `//! insert before WORDS`, `//! insert after WORDS` | the code goes to the first place that has them |
+| `//! insert before main` | between the game's own variables and its `main`: for a `#define` that changes one of them |
+| `//! insert start` | right after `#version`: for an `#extension` |
+
+- **Words, not characters.** Spaces and line ends do not count, and `_Color` does not fit `_ColorA`. `$name` stands for any one
+  word or the end of one (`vs_TEXCOORD$n`), `$$name` for any text up to what follows it in the same statement. The code can
+  use both: `//! replace texture($map, $$at)` with `texture($map, $$at, -1.0)`.
+- **All of a file or nothing.** If the words of one change are missing, the shader stays as it was.
+- **Files work in the order of their names**, each on what the ones before it made. With two wraps the later one is
+  outside. Begin the names with numbers.
+- **`#include "lib/..."`** puts in a file of the folder `lib/`, by its path in the zip. A file gets into a shader once,
+  however many patches include it.
+- **Another mod or patch may use your names.** Begin your own functions and uniforms with letters of your own.
+
+**The same in `manifest.json`.** Mods could only do it like this at first, and it still works. Its texts must match exactly,
+spaces too, and it comes before the files:
 
 ```json
 "patches": [
@@ -54,8 +111,7 @@ they say and works on all of them. It is for GLSL only.
 | `contains` | texts a shader must all have. Without it the patch is tried on every shader |
 | `replace` | each `find` must be in the shader, and every place it is in becomes `with`. If one is missing, nothing of this patch is done |
 
-A text can also be a list of its lines: `"with": ["uniform float u_warmth;", "void main() {"]`. Texts must match exactly,
-spaces too.
+A text can also be a list of its lines: `"with": ["uniform float u_warmth;", "void main() {"]`.
 
 ## 3. manifest.json
 
@@ -184,10 +240,10 @@ Three comments tell the engine about the game. They are read in the shaders the 
 `manifest.json` stands at the top of the zip, or in one folder that holds everything, so the zip GitHub or GitLab makes of a
 repository can be imported as it is. A readme, a license and pictures may be in it, and are not kept.
 
-    zip -r my-mod.zip manifest.json config.json gles vulkan
+    zip -r my-mod.zip manifest.json config.json patches lib gles vulkan
 
 Everything else is refused: native libraries, dex files, scripts, and compiled shaders that are not the game's own. The
-import says which file or which field is wrong.
+import says which file, line or field is wrong.
 
 ## If it does not work
 
@@ -201,9 +257,9 @@ message. From a computer, or on a phone with root:
 |---|---|
 | `my-mod: 3 GLES shaders, 0 Vulkan shaders, 1 patches, 2 settings` | it was read. No such line: it is off, or the game was not restarted |
 | `my-mod: replaced gles <hash> fragment` | your file is in use |
-| `my-mod: patch 1 in gles <hash> fragment` | your patch is in use |
-| `my-mod: patch 1 fits gles <hash> fragment, which has no "..."` | a `find` is not in that shader |
-| `... the driver refuses the changed shader; the game gets its own:` | a mistake in the code; the next lines say where |
+| `my-mod: patches/10-grain.glsl in gles <hash> fragment` | your patch is in use. Those of the manifest have a number: `patch 1` |
+| `my-mod: patches/10-grain.glsl fits gles <hash> fragment, which has no "..."` | the words of a change are not in that shader |
+| `... the driver refuses the changed shader; the game gets its own:` | a mistake in the code. The driver's message comes next, then each line it means with its place in your files: `line 212, lib/noise.glsl:2: ...` |
 | `uniform ... a setting cannot be a uniform of type ...` | use one of the types above |
 
 - **Nothing at all is replaced**: the hash is another one on this phone. Use a patch.

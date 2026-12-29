@@ -1,6 +1,7 @@
 // What a mod does to a shader's text or SPIR-V, without a driver.
 #include "checks.h"
 #include "shadermods/mod.h"
+#include <algorithm>
 #include <cstring>
 
 namespace shadermods_test {
@@ -71,17 +72,38 @@ std::string readsTheApps() {
     const Read read(readFile(SHADERMODS_EXAMPLE "/plan.txt"));
     if (!read.error.empty()) return read.error;
     const Mod& mod = read.mod;
-    if (mod.id != "warm-light" || mod.settings.size() != 5 || mod.patches.size() != 1) return "not the example";
+    if (mod.id != "warm-light" || mod.settings.size() != 5 || mod.patches.size() != 1 || mod.files.size() != 1)
+        return "not the example";
     std::string source =
         "precision mediump float;\nuniform sampler2D diffuse;\nvarying vec2 uv;\nvoid main() {\r\n"
         "vec4 color = texture2D(diffuse, uv);\ngl_FragColor = color;\n}\n";
     const Values values = parseValues("warm-light/shadows false;warm-light/samples 8;warm-light/tone none");
     if (changeSource({mod}, values, 1, "fragment", source, note) != "warm-light") return "its patch does not fit";
-    return wrong("patched", source,
-                 "#define SAMPLES 8\n#define TONE(c) (c)\n"
-                 "precision mediump float;\nuniform sampler2D diffuse;\nvarying vec2 uv;\nuniform float u_warmth;\n"
-                 "vec3 warm(vec3 c) { return c * mix(vec3(1.0), vec3(1.2, 1.0, 0.8), u_warmth); }\nvoid main() {\n"
-                 "vec4 color = texture2D(diffuse, uv);\ngl_FragColor = vec4(TONE(warm(color.rgb)), color.a);\n}\n");
+    const std::string patched =
+        "precision mediump float;\nuniform sampler2D diffuse;\nvarying vec2 uv;\nuniform float u_warmth;\n"
+        "vec3 warm(vec3 c) { return c * mix(vec3(1.0), vec3(1.2, 1.0, 0.8), u_warmth); }\n";
+    const std::string end =
+        "void robian_main_1_() {\nvec4 color = texture2D(diffuse, uv, -0.5);\n"
+        "gl_FragColor = vec4(TONE(warm(color.rgb)), color.a);\n}\n";
+    const std::string begin = "#define SAMPLES 8\n#define TONE(c) (c)\n" + patched + "\n//robian-line ";
+    if (source.compare(0, begin.size(), begin) != 0) return wrong("begins", source, begin);
+    if (source.size() < end.size() || source.compare(source.size() - end.size(), end.size(), end) != 0)
+        return wrong("ends", source, end);
+    if (source.find("void robian_main_1_();\n") == std::string::npos ||
+        source.find("void main() {\n    robian_main_1_();\n    gl_FragColor.rgb *= edge(uv);\n}\n") ==
+            std::string::npos)
+        return "its main is not around the game's: " + source;
+    // A line of the message, back to the file it was written in
+    const auto lineOf = [&](const char* text) {
+        return 1 + int(std::count(source.begin(), source.begin() + std::ptrdiff_t(source.find(text)), '\n'));
+    };
+    const std::pair<const char*, const char*> places[] = {{"    return 1.0", "lib/edge.glsl:2"},
+                                                          {"    gl_FragColor.rgb", "patches/20-night.glsl:14"},
+                                                          {"vec4 color =", ""},
+                                                          {"uniform sampler2D", ""}};
+    for (const auto& [text, place] : places)
+        if (placeOf(source, lineOf(text)) != place) return wrong(text, placeOf(source, lineOf(text)), place);
+    return "";
 }
 
 // A file cut anywhere, or with a wrong part, is refused whole and read past nowhere.
@@ -101,6 +123,8 @@ std::string refuses() {
         {"a default that is no choice", Plan("a").line("setting x choice b 0 0").block("choice x a", "1").end()},
         {"a kind there is not", Plan("a").line("setting x text b 0 0").end()},
         {"a uniform of no setting", Plan("a").line("uniform x u_x").end()},
+        {"an edit of no file", Plan("a").block("wrap", "x").end()},
+        {"no words to look for", Plan("a").block("file any", "f").line("replace 1 1\n \nx").end()},
         {"an empty text to find", Plan("a").patch("any", {}, {"", "x"}).end()},
         {"code that is no SPIR-V", Plan("a")
                                        .block("spirv 1",
@@ -208,6 +232,84 @@ std::string patches() {
         if (changed ? source != one.want : source != plain && source != from) return wrong(one.what, source, one.want);
     }
     if (!noted("has no \"z\"")) return "no line about the text that is missing";
+    return "";
+}
+
+// A file's edits: where they go, and what its words fit.
+std::string editsFiles() {
+    const auto file = [](const std::vector<std::string>& contains, const std::string& kind, const std::string& at,
+                         const std::string& text) {
+        Plan plan("m");
+        plan.block("file any", "patches/a.glsl");
+        for (const std::string& one : contains)
+            plan.block(one[0] == '!' ? "without" : "contains", one.substr(one[0] == '!' ? 1 : 0));
+        if (at.empty()) return plan.block(kind, text).end();
+        return plan
+            .line(kind + " " + std::to_string(at.size()) + " " + std::to_string(text.size()) + "\n" + at + "\n" + text)
+            .end();
+    };
+    struct Case {
+        const char* what;
+        std::string plan, from, want;  // no want: unchanged
+    };
+    const Case cases[] = {
+        {"spaces", file({}, "replace", "a=b ;", "c;"), "x a  = \n b; a=b;", "x c; c;"},
+        {"whole words", file({}, "replace", "Color", "x"), "_Color Colors 1Color Color.r", "_Color Colors 1Color x.r"},
+        {"a name", file({}, "replace", "in $p vec4 t$n;", "in $p vec4 u$n; // $q"), "in  highp vec4 t12;",
+         "in highp vec4 u12; // $q"},
+        {"a name twice", file({}, "replace", "f($a, $a)", "g($a)"), "f(x, y) f(x, x)", "f(x, y) g(x)"},
+        {"any text", file({}, "replace", "tex($m, $$at)", "tex($m, $$at, 1.0)"), "tex(a, b.xy * f(c)); tex(d,e);",
+         "tex(a, b.xy * f(c, 1.0)); tex(d, e, 1.0);"},
+        {"within a statement", file({}, "replace", "a $$x b", "c"), "a ; b", ""},
+        {"no end", file({}, "replace", "a $$x b", "c"), "a a a", ""},
+        {"before", file({}, "before", "x;", "y;"), "a x; x;", "a \ny;\nx; x;"},
+        {"after", file({}, "after", "$n", "").replace(0, 0, ""), "x", "refused"},
+        {"after a name", file({}, "after", "float $n;", "float $n_2;"), "float a;", "float a;\nfloat $n_2;\n"},
+        {"without", file({"a", "!b"}, "replace", "a", "c"), "a b", ""},
+        {"without, fits", file({"a", "!b"}, "replace", "a", "c"), "a bb", "c bb"},
+        {"start", file({}, "start", "", "#extension A : enable"), "#version 300 es\nx",
+         "#version 300 es\n#extension A : enable\nx"},
+        {"before main", file({}, "before-main", "", "float f;"), "float g;\nvoid main(void) {}",
+         "float g;\n\nfloat f;\nvoid main(void) {}"},
+        {"wrap", file({}, "wrap", "", "void main() { game_main(); my_game_main(); }"),
+         "// void main() {}\nvoid main (\n) { robian_main_1_; }",
+         "// void main() {}\nvoid robian_main_2_();\nvoid main() { robian_main_2_(); my_game_main(); }\n"
+         "void robian_main_2_() { robian_main_1_; }"},
+        {"wrap both", file({}, "wrap", "", "W"), "#if A\nvoid main() {}\n#else\nvoid main(void) {}\n#endif",
+         "#if A\nvoid robian_main_1_();\nW\nvoid robian_main_1_() {}\n#else\nvoid robian_main_1_();\nW\n"
+         "void robian_main_1_() {}\n#endif"},
+        {"no main", file({}, "wrap", "", "W"), "void main2() {} void main();", ""},
+    };
+    for (const Case& one : cases) {
+        const Read read(one.plan);
+        if (one.want == "refused") {
+            if (read.error.empty()) return std::string("takes ") + one.what;
+            continue;
+        }
+        if (!read.error.empty()) return std::string(one.what) + ": " + read.error;
+        std::string source = one.from;
+        const std::string by = changeSource({read.mod}, {}, 5, "fragment", source, note);
+        const std::string& want = one.want.empty() ? one.from : one.want;
+        if (source != want || by.empty() != one.want.empty()) return wrong(one.what, source, want);
+    }
+    // One edit that finds nothing takes the others back
+    const Read two(Plan("m")
+                       .block("file any", "patches/b.glsl")
+                       .block("contains", "a")
+                       .line("replace 1 1\na\nx")
+                       .line("replace 1 1\nz\ny")
+                       .end());
+    std::string source = "a";
+    if (!two.error.empty() || !changeSource({two.mod}, {}, 5, "fragment", source, note).empty() || source != "a")
+        return "half of a file: " + source + two.error;
+    if (!noted("m: patches/b.glsl fits gles 0000000000000005 fragment, which has no \"z\"")) return "no line about it";
+    if (linesIn("ERROR: 0:12: 'x' : undeclared\n0:7(5): error 10:3 0:12") != std::vector<int>{12, 7})
+        return "other lines of a message";
+    // A search that goes back often ends in time
+    const Read slow(file({}, "replace", "a $$x a $$y b", "c"));
+    std::string many;
+    for (int i = 0; i < 20000; ++i) many += "a ";
+    changeSource({slow.mod}, {}, 5, "fragment", many, note);
     return "";
 }
 
@@ -340,6 +442,7 @@ std::vector<Check> modChecks() {
             {"mod/values-as-glsl", writesLiterals},
             {"mod/macros-after-the-version", addsDefines},
             {"mod/patches", patches},
+            {"mod/edits-of-a-file", editsFiles},
             {"mod/order-of-two-mods", inOrder},
             {"mod/spirv-constants", constants},
             {"mod/spirv-entry-points", entryPoints}};

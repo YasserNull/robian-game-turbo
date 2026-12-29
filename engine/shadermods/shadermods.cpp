@@ -42,18 +42,23 @@ bool load(const std::string& path, const std::string& id, Mod& mod) {
         return false;
     }
     log(ANDROID_LOG_INFO, "%s: %zu GLES shaders, %zu Vulkan shaders, %zu patches, %zu settings", id.c_str(),
-        mod.gles.size(), mod.spirv.size(), mod.patches.size(), mod.settings.size());
+        mod.gles.size(), mod.spirv.size(), mod.patches.size() + mod.files.size(), mod.settings.size());
     return true;
 }
 
 // Whether a shader of |mod| names something scene.h gives.
 bool asksForScene(const Mod& mod) {
-    const auto asks = [](const std::string& text) { return text.find("robian_") != std::string::npos; };
+    const auto asks = [](const std::string& text) {
+        return text.find("robian_") != std::string::npos || text.find("//robian-scene-end") != std::string::npos;
+    };
     for (const auto& [hash, text] : mod.gles)
         if (asks(text)) return true;
     for (const Patch& patch : mod.patches)
         for (const auto& [find, with] : patch.replace)
             if (asks(with)) return true;
+    for (const EditFile& file : mod.files)
+        for (const Edit& edit : file.edits)
+            if (asks(edit.text)) return true;
     return false;
 }
 
@@ -103,7 +108,7 @@ void start(const Options& options) {
         if (!validId(id)) {
             log(ANDROID_LOG_WARN, "\"%s\" is no mod's id", id.c_str());
         } else if (load(options.files + id, id, mod)) {
-            gles |= !mod.gles.empty() || !mod.patches.empty();
+            gles |= !mod.gles.empty() || !mod.patches.empty() || !mod.files.empty();
             vulkan |= !mod.spirv.empty();
             if (asksForScene(mod)) scene::want();
             made->mods.push_back(std::move(mod));

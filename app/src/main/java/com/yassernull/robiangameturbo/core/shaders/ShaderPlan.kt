@@ -12,6 +12,7 @@ internal object ShaderPlan {
         shaders.gles.forEach { (hash, bytes) -> block("gles $hash", bytes) }
         shaders.spirv.forEach { (hash, bytes) -> block("spirv $hash", bytes) }
         shaders.mod.patches.forEach(::patch)
+        shaders.files.forEach(::file)
         line("end")
     }
 
@@ -38,6 +39,22 @@ internal object ShaderPlan {
             control.target.uniform?.let { line("uniform ${control.id} $it") }
             control.target.define?.let { block("define ${control.id}", it.toByteArray()) }
             control.target.constant?.let { line("constant ${control.id} $it") }
+        }
+
+        fun file(file: ShaderFile) {
+            block("file ${file.stage}", file.name.toByteArray())
+            file.contains.forEach { block("contains", it.toByteArray()) }
+            file.without.forEach { block("without", it.toByteArray()) }
+            file.edits.forEach { edit ->
+                val at = edit.at?.toByteArray()
+                val text = edit.text.toByteArray()
+                // Both sizes first, then the blocks.
+                line(listOfNotNull(edit.kind, at?.size, text.size).joinToString(" "))
+                listOfNotNull(at, text).forEach {
+                    out.write(it)
+                    line("")
+                }
+            }
         }
 
         // The engine takes the \r out of a shader before it looks for a patch's text.
