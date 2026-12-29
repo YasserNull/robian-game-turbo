@@ -36,6 +36,7 @@ import com.yassernull.robiangameturbo.core.preferences.writeAppConfig
 import com.yassernull.robiangameturbo.core.preferences.writeCpuModelConfig
 import com.yassernull.robiangameturbo.core.preferences.writeDeviceModuleConfig
 import com.yassernull.robiangameturbo.core.virtual.VirtualAppLauncher
+import com.yassernull.robiangameturbo.core.virtual.VirtualApps
 import com.yassernull.robiangameturbo.data.models.customDevicePropKeys
 import com.yassernull.robiangameturbo.data.models.loadCpuTuningOptions
 import com.yassernull.robiangameturbo.data.models.loadGpuConfigOptions
@@ -463,10 +464,18 @@ internal fun mainContent(
             showSystemApps = showSystemApps,
             onShowSystemAppsChange = { showSystemApps = it },
             onSave = {
+                val unticked = selected - pending
                 selected = pending
                 if (activePackage !in pending) activePackage = pending.sorted().firstOrNull()
                 SelectedGames.write(prefs, selected, activePackage)
                 showPicker = false
+                // An unticked game leaves the virtual environment, its data with it.
+                if (unticked.isNotEmpty()) {
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { runCatching { VirtualApps.remove(unticked) } }
+                        result.exceptionOrNull()?.let { virtualAppError = it.message ?: it.javaClass.simpleName }
+                    }
+                }
             },
             onDismiss = { showPicker = false },
         )
