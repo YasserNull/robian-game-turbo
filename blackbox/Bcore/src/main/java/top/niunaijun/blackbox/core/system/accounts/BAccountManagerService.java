@@ -46,6 +46,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -106,18 +107,18 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
     @Override
     public void systemReady() {
         loadAccounts();
-        loadAuthenticatorCache(null);
+        loadAuthenticatorCache();
         mPms.addPackageMonitor(this);
     }
 
     @Override
     public void onPackageUninstalled(String packageName, boolean isRemove, int userId) {
-        loadAuthenticatorCache(null);
+        loadAuthenticatorCache();
     }
 
     @Override
     public void onPackageInstalled(String packageName, int userId) {
-        loadAuthenticatorCache(packageName);
+        loadAuthenticatorCache();
     }
 
     private void loadAccounts() {
@@ -1350,7 +1351,8 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
     }
 
     private static final class AuthenticatorCache {
-        final Map<String, AuthenticatorInfo> authenticators = new HashMap<>();
+        // Replaced whole, never changed in place: binder threads read it without a lock.
+        volatile Map<String, AuthenticatorInfo> authenticators = Collections.emptyMap();
     }
 
     private static AuthenticatorDescription parseAuthenticatorDescription(Resources resources, String packageName,
@@ -1374,15 +1376,15 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         }
     }
 
-    public void loadAuthenticatorCache(String packageName) {
-        mAuthenticatorCache.authenticators.clear();
-        Intent intent = new Intent(AccountManager.ACTION_AUTHENTICATOR_INTENT);
-        if (packageName != null) {
-            intent.setPackage(packageName);
-        }
+    // Always reads every package: loading only the one just installed would drop the others',
+    // Google's among them. No lock of its own, as an uninstall calls it holding the package lock.
+    public void loadAuthenticatorCache() {
+        Map<String, AuthenticatorInfo> authenticators = new HashMap<>();
         generateServicesMap(
-                mPms.queryIntentServices(intent, PackageManager.GET_META_DATA, BUserHandle.USER_ALL),
-                mAuthenticatorCache.authenticators, new RegisteredServicesParser());
+                mPms.queryIntentServices(new Intent(AccountManager.ACTION_AUTHENTICATOR_INTENT),
+                        PackageManager.GET_META_DATA, BUserHandle.USER_ALL),
+                authenticators, new RegisteredServicesParser());
+        mAuthenticatorCache.authenticators = authenticators;
     }
 
     private void generateServicesMap(List<ResolveInfo> services, Map<String, AuthenticatorInfo> map,
