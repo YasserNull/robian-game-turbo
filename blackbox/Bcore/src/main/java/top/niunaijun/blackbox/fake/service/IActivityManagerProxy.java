@@ -33,6 +33,7 @@ import black.android.content.pm.BRUserInfo;
 import black.android.util.BRSingleton;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
+import top.niunaijun.blackbox.core.GmsCore;
 import top.niunaijun.blackbox.core.NativeCore;
 import top.niunaijun.blackbox.core.env.AppSystemEnv;
 import top.niunaijun.blackbox.entity.AppConfig;
@@ -881,10 +882,35 @@ public class IActivityManagerProxy extends ClassInvocationStub {
     public static class checkPermission extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (isAccountServiceCheck(args)) {
+                return PERMISSION_GRANTED;
+            }
             MethodParameterUtils.replaceLastUid(args);
             // The system checks the host UID after the replacement above.
             return method.invoke(who, args);
         }
+    }
+
+    // Newer Android asks this in place of checkPermission, with the device ID as a fourth argument.
+    @ProxyMethod("checkPermissionForDevice")
+    public static class checkPermissionForDevice extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (isAccountServiceCheck(args)) {
+                return PERMISSION_GRANTED;
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    // Google Play services lets only the holder of ACCOUNT_MANAGER, Android's account service, ask it
+    // to add an account. Here that is BAccountManagerService, which runs under the host's UID, and an
+    // app cannot hold that permission. The PID is not compared: Android keeps the answer per UID, so
+    // a refusal to another process would be repeated to the service.
+    private static boolean isAccountServiceCheck(Object[] args) {
+        return Manifest.permission.ACCOUNT_MANAGER.equals(args[0])
+                && (int) args[2] == BlackBoxCore.getHostUid()
+                && GmsCore.GMS_PKG.equals(BlackBoxCore.getAppPackageName());
     }
 
     
