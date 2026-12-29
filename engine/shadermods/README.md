@@ -53,6 +53,8 @@ A file that is not exactly this is left out whole, with a line in the log.
 - **Program binaries are refused both ways while a GLES mod is on.** A game would otherwise load a program it kept from
   before the mod, or keep the changed one for after it. Games compile their shaders then, as after a driver update, so
   the first loading takes longer.
+  A kept program is not given to the driver at all. Telling it a length of 0 was not enough on an Adreno phone: only
+  shaders the game had not kept yet were changed there.
 - **SPIR-V must have the entry points of the module it replaces**, because a pipeline that asks for one that is missing can
   crash a driver. Constants are written into the module as defaults.
 

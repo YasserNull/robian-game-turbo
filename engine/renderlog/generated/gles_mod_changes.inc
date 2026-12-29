@@ -4,10 +4,10 @@ void done_glCompileShader(GlesKept &kept, void (*driver)(GLuint), GLuint &shader
 void done_glLinkProgram(GlesKept &kept, void (*driver)(GLuint), GLuint &program);
 void change_glShaderSource(GlesKept &kept, GLuint &shader, GLsizei &count, const GLchar *const * &string, const GLint * &length);
 void done_glGetProgramBinary(GlesKept &kept, void (*driver)(GLuint, GLsizei, GLsizei *, GLenum *, void *), GLuint &program, GLsizei &bufSize, GLsizei * &length, GLenum * &binaryFormat, void * &binary);
-void change_glProgramBinary(GlesKept &kept, GLuint &program, GLenum &binaryFormat, const void * &binary, GLsizei &length);
+bool refuse_glProgramBinary(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length);
 void change_glCreateShaderProgramv(GlesKept &kept, GLenum &type, GLsizei &count, const GLchar *const * &strings);
 void done_glCreateShaderProgramv(GlesKept &kept, GLuint (*driver)(GLenum, GLsizei, const GLchar *const *), GLuint &result, GLenum &type, GLsizei &count, const GLchar *const * &strings);
 void done_glGetProgramBinaryOES(GlesKept &kept, void (*driver)(GLuint, GLsizei, GLsizei *, GLenum *, void *), GLuint &program, GLsizei &bufSize, GLsizei * &length, GLenum * &binaryFormat, void * &binary);
-void change_glProgramBinaryOES(GlesKept &kept, GLuint &program, GLenum &binaryFormat, const void * &binary, GLint &length);
+bool refuse_glProgramBinaryOES(GLuint program, GLenum binaryFormat, const void *binary, GLint length);
 void change_glCreateShaderProgramvEXT(GlesKept &kept, GLenum &type, GLsizei &count, const GLchar * * &strings);
 void done_glCreateShaderProgramvEXT(GlesKept &kept, GLuint (*driver)(GLenum, GLsizei, const GLchar * *), GLuint &result, GLenum &type, GLsizei &count, const GLchar * * &strings);

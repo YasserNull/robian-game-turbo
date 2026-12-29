@@ -308,6 +308,20 @@ void noBinary(GLsizei room, GLsizei* length, GLenum* format, void* binary) {
     if (format) *format = 0;
     if (binary && room > 0) std::memset(binary, 0, size_t(room));
 }
+bool refuseBinary(GLuint program, GLsizei length) {
+    if (!ready()) return false;
+    render_log::Mute mute;
+    // A name the driver does not know is an error it has to tell.
+    if (!driver().isProgram(program)) return false;
+    static std::atomic<bool> logged{false};
+    if (!logged.exchange(true))
+        log(ANDROID_LOG_INFO, "the programs the game kept are not used: it compiles their shaders again");
+    // One that was linked before keeps working: nothing but the driver can take that back.
+    if (worked(program))
+        log(ANDROID_LOG_WARN, "program %u was linked already; its kept version of %d bytes is not used", program,
+            length);
+    return true;
+}
 void changeSeparable(GlesKept& kept, GLenum type, GLsizei& count, const GLchar* const*& strings) {
     if (!ready()) return;
     render_log::Mute mute;
@@ -410,11 +424,15 @@ void done_glCreateShaderProgramvEXT(GlesKept& kept, PFNGLCREATESHADERPROGRAMVEXT
     separableMade(kept, create, program, type, count, strings);
 }
 
-// A program the game kept from an earlier start was made without the mods, or with others. The driver takes
-// a binary of nothing as one it cannot use, and the game compiles the shaders again, as after an update of
-// the driver.
-void change_glProgramBinary(GlesKept&, GLuint&, GLenum&, const void*&, GLsizei& length) { length = 0; }
-void change_glProgramBinaryOES(GlesKept&, GLuint&, GLenum&, const void*&, GLint& length) { length = 0; }
+// A program the game kept from an earlier start was made without the mods, or with others. It stays an unlinked
+// one, and the game compiles the shaders again, as after an update of the driver. The driver never hears of it:
+// told a length of 0, an Adreno one seems to load the program all the same (its data says itself where it ends).
+bool refuse_glProgramBinary(GLuint program, GLenum, const void*, GLsizei length) {
+    return refuseBinary(program, length);
+}
+bool refuse_glProgramBinaryOES(GLuint program, GLenum, const void*, GLint length) {
+    return refuseBinary(program, length);
+}
 void done_glGetProgramBinary(GlesKept&, PFNGLGETPROGRAMBINARYPROC, GLuint&, GLsizei& room, GLsizei*& length,
                              GLenum*& format, void*& binary) {
     noBinary(room, length, format, binary);

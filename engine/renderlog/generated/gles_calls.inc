@@ -1935,10 +1935,8 @@ template <int S> void rt_w_glProgramBinary(GLuint program, GLenum binaryFormat, 
     const bool mods = modding(kApi);
     if (c.logging()) { c.arg("program", program); c.arg("binaryFormat", Hex{static_cast<unsigned long long>(binaryFormat)}); c.arg("binary", binary); c.arg("length", length); }
     if (dump) shader_dump::before_glProgramBinary(program, binaryFormat, binary, length);
-    shader_mods::GlesKept kept;
-    void (*const driver)(GLuint, GLenum, const void *, GLsizei) = reinterpret_cast<void (*)(GLuint, GLenum, const void *, GLsizei)>(original(239, S));
-    if (mods) shader_mods::change_glProgramBinary(kept, program, binaryFormat, binary, length);
-    driver(program, binaryFormat, binary, length);
+    if (mods && shader_mods::refuse_glProgramBinary(program, binaryFormat, binary, length)) return;
+    reinterpret_cast<void (*)(GLuint, GLenum, const void *, GLsizei)>(original(239, S))(program, binaryFormat, binary, length);
 }
 // 240: void glProgramParameteri(GLuint program, GLenum pname, GLint value)
 template <int S> void rt_w_glProgramParameteri(GLuint program, GLenum pname, GLint value) {
@@ -2698,10 +2696,8 @@ template <int S> void rt_w_glProgramBinaryOES(GLuint program, GLenum binaryForma
     const bool mods = modding(kApi);
     if (c.logging()) { c.arg("program", program); c.arg("binaryFormat", Hex{static_cast<unsigned long long>(binaryFormat)}); c.arg("binary", binary); c.arg("length", length); }
     if (dump) shader_dump::before_glProgramBinaryOES(program, binaryFormat, binary, length);
-    shader_mods::GlesKept kept;
-    void (*const driver)(GLuint, GLenum, const void *, GLint) = reinterpret_cast<void (*)(GLuint, GLenum, const void *, GLint)>(original(360, S));
-    if (mods) shader_mods::change_glProgramBinaryOES(kept, program, binaryFormat, binary, length);
-    driver(program, binaryFormat, binary, length);
+    if (mods && shader_mods::refuse_glProgramBinaryOES(program, binaryFormat, binary, length)) return;
+    reinterpret_cast<void (*)(GLuint, GLenum, const void *, GLint)>(original(360, S))(program, binaryFormat, binary, length);
 }
 // 361: void * glMapBufferOES(GLenum target, GLenum access)
 template <int S> void * rt_w_glMapBufferOES(GLenum target, GLenum access) {

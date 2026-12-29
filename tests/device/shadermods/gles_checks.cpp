@@ -256,6 +256,9 @@ std::string binaries(const Gles& gl) {
     gl.glProgramBinary_(kept, format, binary.data(), written);
     if (linkedWell(gl, kept)) return "a program of an earlier start is used";
     if (const GLenum error = gl.glGetError_()) return "loading it leaves error " + std::to_string(error);
+    // Not even seen by the driver, which would refuse this format with an error.
+    gl.glProgramBinary_(kept, 0xDEAD, binary.data(), written);
+    if (own.glGetError_()) return "the driver is given the program";
     return "";
 }
 

@@ -134,15 +134,16 @@ SHADERS = {
 # The calls ShaderMods (engine/shadermods) takes part in, under the same wrappers. "change" can put its own
 # arguments in the place of the game's before the call; "done" puts the game's back for the observers after
 # it, sees the call's answer, may change it and may call the driver again.
+# "refuse" says whether the call is kept from the driver altogether.
 MODS = {
     "gles": {
-        "change": ["glShaderSource", "glCreateShaderProgramv", "glCreateShaderProgramvEXT", "glProgramBinary",
-                   "glProgramBinaryOES"],
+        "refuse": ["glProgramBinary", "glProgramBinaryOES"],
+        "change": ["glShaderSource", "glCreateShaderProgramv", "glCreateShaderProgramvEXT"],
         "done": ["glCompileShader", "glLinkProgram", "glCreateShaderProgramv", "glCreateShaderProgramvEXT",
                  "glGetProgramBinary", "glGetProgramBinaryOES"],
     },
-    "egl": {"change": [], "done": []},
-    "vulkan": {"change": ["vkCreateShaderModule"], "done": ["vkCreateShaderModule"]},
+    "egl": {"refuse": [], "change": [], "done": []},
+    "vulkan": {"refuse": [], "change": ["vkCreateShaderModule"], "done": ["vkCreateShaderModule"]},
 }
 # Wrappers of a function of either table: kSlots in internal.h. Any other function has two.
 SHADER_SLOTS = 6
@@ -248,8 +249,8 @@ def emit(api, protos, out):
     observed = OBSERVED[api]
     before, after = set(observed["before"]), set(observed["after"])
     shader_before, shader_after = set(SHADERS[api]["before"]), set(SHADERS[api]["after"])
-    changes, done = (set(MODS[api][part]) for part in ("change", "done"))
-    modded = changes | done
+    refusals, changes, done = (set(MODS[api][part]) for part in ("refuse", "change", "done"))
+    modded = refusals | changes | done
     shaders = shader_before | shader_after | modded
     names = {n for _, n, _ in protos}
     unknown = (before | after | shaders) - names
@@ -288,8 +289,10 @@ def emit(api, protos, out):
             lines.append(f"    if (c.active()) before_{name}({call});")
         if name in shader_before:
             lines.append(f"    if (dump) shader_dump::before_{name}({call});")
+        if name in refusals:
+            lines.append(f"    if (mods && shader_mods::refuse_{name}({call})) return;")
         original = f"reinterpret_cast<{fn_type}>(original({index}, S))"
-        if name in modded:
+        if name in changes | done:
             lines.append(f"    shader_mods::{kept(api)} kept;")
             lines.append(f"    {ret} (*const driver)({types}) = {original};")
             original = "driver"
@@ -336,7 +339,7 @@ def emit(api, protos, out):
         write_observers(out.parent / f"{api}_shader_observers.inc", protos, shader_before, shader_after,
                         f"// Observers of the {api} calls that carry shaders, defined by hand in ShaderDump.")
     if modded:
-        write_changes(out.parent / f"{api}_mod_changes.inc", api, protos, changes, done)
+        write_changes(out.parent / f"{api}_mod_changes.inc", api, protos, refusals, changes, done)
 
 
 def kept(api):
@@ -344,10 +347,14 @@ def kept(api):
     return f"{api.capitalize()}Kept"
 
 
-def write_changes(out, api, protos, changes, done):
+def write_changes(out, api, protos, refusals, changes, done):
     """Prototypes of what ShaderMods does in a call: its arguments, each by reference."""
     lines = []
     for ret, name, params in protos:
+        if name in refusals:
+            if ret != "void":
+                sys.exit(f"{name}: a refused call has nothing to return")
+            lines.append(f"bool refuse_{name}({', '.join(p['decl'] for p in params)});")
         if name not in changes | done:
             continue
         if any(p["array"] for p in params):
