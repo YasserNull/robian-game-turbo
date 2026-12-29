@@ -2,11 +2,13 @@ package top.niunaijun.blackbox.fake.service;
 
 import android.Manifest;
 import android.app.ActivityManager;
+import android.app.DownloadManager;
 import android.app.IServiceConnection;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.IIntentReceiver;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ResolveInfo;
@@ -50,6 +52,7 @@ import top.niunaijun.blackbox.fake.hook.ProxyMethod;
 import top.niunaijun.blackbox.fake.hook.ScanClass;
 import top.niunaijun.blackbox.fake.service.base.PkgMethodProxy;
 import top.niunaijun.blackbox.fake.service.context.providers.ContentProviderStub;
+import top.niunaijun.blackbox.fake.service.context.providers.DownloadProviderStub;
 import top.niunaijun.blackbox.proxy.ProxyManifest;
 import top.niunaijun.blackbox.proxy.record.ProxyBroadcastRecord;
 import top.niunaijun.blackbox.proxy.record.ProxyPendingRecord;
@@ -167,6 +170,7 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                 if (auth.equals("settings")
                         || auth.equals("media")
                         || auth.equals("telephony")
+                        || auth.equals(DownloadProviderStub.AUTHORITY)
                         || ((String) auth).contains("com.google.android.gms")
                         || ((String) auth).contains("com.android.vending")
                         || ((String) auth).contains("com.google.android.gsf")
@@ -785,12 +789,23 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                 int flagsIndex = args.length - 1;
                 int flags = (int)args[flagsIndex];
                 if((flags & RECEIVER_NOT_EXPORTED) == 0 && (flags & RECEIVER_EXPORTED) == 0){
-                    flags |= RECEIVER_NOT_EXPORTED;
+                    // The end of a download is told by the download provider, an ordinary app
+                    // whose broadcasts a receiver that is not exported never gets.
+                    flags |= listensForDownloads(args) ? RECEIVER_EXPORTED : RECEIVER_NOT_EXPORTED;
                 }
                 args[flagsIndex] = flags;
             }
 
             return method.invoke(who, args);
+        }
+
+        static boolean listensForDownloads(Object[] args) {
+            for (Object arg : args) {
+                if (arg instanceof IntentFilter) {
+                    return ((IntentFilter) arg).hasAction(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+                }
+            }
+            return false;
         }
 
         public int getReceiverIndex() {

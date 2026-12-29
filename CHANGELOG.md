@@ -7,6 +7,7 @@
 - Virtual environment: apps can now see which account types can be added before any account exists.
 - Virtual environment: an install that fails now says so and gives the reason, instead of passing for a success.
 - Virtual environment: removing or reinstalling an app no longer leaves its old screens, services and account type behind, and all its content providers work after a reinstall.
+- Virtual environment: games that download extra files with Android's download manager can now do so, and are told when a download ends.
 - Corrected the name of the NFC transaction permission.
 
 ## 1.1.0

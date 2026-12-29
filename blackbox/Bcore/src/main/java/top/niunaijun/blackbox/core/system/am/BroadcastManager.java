@@ -84,7 +84,7 @@ public class BroadcastManager implements PackageMonitor {
             for (BPackage.Activity receiver : bPackage.receivers) {
                 List<BPackage.ActivityIntentInfo> intents = receiver.intents;
                 for (BPackage.ActivityIntentInfo intent : intents) {
-                    ProxyBroadcastReceiver proxyBroadcastReceiver = new ProxyBroadcastReceiver();
+                    ProxyBroadcastReceiver proxyBroadcastReceiver = new ProxyBroadcastReceiver(bPackage.packageName);
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         BlackBoxCore.getContext().registerReceiver(proxyBroadcastReceiver, intent.intentFilter, Context.RECEIVER_EXPORTED);
                     }else{

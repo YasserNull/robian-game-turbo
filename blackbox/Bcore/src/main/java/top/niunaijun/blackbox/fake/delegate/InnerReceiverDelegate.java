@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import black.android.content.BRIIntentReceiver;
+import top.niunaijun.blackbox.fake.service.context.providers.DownloadProviderStub;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.proxy.record.ProxyBroadcastRecord;
@@ -65,6 +66,7 @@ public class InnerReceiverDelegate extends IIntentReceiver.Stub {
         } else {
             perIntent = intent;
         }
+        DownloadProviderStub.onBroadcast(perIntent);
         IIntentReceiver iIntentReceiver = mIntentReceiver.get();
         if (iIntentReceiver != null) {
             BRIIntentReceiver.get(iIntentReceiver).performReceive(perIntent, resultCode, data, extras, ordered, sticky, sendingUser);

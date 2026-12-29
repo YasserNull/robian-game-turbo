@@ -59,6 +59,7 @@ import black.android.graphics.BRCompatibility;
 import black.android.security.net.config.BRNetworkSecurityConfigProvider;
 import black.com.android.internal.content.BRReferrerIntent;
 import black.dalvik.system.BRVMRuntime;
+import top.niunaijun.blackbox.fake.service.context.providers.DownloadProviderStub;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.configuration.AppLifecycleCallback;
 import top.niunaijun.blackbox.app.dispatcher.AppServiceDispatcher;
@@ -1276,6 +1277,7 @@ public class BActivityThread extends IBActivityThread.Stub {
         if (!isInit()) {
             bindApplication();
         }
+        DownloadProviderStub.onBroadcast(data.intent);
         mH.post(() -> {
             BroadcastReceiver mReceiver = null;
             Intent intent = data.intent;
