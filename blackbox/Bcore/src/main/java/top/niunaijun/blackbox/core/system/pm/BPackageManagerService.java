@@ -716,18 +716,22 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             }
             mComponentResolver.removeAllComponents(bPackageSettings.pkg);
             mComponentResolver.addAllComponents(bPackageSettings.pkg);
+            // Reads the package back from disk, and drops it without a word if it cannot.
             mSettings.scanPackage(aPackage.packageName);
+            if (!isInstalled(aPackage.packageName, userId)) {
+                return result.installError("install failed: the saved package cannot be read.");
+            }
             onPackageInstalled(bPackageSettings.pkg.packageName, userId);
             return result;
         } catch (Throwable t) {
-            t.printStackTrace();
+            Slog.e(TAG, "install failed: " + file, t);
+            return result.installError("install failed: " + t);
         } finally {
             if (apkFile != null && option.isFlag(InstallOption.FLAG_URI_FILE)) {
                 FileUtils.deleteDir(apkFile);
             }
             Slog.d(TAG, "install finish: " + (System.currentTimeMillis() - l) + "ms");
         }
-        return result;
     }
 
     private PackageParser.Package parserApk(String file) {
@@ -842,7 +846,13 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
     void onPackageInstalled(String packageName, int userId) {
         for (PackageMonitor packageMonitor : mPackageMonitors) {
-            packageMonitor.onPackageInstalled(packageName, userId);
+            // The package is in place by now: a listener that fails must not make the install a
+            // failure, nor keep the news from the listeners after it.
+            try {
+                packageMonitor.onPackageInstalled(packageName, userId);
+            } catch (RuntimeException e) {
+                Slog.e(TAG, packageMonitor.getClass().getSimpleName() + " failed after installing " + packageName, e);
+            }
         }
         Slog.d(TAG, "onPackageInstalled: " + packageName + ", userId: " + userId);
     }
