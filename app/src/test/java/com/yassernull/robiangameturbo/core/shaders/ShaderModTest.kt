@@ -70,6 +70,15 @@ class ShaderModTest {
         assertEquals(File(example, "plan.txt").readText(), String(ShaderPlan.bytes(made)))
     }
 
+    // Authors copy them.
+    @Test
+    fun theExamplesOfTheGuideAreRight() {
+        val (patches, manifest, config) = Regex("```json\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(File(SourceTree.root, "docs/shader-mods.md").readText()).map { it.groupValues[1] }.toList()
+        val mod = ShaderMod.parse(manifest.replace("\"patches\": []", patches), config)
+        assertEquals(GAME to 1, mod.packageName to mod.patches.size)
+        assertEquals(6, mod.controls.size)
+    }
+
     @Test
     fun readsWhatTheAuthorWrote() {
         val mod = ShaderMod.parse(manifest, config)

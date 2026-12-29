@@ -1,0 +1,183 @@
+# Shader mods
+
+A shader mod changes how one game draws. Players make them and share them as a zip; the app has none of its own.
+
+- **To use one**: a game's settings, or the in-game menu, then **Shaders** and **Import shader**. Turn it on and restart the
+  game. Hold a mod down for everything about it.
+- **To make one**: read on. You need the game's own shaders, a text editor, and `zip`.
+
+## 1. Get the game's shaders
+
+1. In **Shaders**, turn **Capture shaders** on and restart the game.
+2. Play through what you want to change. A shader is saved when the game loads it, so visit the places that have it.
+3. Press **Export shader** and choose where to save the zip. Turn Capture off again.
+
+The zip has every shader the game loaded:
+
+| File | |
+|---|---|
+| `gles/source/<hash>.<stage>.glsl` | GLSL, as the game wrote it. **Can be changed** |
+| `vulkan/spirv/<hash>.spv` | SPIR-V. **Can be changed**: take it apart with `spirv-cross` or `spirv-dis`, and make it again with `glslangValidator` or `spirv-as` |
+| `gles/program_binary/`, `gles/shader_binary/`, `vulkan/pipeline_binary/`, ... | compiled for your phone's GPU. For looking only: a mod cannot change them |
+| `index.tsv` | when each came, its stage and size |
+| `manifest.json` | the beginning of your mod's |
+
+`<hash>` is made from the shader's bytes. It is how the app knows which shader of the game a file replaces, so **never
+rename a file**.
+
+## 2. Change them
+
+There are two ways, and a mod can use both.
+
+**A whole file.** Edit `gles/source/<hash>.<stage>.glsl` or `vulkan/spirv/<hash>.spv` and keep its name. Files you did not
+change are left out by themselves, so you can zip the whole export again; deleting them keeps the mod small.
+
+**A patch.** Many games put something of the phone or of the graphics settings into the text of their shaders. The hash is
+then another one on another phone, and a whole file does not fit there. A patch, in `manifest.json`, finds shaders by what
+they say and works on all of them. It is for GLSL only.
+
+```json
+"patches": [
+  {
+    "stage": "fragment",
+    "contains": ["uniform sampler2D diffuse;"],
+    "replace": [
+      { "find": "gl_FragColor = color;", "with": "gl_FragColor = vec4(color.rgb * vec3(1.2, 1.0, 0.8), color.a);" }
+    ]
+  }
+]
+```
+
+| | |
+|---|---|
+| `stage` | `vertex`, `fragment`, `compute`, `geometry`, `tess_control`, `tess_evaluation`, or `any` (the default) |
+| `contains` | texts a shader must all have. Without it the patch is tried on every shader |
+| `replace` | each `find` must be in the shader, and every place it is in becomes `with`. If one is missing, nothing of this patch is done |
+
+A text can also be a list of its lines: `"with": ["uniform float u_warmth;", "void main() {"]`. Texts must match exactly,
+spaces too.
+
+## 3. manifest.json
+
+```json
+{
+  "format": 1,
+  "id": "warm-light",
+  "name": "Warm light",
+  "author": "Example",
+  "version": "1.2",
+  "description": "Warmer colours, with a slider for how much.",
+  "license": "MIT",
+  "source": "https://github.com/example/warm-light",
+  "package": "com.example.game",
+  "patches": []
+}
+```
+
+| | |
+|---|---|
+| `format` | 1 |
+| `id` | the mod's name for the app: small letters, digits, `.`, `_` and `-`, up to 64. A mod with the same id replaces the old one and keeps its settings, so **never change it in an update** |
+| `name`, `author`, `version` | needed. Up to 64, 64 and 32 characters |
+| `description` | the list shows its first two lines, the details all of it |
+| `license` | such as `MIT` |
+| `source` | a page on `https://github.com/` or `https://gitlab.com/`. No other site is accepted |
+| `package` | the one game the mod is for |
+
+`description`, `license`, `source` and `patches` can be left out.
+
+## 4. config.json
+
+It makes the page behind **Config**. Leave the file out if the mod has no settings.
+
+```json
+{
+  "settings": [
+    { "type": "heading", "title": "Light" },
+    { "type": "slider", "id": "warmth", "title": "Warmth", "min": 0, "max": 1, "step": 0.05, "default": 0.5, "uniform": "u_warmth" },
+    { "type": "color", "id": "fog", "title": "Fog colour", "default": "#C0D0FF", "uniform": "u_fog" },
+    { "type": "toggle", "id": "shadows", "title": "Shadows", "description": "Slower on old phones", "default": true, "define": "SHADOWS" },
+    {
+      "type": "dropdown", "id": "tone", "title": "Tone", "default": "soft", "define": "TONE(c)",
+      "options": [
+        { "id": "soft", "title": "Soft", "value": "((c) / ((c) + 0.6) * 1.6)" },
+        { "id": "none", "title": "None", "value": "(c)" }
+      ]
+    },
+    { "type": "button", "title": "Night", "set": { "warmth": 0.1, "fog": "#101830", "shadows": false } }
+  ]
+}
+```
+
+| `type` | Besides `title` |
+|---|---|
+| `heading` | nothing |
+| `toggle` | `id`, `default` (`true` or `false`) |
+| `slider` | `id`, `min`, `max`, `default`, and if you like `step` and `"whole": true` for whole numbers only |
+| `dropdown` | `id`, `options`, `default` (the `id` of one). An option without a `value` has its `id` as the value |
+| `color` | `id`, `default` (`#RRGGBB`) |
+| `button` | `set`: the settings it changes, and to what |
+
+All but the heading can have a `description`, a small line under the title.
+
+### Tie a setting to the shaders
+
+Each setting goes to at least one of these, with the name you use in your code:
+
+| | In the shader | Changes |
+|---|---|---|
+| `"uniform": "u_warmth"` | `uniform float u_warmth;` | **while the game runs**. GLES only |
+| `"define": "SHADOWS"` | `#ifdef SHADOWS` | when the game starts again. GLES only |
+| `"constant": 3` | `layout(constant_id = 3) const int SAMPLES = 4;` | when the game starts again. Vulkan only |
+
+| | As a uniform | As a macro |
+|---|---|---|
+| `toggle` | `bool`, `int` or `float`, 0 or 1 | `1` when on, not defined when off |
+| `slider` | `float`, or `int` | `0.5`, or `4` with `whole` |
+| `color` | `vec3`, 0 to 1 | `vec3(0.75, 0.81, 1.0)`. It cannot be a constant |
+| `dropdown` | its `value`: one to four numbers, `"0.2, 0.4, 1"` for a `vec3` | its `value`, any text of one line |
+
+- **You declare a uniform yourself**, in the shader or in a patch's `with`. Give it a name the game does not have, such as
+  one with your mod's name in front.
+- **Macros are there by themselves**, right after `#version`, in every shader the mod changes. They can have parameters, as
+  `TONE(c)` above, so an option can bring a formula of its own.
+
+## 5. Zip it
+
+`manifest.json` stands at the top of the zip, or in one folder that holds everything, so the zip GitHub or GitLab makes of a
+repository can be imported as it is. A readme, a license and pictures may be in it, and are not kept.
+
+    zip -r my-mod.zip manifest.json config.json gles vulkan
+
+Everything else is refused: native libraries, dex files, scripts, and compiled shaders that are not the game's own. The
+import says which file or which field is wrong.
+
+## If it does not work
+
+A shader the driver refuses never breaks the game: it gets its own again. The log says what happened, with the driver's
+message. From a computer, or on a phone with root:
+
+    adb logcat -s ShaderMods
+    su -c "logcat -s ShaderMods"
+
+| Line | Meaning |
+|---|---|
+| `my-mod: 3 GLES shaders, 0 Vulkan shaders, 1 patches, 2 settings` | it was read. No such line: it is off, or the game was not restarted |
+| `my-mod: replaced gles <hash> fragment` | your file is in use |
+| `my-mod: patch 1 in gles <hash> fragment` | your patch is in use |
+| `my-mod: patch 1 fits gles <hash> fragment, which has no "..."` | a `find` is not in that shader |
+| `... the driver refuses the changed shader; the game gets its own:` | a mistake in the code; the next lines say where |
+| `uniform ... a setting cannot be a uniform of type ...` | use one of the types above |
+
+- **Nothing at all is replaced**: the hash is another one on this phone. Use a patch.
+- **Two mods for one shader**: patches of both are used, in the order the mods were turned on. Of two whole files the first
+  one is.
+- **The first loading takes longer** with a mod on, because the game must compile its shaders again.
+
+## What a mod cannot change
+
+- Shaders the game brings compiled for one GPU (`shader_binary`).
+- Vulkan shaders given as `VK_EXT_shader_object`.
+- Vulkan settings while the game runs.
+
+How the engine does it is in its [README](../engine/shadermods/README.md).

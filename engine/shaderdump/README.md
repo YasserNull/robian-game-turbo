@@ -37,7 +37,8 @@ its own, so other FNV-1a tools give other hashes. The same bytes are written onc
 | stage | `vertex`, `fragment`, ... SPIR-V can have several, one per entry point |
 | extra | program binary: the hashes of the shaders attached to the program, with commas. Pipeline binary: its key in hex |
 
-To start again, delete the folder while the game is closed (the bin beside Export does).
+To start again, use Clear captured files in the app. The folders and the first line of `index.tsv` stay, as a running game
+has them open; what that game gave already is saved again only after its next start.
 
 ## The log
 

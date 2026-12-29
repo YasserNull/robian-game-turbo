@@ -123,7 +123,13 @@ Version catalog at `gradle/libs.versions.toml` — always add new deps there.
   the app exports it as a zip. It is called from RenderLog's wrappers; a new function that carries shaders goes into
   `SHADERS` in `tools/render_log/generate.py`.
 - `engine/shadermods` changes a game's shaders as the player's mods say, in the same wrappers (`MODS` there). The app
-  makes one file of each mod for it (`core/shaders/ShaderPlan.kt`); the two must agree on the format.
+  makes one file of each mod for it (`core/shaders/ShaderPlan.kt`); the two must agree on the format, which the tests of
+  both check on `tests/device/shadermods/example`.
+- The Shaders section (`ui/components/ShaderModsSettings.kt`) is one for a game's settings and the in-game menu, behind
+  `ShaderModsHost`. A mod is data from strangers: `ShaderPackage` takes only what it knows and refuses native and compiled
+  code, sources outside GitHub and GitLab, and mods of other games. What an author may write is in `docs/shader-mods.md`.
+- Only an activity gets a file from the phone's picker, and the menu has none: `PickFileActivity`, one in the app and one in
+  `tools/apk_patch/java` for a patched game. The work itself is in `ShaderJobs`, which goes on when the menu closes.
 - `CpuTuning` changes the CPU with root while a game runs and puts the phone's own settings back after it.
 
 ## Git
