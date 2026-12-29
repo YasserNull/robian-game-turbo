@@ -5,6 +5,7 @@
 // passes per frame. The order of a frame's passes is RenderLogVulkanMap's.
 #include "internal.h"
 #include "vulkan_map.h"
+#include "../shader_hash.h"
 #include <vulkan/vulkan.h>
 #include <algorithm>
 #include <string>
@@ -113,10 +114,8 @@ void after_vkCreateFramebuffer(VkResult result, VkDevice, const VkFramebufferCre
 void after_vkCreateShaderModule(VkResult result, VkDevice, const VkShaderModuleCreateInfo* info,
                                 const VkAllocationCallbacks*, VkShaderModule* module) {
     if (result != VK_SUCCESS || !info || !module) return;
-    // FNV-1a of the SPIR-V, so the same shader can be recognised across runs.
-    uint64_t hash = 1469598103934665603ull;
-    const auto* bytes = reinterpret_cast<const unsigned char*>(info->pCode);
-    for (size_t i = 0; bytes && i < info->codeSize; ++i) hash = (hash ^ bytes[i]) * 1099511628211ull;
+    // So the same shader can be recognised across runs, and found among the files ShaderDump writes.
+    const uint64_t hash = engine::shaderHash(info->pCode, info->codeSize);
     emitf("vk shader module %llx %zu bytes spirv hash %016llx", id(*module), info->codeSize, (unsigned long long)hash);
 }
 void after_vkCreateGraphicsPipelines(VkResult result, VkDevice, VkPipelineCache, uint32_t count,
