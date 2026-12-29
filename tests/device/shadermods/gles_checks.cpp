@@ -434,6 +434,7 @@ std::string sunMap(const Gles& gl) {
     const Target target(gl, 128, 128, GL_DEPTH_COMPONENT24, 0);
     gl.glEnable_(GL_DEPTH_TEST);
     gl.glViewport_(0, 0, 128, 128);
+    int presents = 0;
     const auto frame = [&](float x, float facing, float light) {
         gl.glClearColor_(0, 0, 0, 1);
         gl.glClear_(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -454,6 +455,13 @@ std::string sunMap(const Gles& gl) {
         gl.glUseProgram_(sky);
         gl.glUniform4fv_(gl.glGetUniformLocation_(sky, "camera"), 4, camera);
         gl.glUseProgram_(interface_);
+        // A present that turns in the interface, with the same shader: its own camera, flat or not, and no world.
+        gl.glClear_(GL_DEPTH_BUFFER_BIT);
+        gl.glUseProgram_(scene);
+        const float flat[16] = {0.01f, 0, 0, 0, 0, 0.01f, 0, 0, 0, 0, -0.01f, 0, 0, 0, 0, 1};
+        const float near[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, a, -1, -900, -900, b, 0};
+        gl.glUniform4fv_(gl.glGetUniformLocation_(scene, "camera"), 4, ++presents % 2 ? flat : near);
+        gl.glDrawArrays_(GL_TRIANGLES, 0, 3);
         robian::shader_mods::frame();
         const GLenum error = gl.glGetError_();
         return text(pixel[0], pixel[1], pixel[2]) + (error ? " error " + std::to_string(error) : "");
@@ -592,7 +600,7 @@ std::vector<TestMod> glesMods() {
                      " float first = texture(robian_SunMap, on.xy).r;"
                      " color = on.w < 0.5 ? vec4(0, 0, 1, 1) :"
                      " first < on.z - 1.0 / 16384.0 ? vec4(1, 0, 0, 1) : vec4(0, 1, 0, 1); if (light.w > 5.0) color = vec4(0.5);"
-                     " if (on.w > 0.5 && robian_last_camera[2].z == 0.0) color = vec4(1);",
+                     " if (on.w > 0.5 && (robian_last_camera[2].z == 0.0 || abs(robian_last_camera[0].x) < 0.5)) color = vec4(1);",
                      "//robian-sun-map camera sun 1.5\n"
                      "uniform highp sampler2D robian_SunMap;\nuniform mat4 robian_SunMatrix;\n"
                      "uniform vec4 robian_last_camera[4];\nin vec3 at;\nin vec4 light;\n"))

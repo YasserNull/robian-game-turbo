@@ -370,10 +370,12 @@ struct Scene {
     GLint width = 0, height = 0;
     bool pending = false;       // something that reads the scene drew, and no picture was taken since
     std::vector<Program> drew;  // those that did, the last one first
-    unsigned frame = 0;         // this thread's: Android's own drawing has frames too
+    int uses = 0;               // how often, and in the picture that was taken last
+    float usesTaken = 0;
+    unsigned frame = 0;  // this thread's: Android's own drawing has frames too
     unsigned generation = 0, taken = 0;
     unsigned news = 0;  // counts what the uniforms of a program may have missed
-    bool fresh = false;
+    bool fresh = false, toldSmall = false;
     std::map<std::string, std::vector<float>> values;  // of the uniforms <name>
     SunMap sunMap;
 };
@@ -672,7 +674,7 @@ void drawSunMap(Scene& scene, Program from, const Info& info) {
         gl().viewport(0, 0, kSunSize, kSunSize);
         gl().bindVertexArray(map.vertices);
         // Half of the frames are enough for what stands still.
-        if (scene.generation % 2 || !map.filled) addHeights(scene, forward, back, eye, info.above);
+        if (scene.frame % 2 || !map.filled) addHeights(scene, forward, back, eye, info.above);
         if (up) makeShade(scene, sun);
     }
     gl().useProgram(GLuint(program));
@@ -680,6 +682,14 @@ void drawSunMap(Scene& scene, Program from, const Info& info) {
     gl().depthFunc(GLenum(function));
     gl().depthMask(GLboolean(mask));
     gl().viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+}
+
+// Whether |info|'s matrix in |program| is of a camera without perspective.
+bool flatCamera(Program program, const Info& info) {
+    if (info.matrix.empty()) return false;
+    float view[16] = {};
+    for (size_t i = 0; i < info.matrix.size(); ++i) gl().getUniformfv(program, info.matrix[i], view + 4 * i);
+    return view[3] == 0 && view[7] == 0 && view[11] == 0;
 }
 
 // Takes the picture and the depth out of the framebuffer the game draws to.
@@ -695,6 +705,8 @@ void take() {
             if (const auto found = gInfos.find(program); found != gInfos.end()) drew.emplace_back(*found);
     }
     scene.drew.clear();
+    const int uses = scene.uses;
+    scene.uses = 0;
     std::stable_partition(drew.begin(), drew.end(), [](const auto& one) { return !one.second.matrix.empty(); });
     if (drew.empty()) return;
     const Own own;
@@ -708,6 +720,17 @@ void take() {
     if (known && scene.frame - scene.taken < 30 &&
         (long long)width * height * 10 < (long long)scene.width * scene.height * 8)
         return;
+    // Something of the interface drawn as the world is, a present or a map, after the world and with a camera of its
+    // own. In place of the world it would leave nothing to mirror and no shadows.
+    if (known && scene.frame - scene.taken < 30 &&
+        (float(uses) * 1.5f <= scene.usesTaken || flatCamera(drew.front().first, drew.front().second))) {
+        scene.usesTaken *= 0.98f;  // a view with less in it is the world again after some frames
+        if (!scene.toldSmall)
+            log(ANDROID_LOG_INFO, "scene: leaves out a small picture after the world's (%d uses, not %.0f)", uses,
+                scene.usesTaken);
+        scene.toldSmall = true;
+        return;
+    }
 
     const GLint read = integer(GL_READ_FRAMEBUFFER_BINDING), draw = integer(GL_DRAW_FRAMEBUFFER_BINDING),
                 active = integer(GL_ACTIVE_TEXTURE);
@@ -757,6 +780,7 @@ void take() {
         ++scene.generation;
         ++scene.news;
         scene.taken = scene.frame;
+        scene.usesTaken = float(uses);
         scene.fresh = true;
         drawSunMap(scene, drew.front().first, drew.front().second);
         if (scene.sunMap.points) {
@@ -880,6 +904,7 @@ void used(Program program) {
         ++scene.news;
     }
     scene.pending = scene.usable;
+    ++scene.uses;
     if (scene.pending && (scene.drew.empty() || scene.drew.front() != program)) {
         scene.drew.erase(std::remove(scene.drew.begin(), scene.drew.end(), program), scene.drew.end());
         scene.drew.insert(scene.drew.begin(), program);

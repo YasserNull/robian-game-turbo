@@ -71,6 +71,9 @@ A file that is not exactly this is left out whole, with a line in the log.
 - **The texture units are the last three.** Games count from the first, and the binding stays from frame to frame.
 - **Uniforms go in as the game uses a program**, once a frame each, because the program is in use then.
 - **A smaller camera** (mirror, map) takes no picture while a larger one does.
+- **One picture a frame is the world's.** Things of the interface drawn with the world's shaders come after it with a
+  camera of their own. A picture with a flat camera, or with far fewer uses of the mods' shaders than the last one, is
+  left out.
 - **The map of the sun is made of points of the depth**, every other frame, not by drawing the game's objects again. That
   needs nothing of how a game draws, costs the same in every scene, and keeps what left the picture, which a second pass
   over the frame's own draws would not have: the game does not draw what the camera cannot see. It starts over when the
