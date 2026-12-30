@@ -1,15 +1,15 @@
 # Screen recorder
 
-The app's own recorder, in two modes (`VIRTUAL_RECORDER_MODE`): every frame of the game, which
-this folder records, or the whole screen, which the app records itself through Android's screen
-capture (`core/recorder/ScreenRecorder.kt`) at the display's rate, with the floating menu and other
-apps in it. The engine does nothing in the second mode, and the second mode is what is recorded
-anywhere the engine cannot: outside a game, and in a patched game, whose profile is in its own data.
+The app's own recorder. Every recording has the whole phone, which the app records through
+Android's screen capture (`core/recorder/ScreenRecorder.kt`) at the display's rate, with the
+status bar, the floating menu and other apps in it. In front of a game of the virtual environment
+or the module, this folder records the game too: every frame the presenter shows, the generated
+ones too, so 240 or 300 fps are all kept, above the display's rate. A patched game keeps its
+profile in its own data, so only its screen is recorded.
 
-In the first mode the recorder takes every frame the presenter shows, the generated
-ones too, so a recording at 240 or 300 fps keeps them all. Frame blending down to
-the rate a video site plays (60 fps, say) is done by the app after the recording
-stops, where it has as long as it needs.
+After the recording stops the app puts the game's frames into the screen's
+(`ScreenComposer`), then blends them down to the rate a video site plays (60 fps,
+say), where it has as long as it needs.
 
 ## In the engine
 
@@ -19,7 +19,8 @@ stops, where it has as long as it needs.
   Vulkan games, in the virtual environment, a patched game and the module, are all
   recorded at the same point: `Session::present()` and each extra shown by the
   part loop (`framegen/output.cpp`, `framegen/show.cpp`). The window is chosen
-  when the game makes its surface, so turning the recorder on needs a game restart.
+  when the game makes its surface, so the app turns it on in every game's profile
+  before the game starts.
 - **Copy.** Each shown frame is blitted on the GPU into one of six
   `AHardwareBuffer`s, with a fence. The game never waits for the encoder, on
   the CPU or on the GPU: a buffer the encoder still reads is skipped (its fence
@@ -55,7 +56,8 @@ camera, recorded beside it on the phone's own clock.
   in the virtual environment, and `/data/user/<u>/<package>/files/robian/recordings`
   in the module, which the app copies out as root and deletes.
 - `meta` holds the start time, size, frame counts and one `part=` line per part;
-  `done` appears once the files are closed.
+  `done` appears once the files are closed. The screen's part is laid out the same
+  way in `screen/` inside the recording's folder.
 
 ## In the app
 
@@ -63,9 +65,12 @@ camera, recorded beside it on the phone's own clock.
 one set for the whole app in `files/recorder/settings.properties`, set in the app's
 settings; what the engine reads is copied into every game's profile, and into a game's
 again before it starts), `RecorderControl` (start, stop, pause, mute, countdown, limits,
-leaving the game), `RecordingFinisher` (sound, `FrameBlender`, `PictureInPicture` for the
-front camera, `mergeTracks`, `RecordingOutput` to the chosen folder or Movies), run by
-`RecordingService`. A recording starts from the app's settings, the home screen's
+leaving the game), `RecordingFinisher` (sound, `ScreenComposer`, `FrameBlender`,
+`PictureInPicture` for the front camera, `mergeTracks`, `RecordingOutput` to the chosen
+folder or Movies), run by `RecordingService`. The screen's recording is the master: its
+clock is the video's, and the engine's times are put on it from the two `start_ns`
+(CLOCK_MONOTONIC) and each one's pauses (`RecordingMeta.timeOn`). The game's sound is the
+engine's where it recorded the game, so the screen then takes no sound of its own. A recording starts from the app's settings, the home screen's
 button, the Quick Settings tile (`ScreenRecorderTileService`, always active, with the app
 open or not) and stops from them or the notification. `RecordingService` keeps the
 recording's notification with its controls and its time (a live update on Android 16),
@@ -75,6 +80,14 @@ goes to the service at once, while its question is still in front: a foreground 
 later, from the background, could be refused. While a recording runs the floating icon
 stays over other apps: a tap shows pause, mute and stop around it, two quick taps open
 the menu in the game.
+
+`ScreenComposer` makes a frame at each frame of either recording. Each screen frame is
+held against the game's last four frames in blocks of 8 pixels: the frame the screen
+shows is among them, a little earlier. A block like one of them shows the game, and the
+game's newest frame is used there, at its full rate; a block like none of them has
+something over the game, and the screen's frame is used there, a block more around it.
+With no game frame in the last 100 ms (the game is behind another app, or closed), or a
+game of another shape than the screen, the screen's frame is used as it is.
 
 `FrameBlender` makes each output frame the average of the frames shown in its
 shutter window, weighted by how long each was on screen, in linear light where
