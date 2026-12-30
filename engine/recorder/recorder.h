@@ -13,6 +13,9 @@ enum Codec { CodecHevc, CodecAvc, CodecAv1 };
 // What the profile says (VIRTUAL_RECORDER_*, read in screen/config.cpp).
 struct Settings {
     bool enabled = false;      // VIRTUAL_RECORDER: frames pass through the presenter
+    // VIRTUAL_RECORDER_MODE=screen: the app records the whole screen itself,
+    // and the engine neither redirects windows nor records.
+    bool screen = false;
     // VIRTUAL_RECORDER_SESSION: the recording asked for, or empty to stop it.
     // Without the key (a profile read while the app rewrote it) the session
     // stays as it was: only an empty value stops a recording.
@@ -36,7 +39,7 @@ struct Settings {
     // profiles, or the game's own data in the module (screen/config.cpp).
     std::string folder;
     bool operator==(const Settings& other) const {
-        return enabled == other.enabled && session == other.session && captureFps == other.captureFps &&
+        return enabled == other.enabled && screen == other.screen && session == other.session && captureFps == other.captureFps &&
                resolution == other.resolution && codec == other.codec && bitrateMbps == other.bitrateMbps &&
                quality == other.quality &&
                constantBitrate == other.constantBitrate && keyframeSeconds == other.keyframeSeconds && encodeLimit == other.encodeLimit &&

@@ -125,7 +125,9 @@ internal fun hudSection(menu: MenuActions) = overlayCounterSettings(menu.host.va
  */
 @Composable
 internal fun recorderSection(menu: MenuActions) {
-    if (RecorderSettings.enabled(menu.host.values)) {
+    // A patched game has no screen recording of the app's: only its own frames.
+    val screenAvailable = !menu.host.patched
+    if (RecorderSettings.enabled(menu.host.values) && (screenAvailable || !RecorderSettings.screenMode(menu.host.values))) {
         val running = RecorderControl.running?.takeIf { it.game == menu.host.game }
         if (running != null || RecorderControl.countdown > 0) stopRecordingButton(menu) else startRecordingButton(menu)
         if (running != null) recordingControls(menu)
@@ -134,6 +136,7 @@ internal fun recorderSection(menu: MenuActions) {
         values = menu.host.values,
         onSettingChange = { key, value -> menu.save(key, value) },
         askText = { title, current, onDone -> menu.askText(title, current, onDone) },
+        screenAvailable = screenAvailable,
     )
 }
 

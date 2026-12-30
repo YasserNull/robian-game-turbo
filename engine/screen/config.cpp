@@ -122,6 +122,8 @@ static int positiveSetting(const std::string& value, int highest) {
 static void readRecorderSetting(robian::recorder::Settings& recorder, const std::string& key, const std::string& value) {
     if (key == "VIRTUAL_RECORDER")
         recorder.enabled = value == "true";
+    else if (key == "VIRTUAL_RECORDER_MODE")
+        recorder.screen = value == "screen";
     else if (key == "VIRTUAL_RECORDER_SESSION") {
         recorder.session = value;
         recorder.hasSession = true;

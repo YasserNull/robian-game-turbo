@@ -8,7 +8,7 @@ package com.yassernull.robiangameturbo.core.recorder
  * refresh for. After a recording the app blends them down to [OUTPUT_FPS_KEY] (frame blending)
  * and saves the video.
  *
- * Read by the engine (engine/screen/config.cpp): [KEY], [SESSION_KEY], [CAPTURE_FPS_KEY],
+ * Read by the engine (engine/screen/config.cpp): [KEY], [SESSION_KEY], [MODE_KEY], [CAPTURE_FPS_KEY],
  * [RESOLUTION_KEY], [CODEC_KEY], [QUALITY_KEY], [BITRATE_KEY], [BITRATE_MODE_KEY], [KEYFRAME_KEY], [ENCODE_LIMIT_KEY],
  * [AUDIO_KEY], [PAUSED_KEY], [MUTE_GAME_KEY], [LIMIT_MB_KEY] and [LIMIT_MINUTES_KEY]. The rest is the app's, for the blending and
  * the saved file.
@@ -21,6 +21,16 @@ object RecorderSettings {
     const val SESSION_KEY = "VIRTUAL_RECORDER_SESSION"
 
     const val CAPTURE_FPS_KEY = "VIRTUAL_RECORDER_CAPTURE_FPS"
+    /**
+     * What is recorded: [GAME_MODE], every frame the engine shows or generates, in the game only; or
+     * [SCREEN_MODE], the whole screen as Android shows it (the floating menu and other apps too), at
+     * the display's rate. The engine records nothing in [SCREEN_MODE].
+     */
+    const val MODE_KEY = "VIRTUAL_RECORDER_MODE"
+    const val GAME_MODE = "game_frames"
+    const val SCREEN_MODE = "screen"
+    val modeOptions = listOf(GAME_MODE, SCREEN_MODE)
+
     const val RESOLUTION_KEY = "VIRTUAL_RECORDER_RESOLUTION"
     const val CODEC_KEY = "VIRTUAL_RECORDER_CODEC"
 
@@ -123,6 +133,8 @@ object RecorderSettings {
 
     fun enabled(values: Map<String, String>): Boolean = values[KEY]?.trim().toBoolean()
 
+    fun screenMode(values: Map<String, String>): Boolean = values[MODE_KEY]?.trim() == SCREEN_MODE
+
     /** 0 for every frame, otherwise the most frames a second recorded. */
     fun captureFps(value: String?): Int = positive(value, MAX_CAPTURE_FPS) ?: 0
 
@@ -142,6 +154,15 @@ object RecorderSettings {
     fun bitrateMbps(value: String?): Int = positive(value, MAX_BITRATE_MBPS) ?: 0
 
     fun quality(value: String?): String = value?.trim()?.takeIf { it in qualityOptions } ?: HIGH
+
+    /** The share of the bitrate the size and the rate call for (engine/screen/config.cpp), 0 for Custom. */
+    fun qualityFactor(value: String?): Float = when (quality(value)) {
+        LOW -> .5f
+        MEDIUM -> 1f
+        ULTRA -> 2.5f
+        CUSTOM -> 0f
+        else -> 1.6f
+    }
 
     fun keyframeSeconds(value: String?): Int = value?.trim()?.toIntOrNull()?.coerceIn(1, 10) ?: 1
 

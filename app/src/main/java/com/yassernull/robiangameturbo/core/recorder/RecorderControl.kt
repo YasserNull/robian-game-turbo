@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
  */
 object RecorderControl {
     /** The recording running now. */
-    class Running(val game: String, val id: String, val startedAt: Long, val host: RecorderHost, val audio: String) {
+    class Running(val game: String, val id: String, val startedAt: Long, val host: RecorderHost, val audio: String, val screen: Boolean = false) {
         val withMic: Boolean get() = audio == RecorderSettings.MIC || audio == RecorderSettings.BOTH
         val withGame: Boolean get() = audio == RecorderSettings.INTERNAL || audio == RecorderSettings.BOTH
     }
@@ -107,19 +107,24 @@ object RecorderControl {
             }
             countdown = 0
             val id = System.currentTimeMillis().toString()
-            writeAppConfig(context, game, mapOf(RecorderSettings.SESSION_KEY to id, RecorderSettings.PAUSED_KEY to "false", RecorderSettings.MUTE_GAME_KEY to "false"))
-            val started = SystemClock.elapsedRealtime()
-            running = Running(game, id, started, host, RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY]))
+            // The whole screen is the app's to record; the engine records only in game mode, from the session.
+            val screen = RecorderSettings.screenMode(values) && host != RecorderHost.PATCHED
+            val controls = mapOf(RecorderSettings.PAUSED_KEY to "false", RecorderSettings.MUTE_GAME_KEY to "false")
+            writeAppConfig(context, game, if (screen) controls else controls + (RecorderSettings.SESSION_KEY to id))
+            running = Running(game, id, SystemClock.elapsedRealtime(), host, RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY]), screen)
             elapsedMs = 0
             clearControls()
             if (host != RecorderHost.PATCHED) ScreenRecorderTileService.refresh(context)
-            RecordingFiles.started(context, game, id, host)
+            RecordingFiles.started(context, game, id, host, screen)
             val limit = RecorderSettings.limitMinutes(values[RecorderSettings.LIMIT_MINUTES_KEY]) * 60_000L
+            val limitBytes = RecorderSettings.limitMb(values[RecorderSettings.LIMIT_MB_KEY]) * 1024L * 1024L
             while (isActive && running?.id == id) {
                 delay(1_000)
-                elapsedMs = recordedMs(started)
-                // The engine stopped by itself: a size limit, a full disk, an encoder that failed.
-                if ((limit > 0 && elapsedMs >= limit) || RecordingFiles.ended(context, host, id)) {
+                elapsedMs = recordedMsNow()
+                // The engine stopped by itself: a size limit, a full disk, an encoder that failed. The
+                // whole screen's size is watched here.
+                val tooLarge = screen && limitBytes > 0 && RecordingFiles.recordedBytes(context, id) >= limitBytes
+                if ((limit > 0 && elapsedMs >= limit) || tooLarge || RecordingFiles.ended(context, host, id)) {
                     stop(context)
                 }
             }
@@ -141,6 +146,32 @@ object RecorderControl {
         }
     }
 
+    /** Android let the whole screen be recorded: the time runs from now. */
+    fun screenStarted() {
+        val current = running ?: return
+        running = Running(current.game, current.id, SystemClock.elapsedRealtime(), current.host, current.audio, current.screen)
+        elapsedMs = 0
+    }
+
+    /** Android was not let record the screen, or could not: nothing was recorded, so nothing is saved. */
+    fun cancel(context: Context) {
+        scope.launch {
+            val current = running ?: return@launch
+            job?.cancel()
+            job = null
+            running = null
+            elapsedMs = 0
+            clearControls()
+            if (current.host != RecorderHost.PATCHED) ScreenRecorderTileService.refresh(context)
+            RecordingFiles.cancelled(context, current.id)
+        }
+    }
+
+    /** The screen's recording was ended by Android (its own Stop, the screen locked): it is saved as with Stop. */
+    fun stopFromSystem(context: Context) {
+        scope.launch { if (running?.screen == true) stop(context) }
+    }
+
     /** Pauses the running recording, or resumes it. */
     fun togglePause(context: Context) {
         val current = running ?: return
@@ -154,6 +185,7 @@ object RecorderControl {
         paused = !paused
         elapsedMs = recordedMs(current.startedAt)
         writeAppConfig(context, current.game, mapOf(RecorderSettings.PAUSED_KEY to paused.toString()))
+        if (current.screen) RecordingFiles.setScreenPaused(paused)
         RecordingFiles.controlsChanged(current.host)
     }
 
@@ -170,6 +202,7 @@ object RecorderControl {
         val current = running ?: return
         gameMuted = !gameMuted
         writeAppConfig(context, current.game, mapOf(RecorderSettings.MUTE_GAME_KEY to gameMuted.toString()))
+        if (current.screen) RecordingFiles.setScreenGameMuted(gameMuted)
         RecordingFiles.controlsChanged(current.host)
     }
 

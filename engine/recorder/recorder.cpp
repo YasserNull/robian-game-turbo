@@ -209,9 +209,10 @@ void configure(const Settings& read) {
     settings.hasSession = true;
     if (settings == gSettings) return;
     gSettings = settings;
-    gWanted.store(settings.enabled, std::memory_order_relaxed);
+    const bool engineRecords = settings.enabled && !settings.screen;
+    gWanted.store(engineRecords, std::memory_order_relaxed);
     // In place before the game opens its sound, so its streams are seen from the start.
-    if (settings.enabled && settings.internalAudio) installAudioTaps();
+    if (engineRecords && settings.internalAudio) installAudioTaps();
     std::shared_ptr<Recording> running = std::atomic_load(&gRecording);
     if (running && running->id != settings.session) stopLocked("stopped");
     if (running && running->id == settings.session) {
@@ -226,7 +227,7 @@ void configure(const Settings& read) {
     }
     // Settings can arrive before the folder is known (the profile is read before its path is
     // set), so the session is only spent once the recorder is on and has a folder to write to.
-    if (!settings.enabled || settings.folder.empty()) return;
+    if (!engineRecords || settings.folder.empty()) return;
     gSeen.insert(settings.session);
     startLocked(settings);
 }

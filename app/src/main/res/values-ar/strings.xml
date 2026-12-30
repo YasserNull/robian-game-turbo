@@ -447,4 +447,10 @@
     <string name="recorder_notification_paused">التسجيل موقوف مؤقتًا</string>
     <string name="recorder_notification_saving_note">يكمل حتى لو قفلت التطبيق.</string>
     <string name="recorder_stop_short">إيقاف</string>
+    <string name="recorder_mode">وش يسجل</string>
+    <string name="option_game_frames">كل إطارات اللعبة</string>
+    <string name="option_screen">الشاشة كاملة</string>
+    <string name="recorder_mode_game_note">كل إطار يعرضه المحرك أو يولده، حتى فوق معدل الشاشة. اللعبة بس: القائمة العائمة والتطبيقات الثانية ما تطلع فيه. شغّل المسجل قبل ما تبدأ اللعبة.</string>
+    <string name="recorder_mode_screen_note">كل شي على الشاشة، حتى القائمة العائمة والتطبيقات الثانية، بمعدل الشاشة نفسه. أندرويد يسألك قبل كل تسجيل.</string>
+    <string name="recorder_mode_screen_patched">اللعبة المعدّلة تسجل إطاراتها بس: اختر كل إطارات اللعبة عشان تسجلها.</string>
 </resources>

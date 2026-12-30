@@ -105,6 +105,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
@@ -174,6 +175,13 @@
             android:screenOrientation="sensorLandscape"
             android:exported="false"
             android:theme="@style/Theme.RobianGameTurbo" />
+        <!-- Android's question to record the whole screen, over the game: no screen of its own. -->
+        <activity
+            android:name=".ui.activities.screenCapture.ScreenCaptureActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service
             android:name=".services.VirtualOverlayService"
             android:exported="false"
@@ -195,7 +203,7 @@
         <service
             android:name=".services.RecordingService"
             android:exported="false"
-            android:foregroundServiceType="microphone|mediaProcessing|dataSync" />
+            android:foregroundServiceType="microphone|mediaProcessing|dataSync|mediaProjection" />
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

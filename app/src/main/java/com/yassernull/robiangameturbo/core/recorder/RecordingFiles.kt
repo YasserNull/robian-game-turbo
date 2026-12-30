@@ -12,6 +12,7 @@ import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.managers.RootShell
 import com.yassernull.robiangameturbo.core.preferences.readAppConfig
 import com.yassernull.robiangameturbo.services.RecordingService
+import com.yassernull.robiangameturbo.ui.activities.screenCapture.ScreenCaptureActivity
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -71,10 +72,15 @@ object RecordingFiles {
     fun ended(context: Context, host: RecorderHost, id: String): Boolean = host != RecorderHost.MODULE && File(recording(context, id), DONE).isFile
 
     /** A recording started: the microphone when the game's settings ask for it, and its notification. */
-    fun started(context: Context, game: String, id: String, host: RecorderHost) {
+    fun started(context: Context, game: String, id: String, host: RecorderHost, screen: Boolean) {
         val values = values(context, game)
         val audio = RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY])
         val withMic = audio == RecorderSettings.MIC || audio == RecorderSettings.BOTH
+        if (screen) {
+            // Android asks first; the service starts once it is allowed.
+            ScreenCaptureActivity.open(context, game, id, withMic)
+            return
+        }
         if (host != RecorderHost.PATCHED) {
             RecordingService.started(context, game, id, withMic)
             return
@@ -86,6 +92,18 @@ object RecordingFiles {
             mic = MicRecorder(recording(context, id)).takeIf { it.start() }
         }
     }
+
+    /** Android was not let record the screen: what was made for the recording goes. */
+    fun cancelled(context: Context, id: String) {
+        if (id.matches(Regex("[0-9]+"))) recording(context, id).deleteRecursively()
+    }
+
+    /** The bytes the recording [id] wrote so far, where its files are this process's. */
+    fun recordedBytes(context: Context, id: String): Long = recording(context, id).listFiles().orEmpty().sumOf { it.length() }
+
+    fun setScreenPaused(paused: Boolean) = RecordingService.setScreenPaused(paused)
+
+    fun setScreenGameMuted(muted: Boolean) = RecordingService.setScreenGameMuted(muted)
 
     /** The microphone of the running recording is silent, or heard again. */
     fun setMicMuted(host: RecorderHost, muted: Boolean) {

@@ -49,6 +49,7 @@ fun recorderSettings(
     onPickFolder: (() -> Unit)? = null,
     onMicrophone: (() -> Unit)? = null,
     onTurnedOn: (() -> Unit)? = null,
+    screenAvailable: Boolean = true,
 ) {
     val context = LocalContext.current
     val on = RecorderSettings.enabled(values)
@@ -77,6 +78,11 @@ fun recorderSettings(
     }
     AnimatedVisibility(visible = on) {
         Column(Modifier.fillMaxWidth()) {
+            modeSettings(values, enabled, screenAvailable) { key, value ->
+                onSettingChange(key, value)
+                // Android takes the screen's sound only for an app that may use the microphone.
+                if (value == RecorderSettings.SCREEN_MODE && RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY]) != RecorderSettings.MUTE) onMicrophone?.invoke()
+            }
             captureSettings(values, codec, codecs, screenWidth, screenHeight, enabled, onSettingChange, askText, ::saveSize)
             blendingSettings(values, enabled, onSettingChange, askText)
             soundSettings(values, enabled) { key, value ->
@@ -100,6 +106,19 @@ fun recorderSettings(
             ) { onSettingChange(RecorderSettings.TIMER_KEY, it.toString()) }
         }
     }
+}
+
+@Composable
+private fun modeSettings(values: Map<String, String>, enabled: Boolean, screenAvailable: Boolean, onSettingChange: (String, String) -> Unit) {
+    val screen = RecorderSettings.screenMode(values)
+    choiceRow(
+        title = stringResource(R.string.recorder_mode),
+        options = RecorderSettings.modeOptions,
+        selected = if (screen) RecorderSettings.SCREEN_MODE else RecorderSettings.GAME_MODE,
+        enabled = enabled,
+        note = stringResource(if (screen) R.string.recorder_mode_screen_note else R.string.recorder_mode_game_note),
+    ) { onSettingChange(RecorderSettings.MODE_KEY, it) }
+    if (screen && !screenAvailable) settingNote(stringResource(R.string.recorder_mode_screen_patched))
 }
 
 @Composable
