@@ -1,6 +1,8 @@
 package com.yassernull.robiangameturbo.core.recorder
 
 import android.content.Context
+import com.yassernull.robiangameturbo.core.preferences.SelectedGames
+import com.yassernull.robiangameturbo.core.preferences.appConfigFile
 import com.yassernull.robiangameturbo.core.preferences.readAppConfig
 import com.yassernull.robiangameturbo.core.preferences.writeAppConfig
 import java.io.File
@@ -42,11 +44,15 @@ object RecorderConfig {
         if (changes.keys.any { it in ENGINE_KEYS }) thread(name = "RecorderSettings") { syncAll(app) }
     }
 
-    /** Every game's profile gets the recorder's settings, off the main thread. */
+    /**
+     * The profile of every game on the home screen gets the recorder's settings, off the main
+     * thread. Only a profile there already: the module joins a game that has one. The games come
+     * from the home screen's list, as the profiles' folder holds other files named by a package too.
+     */
     fun syncAll(context: Context) {
-        val folder = File(context.filesDir, "config")
         val values = values(context)
-        folder.listFiles().orEmpty().filter { isProfile(it) }.forEach { runCatching { sync(context, it.name, values) } }
+        val games = SelectedGames.read(context, context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE))
+        games.filter { appConfigFile(context, it).isFile }.forEach { runCatching { sync(context, it, values) } }
     }
 
     /** [game]'s profile gets the recorder's settings where they differ: before it starts, as it reads them then. */
@@ -63,10 +69,6 @@ object RecorderConfig {
         put(RecorderSettings.KEY, (!RecorderSettings.screenMode(values)).toString())
         for (key in ENGINE_KEYS) put(key, values[key])
     }
-
-    // A game's profile is named by its package; the counter's and the visibility files beside it are not.
-    private fun isProfile(file: File): Boolean =
-        file.isFile && file.name.matches(PACKAGE) && !file.name.startsWith("cpuinfo_") && !file.name.contains(".fps.") && !file.name.contains(".visible.") && !file.name.endsWith(".tmp")
 
     private val PACKAGE = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
 }
