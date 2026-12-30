@@ -400,7 +400,7 @@
     <string name="unit_ms_short" translatable="false">ms</string>
     <string name="section_recorder">Recorder</string>
     <string name="recorder_title">Screen recorder</string>
-    <string name="recorder_note">Records every frame the engine shows or generates, even those the screen has no refresh for. Turn it on before the game starts.</string>
+    <string name="recorder_note">Records the game with every frame it shows or generates, or the whole screen as you see it.</string>
     <string name="recorder_capture">Capture</string>
     <string name="recorder_capture_fps">Capture frame rate</string>
     <string name="recorder_capture_fps_note">Max keeps every frame that is shown or generated.</string>

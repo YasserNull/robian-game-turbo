@@ -1,6 +1,11 @@
 # Screen recorder
 
-The app's own recorder. It takes every frame the presenter shows, the generated
+The app's own recorder, in two modes (`VIRTUAL_RECORDER_MODE`): every frame of the game, which
+this folder records, or the whole screen, which the app records itself through Android's screen
+capture (`core/recorder/ScreenRecorder.kt`) at the display's rate, with the floating menu and other
+apps in it. The engine does nothing in the second mode.
+
+In the first mode the recorder takes every frame the presenter shows, the generated
 ones too, so a recording at 240 or 300 fps keeps them all. Frame blending down to
 the rate a video site plays (60 fps, say) is done by the app after the recording
 stops, where it has as long as it needs.
@@ -30,6 +35,14 @@ stops, where it has as long as it needs.
 - **Library calls.** Media and hardware buffer functions are looked up with
   `dlsym` (`media.h`), so the engine still loads on Android versions without them.
 
+## Pause and mute
+
+`VIRTUAL_RECORDER_PAUSED` and `VIRTUAL_RECORDER_MUTE_GAME` are written by the app's controls (menu,
+notification, the buttons around the floating icon). A recording's clock (`timeline.h`) leaves the
+paused time out: no frame or sound is taken then, and what follows moves back by it. The pauses go
+into `meta` as `pause=fromUs toUs` lines, which the app cuts from the microphone and the front
+camera, recorded beside it on the phone's own clock.
+
 ## Start, stop and folders
 
 - `VIRTUAL_RECORDER_SESSION=<epoch ms>` starts a recording, an empty value stops
@@ -45,10 +58,15 @@ stops, where it has as long as it needs.
 ## In the app
 
 `core/recorder/`: `RecorderSettings` (keys and options), `RecorderControl`
-(start, stop, countdown, limits), `RecordingFinisher` (sound, `FrameBlender`,
-`mergeTracks`, `RecordingOutput` to the chosen folder or Movies), run by
-`RecordingService` for the virtual environment and the module, and inside a
-patched game. `ScreenRecorderTileService` is the Quick Settings tile.
+(start, stop, pause, mute, countdown, limits, leaving the game), `RecordingFinisher`
+(sound, `FrameBlender`, `PictureInPicture` for the front camera, `mergeTracks`,
+`RecordingOutput` to the chosen folder or Movies), run by `RecordingService` for the
+virtual environment and the module, and inside a patched game. `RecordingService`
+keeps the recording's notification with its controls (a live update on Android 16),
+and a list of recordings to save (`files/recordings-to-save`), so one whose saving was
+cut off is saved the next time the app opens. `ScreenRecorderTileService` is the Quick
+Settings tile. While a recording runs the floating icon stays over other apps: a tap
+shows pause, mute and stop around it, two quick taps open the menu in the game.
 
 `FrameBlender` makes each output frame the average of the frames shown in its
 shutter window, weighted by how long each was on screen, in linear light where

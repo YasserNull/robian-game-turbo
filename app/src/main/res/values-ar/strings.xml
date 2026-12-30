@@ -374,7 +374,7 @@
     <string name="resolution_custom_size">مخصص · %1$d×%2$d</string>
     <string name="section_recorder">المسجل</string>
     <string name="recorder_title">مسجل الشاشة</string>
-    <string name="recorder_note">يسجل كل إطار يعرضه المحرك أو يولده، حتى اللي ما لها تحديث على الشاشة. شغّله قبل ما تبدأ اللعبة.</string>
+    <string name="recorder_note">يسجل اللعبة بكل إطار تعرضه أو تولده، أو الشاشة كاملة زي ما تشوفها.</string>
     <string name="recorder_capture">الالتقاط</string>
     <string name="recorder_capture_fps">معدل الالتقاط</string>
     <string name="recorder_capture_fps_note">الأقصى يحتفظ بكل إطار يُعرض أو يتولد.</string>
