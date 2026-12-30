@@ -86,9 +86,14 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
     private val menu by lazy { Menu() }
 
     // While a recording runs: a tap shows its buttons, two quick taps open the menu (in the game).
-    private val recordingButtons by lazy { RecordingButtons(this, window, owner.windowType, owner.windowToken, dp(BUBBLE_SIZE_DP)) { recordingTap() } }
+    private val recordingButtons by lazy {
+        RecordingButtons(this, window, owner.windowType, owner.windowToken, dp(BUBBLE_SIZE_DP), onIconTap = { recordingTap() }, onHidden = { recordingButtonsGone() })
+    }
     private val singleTap = Runnable { showRecordingButtons() }
     private var tapWaiting = false
+
+    // The icon moved in from an edge so that the buttons fit: they come once it is there, and it goes back after.
+    private var showButtonsLater: Runnable? = null
 
     // The game went behind another app while it records: the icon stays, over every app (not in a
     // patched game, whose windows are its own), until the recording ends.
@@ -311,15 +316,34 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
     private fun showRecordingButtons() {
         tapWaiting = false
         cancelPicture()
-        returnIcon()
+        showButtonsLater?.let(handler::removeCallbacks)
+        showButtonsLater = null
         if (recordingButtons.shown) {
             recordingButtons.hide()
             return
         }
         val screen = window.wholeScreen(owner.windowToken)
         val size = dp(BUBBLE_SIZE_DP)
-        val (x, y) = iconHome()
-        recordingButtons.show(x + size / 2, y + size / 2, screen.width, screen.height)
+        val (homeX, homeY) = iconHome()
+        // Where the buttons fit, worked out first: an icon at an edge moves in, then they come out.
+        val (centerX, centerY) = recordingButtons.place(homeX + size / 2, homeY + size / 2, screen.width, screen.height)
+        fadeIcon(1f, animate = true)
+        moveIconTo(centerX - size / 2, centerY - size / 2)
+        if (centerX == homeX + size / 2 && centerY == homeY + size / 2) {
+            recordingButtons.show(centerX, centerY, screen.width, screen.height)
+            return
+        }
+        val later = Runnable {
+            showButtonsLater = null
+            recordingButtons.show(centerX, centerY, screen.width, screen.height)
+        }
+        showButtonsLater = later
+        handler.postDelayed(later, BUBBLE_SNAP_MS)
+    }
+
+    // The buttons are put away: the icon goes back to where it was left, unless the menu opened.
+    private fun recordingButtonsGone() {
+        if (panel == null) returnIcon()
     }
 
     private fun removeBubble() {
@@ -693,7 +717,8 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         outsideGame = false
         handler.removeCallbacks(recordingWatch)
         handler.removeCallbacks(singleTap)
-        recordingButtons.hide(animate = false)
+        showButtonsLater?.let(handler::removeCallbacks)
+        recordingButtons.hide(animate = false, notify = false)
         // Last in the queue, after any settings still being applied.
         if (!owner.patched) inBackground { CpuTuning.restore(applicationContext) }
         background.shutdown()

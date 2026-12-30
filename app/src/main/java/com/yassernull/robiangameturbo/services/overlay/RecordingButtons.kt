@@ -39,6 +39,7 @@ internal class RecordingButtons(
     private val token: IBinder?,
     private val iconSize: Int,
     private val onIconTap: () -> Unit,
+    private val onHidden: () -> Unit,
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val hideLater = Runnable { hide() }
@@ -53,7 +54,7 @@ internal class RecordingButtons(
      * [screenWidth] x [screenHeight].
      */
     fun show(centerX: Int, centerY: Int, screenWidth: Int, screenHeight: Int) {
-        hide(animate = false)
+        hide(animate = false, notify = false)
         val running = RecorderControl.running ?: return
         homes.clear()
         val button = dp(BUTTON_DP)
@@ -138,6 +139,38 @@ internal class RecordingButtons(
         }
     }
 
+    /**
+     * Where the icon's middle has to be for the buttons, and the icon, to be wholly on a screen of
+     * [screenWidth] x [screenHeight]: where it is ([centerX], [centerY]), or moved in just enough.
+     */
+    fun place(centerX: Int, centerY: Int, screenWidth: Int, screenHeight: Int): Pair<Int, Int> {
+        val button = dp(BUTTON_DP)
+        val radius = dp(RADIUS_DP)
+        val gap = dp(EDGE_GAP_DP)
+        var x = centerX
+        var y = centerY
+        // Twice: the arc turns with the side of the screen the icon is on, which a move can change.
+        repeat(2) {
+            val toward = diagonal(x, y, screenWidth, screenHeight)
+            var left = x - iconSize / 2
+            var top = y - iconSize / 2
+            var right = x + iconSize / 2
+            var bottom = y + iconSize / 2
+            for (index in 0 until BUTTONS) {
+                val angle = toward + Math.toRadians(SPREAD_DEGREES * (index - (BUTTONS - 1) / 2.0))
+                val buttonX = (x + radius * cos(angle)).toInt()
+                val buttonY = (y + radius * sin(angle)).toInt()
+                left = minOf(left, buttonX - button / 2)
+                top = minOf(top, buttonY - button / 2)
+                right = maxOf(right, buttonX + button / 2)
+                bottom = maxOf(bottom, buttonY + button / 2)
+            }
+            x += maxOf(0, gap - left) - maxOf(0, right - (screenWidth - gap))
+            y += maxOf(0, gap - top) - maxOf(0, bottom - (screenHeight - gap))
+        }
+        return x to y
+    }
+
     // The diagonal from the icon toward the middle of the screen: down and right from the top left, and so on.
     private fun diagonal(centerX: Int, centerY: Int, screenWidth: Int, screenHeight: Int): Double {
         val right = centerX <= screenWidth / 2
@@ -145,11 +178,12 @@ internal class RecordingButtons(
         return atan2(if (down) 1.0 else -1.0, if (right) 1.0 else -1.0)
     }
 
-    /** Puts them away, back into the icon; at once without [animate]. */
-    fun hide(animate: Boolean = true) {
+    /** Puts them away, back into the icon; at once without [animate]. [onHidden] is told, unless not to [notify]. */
+    fun hide(animate: Boolean = true, notify: Boolean = true) {
         handler.removeCallbacks(hideLater)
         val root = view as? FrameLayout ?: return
         view = null
+        if (notify) onHidden()
         if (!animate) {
             runCatching { window.removeView(root) }
             return
@@ -172,6 +206,8 @@ internal class RecordingButtons(
         const val BUTTON_DP = 44
         const val RADIUS_DP = 64
         const val SPREAD_DEGREES = 45.0
+        const val BUTTONS = 3
+        const val EDGE_GAP_DP = 8
         const val SHOWN_MS = 4_000L
         const val SHOW_MS = 220L
         const val HIDE_MS = 150L
