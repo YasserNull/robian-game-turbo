@@ -89,6 +89,7 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
             trusted = flags == TRUSTED_FLAGS
             if (trusted) refusal = null
             val id = made.display.displayId
+            keyboardOnPhone(id)
             Log.i(TAG, "Screen $id: ${width}x$height/$dpi, ${if (trusted) "trusted" else "plain"}, flags 0x${wanted.toString(16)}")
             return id
         }
@@ -203,6 +204,22 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
         GameDisplayCodes.FAILED
     }
 
+    /**
+     * The keyboard the game asks for opens on the phone's screen, over the app's view, and types
+     * into the game (IWindowManager.setDisplayImePolicy, FALLBACK_DISPLAY). Without it, the game
+     * keeps Android's choice.
+     */
+    @SuppressLint("PrivateApi")
+    private fun keyboardOnPhone(displayId: Int) {
+        try {
+            val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, Context.WINDOW_SERVICE) as IBinder
+            val manager = Class.forName("android.view.IWindowManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+            manager.javaClass.getMethod("setDisplayImePolicy", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(manager, displayId, IME_ON_PHONE)
+        } catch (error: ReflectiveOperationException) {
+            Log.w(TAG, "The keyboard stays where Android puts it", error)
+        }
+    }
+
     /** DisplayManager tied to [shell], so Android takes the shell package as the caller's. */
     private fun displayManager(): DisplayManager? {
         val context = shell ?: return null
@@ -240,6 +257,7 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
         private const val SHELL_PACKAGE = "com.android.shell"
         private const val USER_CURRENT = -2
         private const val INJECT_ASYNC = 0
+        private const val IME_ON_PHONE = 1 // WindowManager.DISPLAY_IME_POLICY_FALLBACK_DISPLAY
 
         // DisplayManager.VIRTUAL_DISPLAY_FLAG_*; the hidden ones as frameworks/base main defines them.
         private const val FLAG_PUBLIC = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC
