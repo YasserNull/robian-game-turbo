@@ -1,25 +1,8 @@
 // The settings of each section of the in-game menu
 package com.yassernull.robiangameturbo.ui.menu
 
-import android.text.format.DateUtils
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -32,13 +15,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.graphics.Msaa
 import com.yassernull.robiangameturbo.core.graphics.TextureQuality
 import com.yassernull.robiangameturbo.core.graphics.Upscaler
-import com.yassernull.robiangameturbo.core.recorder.RecorderControl
-import com.yassernull.robiangameturbo.core.recorder.RecorderSettings
 import com.yassernull.robiangameturbo.data.models.customDevicePropKeys
 import com.yassernull.robiangameturbo.data.models.loadGpuConfigOptions
 import com.yassernull.robiangameturbo.data.models.loadScreenOptions
@@ -57,7 +37,6 @@ import com.yassernull.robiangameturbo.ui.components.gamePartSwitches
 import com.yassernull.robiangameturbo.ui.components.hookSwitches
 import com.yassernull.robiangameturbo.ui.components.injectionNote
 import com.yassernull.robiangameturbo.ui.components.overlayCounterSettings
-import com.yassernull.robiangameturbo.ui.components.recorderSettings
 import com.yassernull.robiangameturbo.ui.components.recordingSwitches
 import com.yassernull.robiangameturbo.ui.components.repathLogButton
 import com.yassernull.robiangameturbo.ui.components.resolutionReduced
@@ -118,83 +97,6 @@ internal fun screenSection(menu: MenuActions) {
 /** What shows over the game, like the frame counter. */
 @Composable
 internal fun hudSection(menu: MenuActions) = overlayCounterSettings(menu.host.values) { menu.save(it) }
-
-/**
- * The screen recorder: its start or stop button while it is on, and its settings. A window of its
- * own cannot open the folder picker: that is in the game's settings.
- */
-@Composable
-internal fun recorderSection(menu: MenuActions) {
-    // A patched game has no screen recording of the app's: only its own frames.
-    val screenAvailable = !menu.host.patched
-    if (RecorderSettings.enabled(menu.host.values) && (screenAvailable || !RecorderSettings.screenMode(menu.host.values))) {
-        val running = RecorderControl.running?.takeIf { it.game == menu.host.game }
-        if (running != null || RecorderControl.countdown > 0) stopRecordingButton(menu) else startRecordingButton(menu)
-        if (running != null) recordingControls(menu)
-    }
-    recorderSettings(
-        values = menu.host.values,
-        onSettingChange = { key, value -> menu.save(key, value) },
-        askText = { title, current, onDone -> menu.askText(title, current, onDone) },
-        screenAvailable = screenAvailable,
-    )
-}
-
-@Composable
-private fun startRecordingButton(menu: MenuActions) = Button(
-    onClick = { menu.host.toggleRecording() },
-    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-) {
-    Icon(Icons.Default.FiberManualRecord, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-    Text(stringResource(R.string.recorder_start))
-}
-
-/** Pause, and the two mutes where that sound is recorded. */
-@Composable
-private fun recordingControls(menu: MenuActions) {
-    val context = LocalContext.current
-    val audio = RecorderSettings.audio(menu.host.values[RecorderSettings.AUDIO_KEY])
-    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val paused = RecorderControl.paused
-        OutlinedButton(onClick = { RecorderControl.togglePause(context) }, modifier = Modifier.weight(1f)) {
-            Icon(if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-            Text(stringResource(if (paused) R.string.recorder_resume else R.string.recorder_pause), maxLines = 1)
-        }
-        if (audio == RecorderSettings.MIC || audio == RecorderSettings.BOTH) {
-            val muted = RecorderControl.micMuted
-            OutlinedButton(onClick = { RecorderControl.toggleMicMute() }, modifier = Modifier.weight(1f)) {
-                Icon(if (muted) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                Text(stringResource(if (muted) R.string.recorder_unmute_mic else R.string.recorder_mute_mic), maxLines = 1)
-            }
-        }
-        if (audio == RecorderSettings.INTERNAL || audio == RecorderSettings.BOTH) {
-            val muted = RecorderControl.gameMuted
-            OutlinedButton(onClick = { RecorderControl.toggleGameMute(context) }, modifier = Modifier.weight(1f)) {
-                Icon(if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                Text(stringResource(if (muted) R.string.recorder_unmute_game else R.string.recorder_mute_game), maxLines = 1)
-            }
-        }
-    }
-}
-
-@Composable
-private fun stopRecordingButton(menu: MenuActions) = Button(
-    onClick = { menu.host.toggleRecording() },
-    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
-) {
-    Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-    val countdown = RecorderControl.countdown
-    Text(
-        if (countdown > 0) {
-            stringResource(R.string.recorder_starting, countdown)
-        } else if (RecorderControl.paused) {
-            stringResource(R.string.recorder_stop_paused, DateUtils.formatElapsedTime(RecorderControl.elapsedMs / 1000))
-        } else {
-            stringResource(R.string.recorder_stop, DateUtils.formatElapsedTime(RecorderControl.elapsedMs / 1000))
-        },
-    )
-}
 
 @Composable
 internal fun deviceSection(menu: MenuActions) {

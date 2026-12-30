@@ -42,7 +42,6 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.StayCurrentLandscape
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,8 +98,6 @@ import kotlinx.coroutines.delay
 /** The sections of a game's settings in the app (GameSettingsSection), in the same order, with the menu's own among them; the logs are last. */
 internal enum class MenuTab(val title: Int, val icon: ImageVector) {
     OVERVIEW(R.string.menu_overview, Icons.Default.MonitorHeart),
-    // Second, under the device overview: the recorder is used while playing.
-    RECORDER(R.string.section_recorder, Icons.Default.Videocam),
     DEVICE(R.string.section_device, Icons.Default.Smartphone),
     CPU(R.string.section_cpu, Icons.Default.Memory),
     RAM(R.string.section_ram, Icons.Default.Storage),
@@ -145,9 +142,6 @@ internal interface GameMenuHost {
     /** The menu takes the keyboard from the game while a text is edited. */
     fun setTyping(typing: Boolean)
     fun close()
-
-    /** Starts the screen recorder for the game, or stops it (core/recorder/RecorderControl). */
-    fun toggleRecording() {}
 }
 
 /** A question or text field shown over the menu; a window of its own could not open over a game. */
@@ -376,7 +370,6 @@ private fun ColumnScope.menuSection(tab: MenuTab, menu: MenuActions) {
         MenuTab.SCREEN -> screenSection(menu)
         MenuTab.HUD -> hudSection(menu)
         MenuTab.TOUCH -> touchSettings(menu.host.values, enabled = true, menu::save)
-        MenuTab.RECORDER -> recorderSection(menu)
         MenuTab.INTERFACE -> interfaceSection(menu)
         MenuTab.MORE -> moreSection(menu)
         MenuTab.LOGS -> logsSection(menu)

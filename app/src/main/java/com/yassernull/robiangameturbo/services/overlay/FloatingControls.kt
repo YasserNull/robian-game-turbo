@@ -672,12 +672,6 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         }
 
         override fun close() = dismissPanel()
-
-        // The settings changed a moment ago are written first: the recording reads them from the file.
-        override fun toggleRecording() {
-            writePendingChanges()
-            game?.let { RecorderControl.toggle(this@FloatingControls, it, recorderHost()) }
-        }
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
