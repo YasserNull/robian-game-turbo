@@ -76,6 +76,12 @@ internal object GameDisplay {
         return connectedService
     }
 
+    /**
+     * Shizuku runs as root: only then may the screen show FLAG_SECURE windows (shell lacks
+     * CAPTURE_SECURE_VIDEO_OUTPUT), so such games are not black.
+     */
+    fun runsAsRoot(): Boolean = runCatching { Shizuku.getUid() == 0 }.getOrDefault(false)
+
     /** The service if it is bound, for calls that must not wait (touches). */
     fun current(): IGameDisplayUserService? = synchronized(lock) { service }
 

@@ -165,7 +165,7 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
             val reader = NativeCore.startDisplayGame(output, size.width, size.height, upscaler, width, height)
                 ?: return fail(R.string.display_error_frames)
             if (screenId < 0) {
-                val id = service.createDisplay(reader, size.width, size.height, size.dpi, 0f, false)
+                val id = service.createDisplay(reader, size.width, size.height, size.dpi, 0f, GameDisplay.runsAsRoot())
                 if (id < 0) return fail(if (id == GameDisplayCodes.UNSUPPORTED) R.string.display_error_android else R.string.display_error_screen)
                 screenId = id
                 Log.i(TAG, "Screen $id for $game: ${service.describe()}")
