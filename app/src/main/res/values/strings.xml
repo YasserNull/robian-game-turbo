@@ -495,4 +495,10 @@
     <string name="option_portrait">Portrait</string>
     <string name="recorder_show_touches">Show touches</string>
     <string name="recorder_show_touches_note">Dots show where you touch, on the screen and in the video, while it records. Needs root; your phone\'s own setting comes back after it.</string>
+    <string name="recorder_leave_game">When you leave the game</string>
+    <string name="recorder_leave_game_note">Keep recording, pause until you come back, or stop. The floating icon stays over other apps while it records.</string>
+    <string name="recorder_stop_screen_off">Stop when the screen goes off</string>
+    <string name="option_continue">Keep going</string>
+    <string name="option_pause">Pause</string>
+    <string name="option_stop">Stop</string>
 </resources>

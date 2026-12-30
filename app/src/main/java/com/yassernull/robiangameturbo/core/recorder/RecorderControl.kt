@@ -1,6 +1,9 @@
 package com.yassernull.robiangameturbo.core.recorder
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,6 +71,12 @@ object RecorderControl {
     var gameMuted by mutableStateOf(false)
         private set
 
+    // Paused because the game went behind another app: resumed when it comes back.
+    private var pausedForGame = false
+
+    // The screen going off stops the recording, where its settings ask for it.
+    private var screenOff: BroadcastReceiver? = null
+
     // SystemClock.elapsedRealtime() when the pause began, and the pauses that ended, in ms.
     private var pausedSince = 0L
     private var pausedMs = 0L
@@ -116,6 +125,7 @@ object RecorderControl {
             clearControls()
             if (host != RecorderHost.PATCHED) ScreenRecorderTileService.refresh(context)
             RecordingFiles.started(context, game, id, host, screen)
+            if (RecorderSettings.stopOnScreenOff(values)) watchScreenOff(context)
             val limit = RecorderSettings.limitMinutes(values[RecorderSettings.LIMIT_MINUTES_KEY]) * 60_000L
             val limitBytes = RecorderSettings.limitMb(values[RecorderSettings.LIMIT_MB_KEY]) * 1024L * 1024L
             while (isActive && running?.id == id) {
@@ -139,11 +149,49 @@ object RecorderControl {
         running = null
         elapsedMs = 0
         clearControls()
+        unwatchScreenOff(context)
         if (stopped != null) {
             writeAppConfig(context, stopped.game, mapOf(RecorderSettings.SESSION_KEY to "", RecorderSettings.PAUSED_KEY to "false", RecorderSettings.MUTE_GAME_KEY to "false"))
             if (stopped.host != RecorderHost.PATCHED) ScreenRecorderTileService.refresh(context)
             RecordingFiles.stopped(context, stopped.game, stopped.id, stopped.host)
         }
+    }
+
+    /** [game] went behind another app: its recording goes on, pauses or stops, as its settings ask. */
+    fun gameLeft(context: Context, game: String) {
+        val current = running?.takeIf { it.game == game } ?: return
+        val values = readAppConfig(context, game).let { p -> p.stringPropertyNames().associateWith { p.getProperty(it) } }
+        when (RecorderSettings.leaveGame(values)) {
+            RecorderSettings.STOP -> stop(context)
+            RecorderSettings.PAUSE -> if (!paused && current.id == running?.id) {
+                togglePause(context)
+                pausedForGame = true
+            }
+        }
+    }
+
+    /** [game] is shown again: a recording paused for it goes on. */
+    fun gameBack(context: Context, game: String) {
+        if (running?.game != game || !pausedForGame) return
+        pausedForGame = false
+        if (paused) togglePause(context)
+    }
+
+    private fun watchScreenOff(context: Context) {
+        val app = context.applicationContext ?: context
+        unwatchScreenOff(app)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context, intent: Intent) {
+                if (intent.action == Intent.ACTION_SCREEN_OFF) stop(context)
+            }
+        }
+        runCatching { app.registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_OFF)) }.onSuccess { screenOff = receiver }
+    }
+
+    private fun unwatchScreenOff(context: Context) {
+        val receiver = screenOff ?: return
+        screenOff = null
+        runCatching { (context.applicationContext ?: context).unregisterReceiver(receiver) }
     }
 
     /** Android let the whole screen be recorded: the time runs from now. */
@@ -175,6 +223,8 @@ object RecorderControl {
     /** Pauses the running recording, or resumes it. */
     fun togglePause(context: Context) {
         val current = running ?: return
+        // A pause chosen by hand stays when the game comes back.
+        pausedForGame = false
         val now = SystemClock.elapsedRealtime()
         if (paused) {
             pausedMs += now - pausedSince
@@ -215,6 +265,7 @@ object RecorderControl {
     }
 
     private fun clearControls() {
+        pausedForGame = false
         paused = false
         micMuted = false
         gameMuted = false

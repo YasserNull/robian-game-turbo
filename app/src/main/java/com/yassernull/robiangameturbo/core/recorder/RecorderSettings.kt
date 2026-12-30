@@ -69,6 +69,16 @@ object RecorderSettings {
     /** The whole screen shows a dot where it is touched while it records (with root). */
     const val SHOW_TOUCHES_KEY = "VIRTUAL_RECORDER_SHOW_TOUCHES"
 
+    /** The recording stops when the screen goes off. */
+    const val STOP_SCREEN_OFF_KEY = "VIRTUAL_RECORDER_STOP_SCREEN_OFF"
+
+    /** What a recording does while its game is behind another app: [CONTINUE], [PAUSE] or [STOP]. */
+    const val LEAVE_GAME_KEY = "VIRTUAL_RECORDER_LEAVE_GAME"
+    const val CONTINUE = "continue"
+    const val PAUSE = "pause"
+    const val STOP = "stop"
+    val leaveGameOptions = listOf(CONTINUE, PAUSE, STOP)
+
     /** The saved video's sides: as recorded, or turned to stand landscape or portrait. */
     const val ORIENTATION_KEY = "VIRTUAL_RECORDER_ORIENTATION"
     const val LANDSCAPE = "landscape"
@@ -199,6 +209,11 @@ object RecorderSettings {
     fun channels(value: String?): Int = if (value?.trim() == MONO) 1 else 2
 
     fun showTouches(values: Map<String, String>): Boolean = values[SHOW_TOUCHES_KEY]?.trim().toBoolean()
+
+    fun stopOnScreenOff(values: Map<String, String>): Boolean = values[STOP_SCREEN_OFF_KEY]?.trim()?.toBooleanStrictOrNull() ?: true
+
+    /** Without a choice: the whole screen goes on recording, the game's frames wait for the game. */
+    fun leaveGame(values: Map<String, String>): String = values[LEAVE_GAME_KEY]?.trim()?.takeIf { it in leaveGameOptions } ?: if (screenMode(values)) CONTINUE else PAUSE
 
     fun orientation(value: String?): String = value?.trim()?.takeIf { it in orientationOptions } ?: AUTO
 

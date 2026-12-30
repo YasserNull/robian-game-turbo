@@ -154,7 +154,10 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
 
     /** The game is still shown: its icon and its counters follow. */
     fun refresh(now: Long) {
-        owner.game?.let { RecorderControl.shown(this, it, recorderHost()) }
+        owner.game?.let {
+            RecorderControl.shown(this, it, recorderHost())
+            if (outsideGame || !bubbleAttached) RecorderControl.gameBack(this, it)
+        }
         outsideGame = false
         handler.removeCallbacks(recordingWatch)
         showBubble()
@@ -696,6 +699,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         writePendingChanges()
         if (!owner.patched) inBackground { CpuTuning.restore(applicationContext) }
         counter.hide()
+        owner.game?.let { RecorderControl.gameLeft(this, it) }
         if (!owner.patched && owner.windowToken == null && recordingThisGame()) {
             // Over the other apps until the recording ends: its buttons stay a tap away.
             outsideGame = true

@@ -104,6 +104,18 @@ fun recorderSettings(
                 checked = RecorderSettings.timer(values),
                 enabled = enabled,
             ) { onSettingChange(RecorderSettings.TIMER_KEY, it.toString()) }
+            choiceRow(
+                title = stringResource(R.string.recorder_leave_game),
+                options = RecorderSettings.leaveGameOptions,
+                selected = RecorderSettings.leaveGame(values),
+                enabled = enabled,
+                note = stringResource(R.string.recorder_leave_game_note),
+            ) { onSettingChange(RecorderSettings.LEAVE_GAME_KEY, it) }
+            switchRow(
+                title = stringResource(R.string.recorder_stop_screen_off),
+                checked = RecorderSettings.stopOnScreenOff(values),
+                enabled = enabled,
+            ) { onSettingChange(RecorderSettings.STOP_SCREEN_OFF_KEY, it.toString()) }
         }
     }
 }

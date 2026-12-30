@@ -25,6 +25,9 @@ private fun optionRes(option: String): Int? = when (option) {
     "game_frames" -> R.string.option_game_frames
     "screen" -> R.string.option_screen
     "landscape" -> R.string.option_landscape
+    "continue" -> R.string.option_continue
+    "pause" -> R.string.option_pause
+    "stop" -> R.string.option_stop
     "portrait" -> R.string.option_portrait
     "auto" -> R.string.option_auto
     "game" -> R.string.option_game
