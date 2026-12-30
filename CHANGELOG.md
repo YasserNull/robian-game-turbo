@@ -8,6 +8,7 @@
 - Virtual environment: apps can now see which account types can be added before any account exists.
 - Virtual environment: an install that fails now says so and gives the reason, instead of passing for a success.
 - Virtual environment: removing or reinstalling an app no longer leaves its old screens, services and account type behind, and all its content providers work after a reinstall.
+- Virtual environment: on Android 16 QPR1 and later, a service an app binds to is now handed to the app. It was lost on the way, so the app waited for ever, as when Google's sign-in screen never opened.
 - Virtual environment: games that ask to be told of screenshots or screen recordings, such as Roblox, no longer crash.
 - Virtual environment: games that download extra files with Android's download manager can now do so, and are told when a download ends.
 - Corrected the name of the NFC transaction permission.
