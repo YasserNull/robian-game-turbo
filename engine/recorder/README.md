@@ -83,8 +83,10 @@ and a list of recordings to save (`files/recordings-to-save`), so one whose savi
 cut off is saved the next time the app opens. For the whole screen, Android's answer
 goes to the service at once, while its question is still in front: a foreground start
 later, from the background, could be refused. While a recording runs the floating icon
-stays over other apps: a tap shows pause, mute and stop around it, two quick taps open
-the menu in the game.
+stays over other apps: a tap shows pause, mute and stop on a slanted arc around it
+(`RecordingButtons`; the icon first moves in from an edge where they would not fit), two
+quick taps open the menu in the game. The recording's time is one of the floating
+counters (`OverlayItem.RECORDING`), off at first.
 
 `ScreenComposer` makes a frame at each frame of either recording. Each screen frame is
 held against the game's last four frames in blocks of 8 pixels: the frame the screen
