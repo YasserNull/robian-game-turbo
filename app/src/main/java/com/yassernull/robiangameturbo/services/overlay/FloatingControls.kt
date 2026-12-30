@@ -97,22 +97,6 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
     // The icon moved in from an edge so that the buttons fit: they come once it is there, and it goes back after.
     private var showButtonsLater: Runnable? = null
 
-    // The game went behind another app while it records: the icon stays, over every app (not in a
-    // patched game, whose windows are its own), until the recording ends.
-    private var outsideGame = false
-    private val recordingWatch = object : Runnable {
-        override fun run() {
-            if (!outsideGame) return
-            if (recordingThisGame()) {
-                handler.postDelayed(this, RECORDING_WATCH_MS)
-            } else {
-                outsideGame = false
-                recordingButtons.hide()
-                removeBubble()
-            }
-        }
-    }
-
     // The graph's readings, one a second.
     private var frameRates = emptyList<Int>()
     private var graphSampledAt = 0L
@@ -161,10 +145,8 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
     fun refresh(now: Long) {
         owner.game?.let {
             RecorderControl.shown(this, it, recorderHost())
-            if (outsideGame || !bubbleAttached) RecorderControl.gameBack(this, it)
+            if (!bubbleAttached) RecorderControl.gameBack(this, it)
         }
-        outsideGame = false
-        handler.removeCallbacks(recordingWatch)
         showBubble()
         syncCounters(now)
     }
@@ -187,7 +169,11 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         val view = bubble ?: return
         if (bubbleAttached) return
         runCatching { window.addView(view, bubbleParams) }
-            .onSuccess { bubbleAttached = true }
+            .onSuccess {
+                bubbleAttached = true
+                // The recorder's own icon makes way: one icon on screen.
+                GameIcons.shown(this)
+            }
             .onFailure {
                 android.util.Log.e(TAG, "Could not show the in-game floating icon", it)
                 owner.failed()
@@ -303,12 +289,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             tapWaiting = false
             handler.removeCallbacks(singleTap)
             recordingButtons.hide()
-            if (outsideGame) {
-                cancelPicture()
-                returnIcon()
-            } else {
-                togglePanel()
-            }
+            togglePanel()
             return
         }
         tapWaiting = true
@@ -353,6 +334,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         putIconHome()
         if (bubbleAttached) bubble?.let { runCatching { window.removeView(it) } }
         bubbleAttached = false
+        GameIcons.gone(this)
     }
 
     private fun dismissPanel() {
@@ -373,17 +355,9 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
 
     private fun places() = window.wholeScreen(owner.windowToken).let { IconPlaces(it.width, it.height, dp(BUBBLE_SIZE_DP), dp(EDGE_GAP_DP)) }
 
-    private fun saveIconHome() {
-        val places = places()
-        getSharedPreferences("virtual_overlay", 0).edit()
-            .putFloat(ICON_X, places.shareX(bubbleParams.x)).putFloat(ICON_Y, places.shareY(bubbleParams.y)).apply()
-    }
+    private fun saveIconHome() = IconHome.save(this, places(), bubbleParams.x, bubbleParams.y)
 
-    private fun iconHome(): Pair<Int, Int> {
-        val prefs = getSharedPreferences("virtual_overlay", 0)
-        val places = places()
-        return places.xAt(prefs.getFloat(ICON_X, 0f)) to places.yAt(prefs.getFloat(ICON_Y, FIRST_ICON_Y))
-    }
+    private fun iconHome(): Pair<Int, Int> = IconHome.read(this, places())
 
     private fun putIconHome() {
         val (x, y) = iconHome()
@@ -697,16 +671,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         if (!owner.patched) inBackground { CpuTuning.restore(applicationContext) }
         counter.hide()
         owner.game?.let { RecorderControl.gameLeft(this, it) }
-        if (!owner.patched && owner.windowToken == null && recordingThisGame()) {
-            // Over the other apps until the recording ends: its buttons stay a tap away.
-            outsideGame = true
-            bubbleAnimator?.cancel()
-            putIconHome()
-            applyIconPosition()
-            handler.removeCallbacks(recordingWatch)
-            handler.postDelayed(recordingWatch, RECORDING_WATCH_MS)
-            return
-        }
+        // A recording that goes on keeps the recorder's own icon over the other apps.
         recordingButtons.hide()
         removeBubble()
     }
@@ -716,8 +681,6 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         panel?.let { dismissPanel() }
         writePendingChanges()
         owner.game?.let { RecorderControl.gone(this, it) }
-        outsideGame = false
-        handler.removeCallbacks(recordingWatch)
         handler.removeCallbacks(singleTap)
         showButtonsLater?.let(handler::removeCallbacks)
         recordingButtons.hide(animate = false, notify = false)
@@ -728,6 +691,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         bubbleAnimator?.cancel()
         if (bubbleAttached) bubble?.let { runCatching { window.removeView(it) } }
         bubbleAttached = false
+        GameIcons.gone(this)
     }
 
     private companion object {
@@ -744,12 +708,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         const val BUBBLE_SNAP_MS = 220L
         const val CLOSED_ALPHA = .9f
         const val DOUBLE_TAP_MS = 280L
-        const val RECORDING_WATCH_MS = 1_000L
 
-        // Where the icon is left while the menu is closed, as shares of the screen; at first by the top left corner.
-        const val ICON_X = "icon_x"
-        const val ICON_Y = "icon_y"
-        const val FIRST_ICON_Y = .1f
         const val CONFIG_DEBOUNCE_MS = 100L
 
         // The engine publishes its figures while this is on, with or without a counter.

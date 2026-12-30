@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import com.yassernull.robiangameturbo.core.managers.LocaleManager
 import com.yassernull.robiangameturbo.core.recorder.CameraRecorder
 import com.yassernull.robiangameturbo.core.recorder.MicRecorder
 import com.yassernull.robiangameturbo.core.recorder.RecorderConfig
@@ -25,6 +26,8 @@ import com.yassernull.robiangameturbo.core.recorder.RecordingFinisher
 import com.yassernull.robiangameturbo.core.recorder.RecordingNotifications
 import com.yassernull.robiangameturbo.core.recorder.ScreenRecorder
 import com.yassernull.robiangameturbo.core.recorder.ShowTouches
+import com.yassernull.robiangameturbo.services.overlay.GameIcons
+import com.yassernull.robiangameturbo.services.overlay.RecorderBubble
 import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -52,12 +55,16 @@ class RecordingService : Service() {
     @Volatile private var prepared: MediaProjection? = null
     private var camera: CameraRecorder? = null
 
+    // The recorder's own icon, while it records and no game's icon is on screen.
+    private var bubble: RecorderBubble? = null
+
     // The chip and the notification's time follow the recording each second while it is paused,
-    // when the chronometer does not run.
+    // when the chronometer does not run; the icon of a patched game that fell silent is gone.
     private val tick = object : Runnable {
         override fun run() {
             if (recordingId == null) return
             if (RecorderControl.paused) showRecording()
+            bubble?.update()
             main.postDelayed(this, 1_000)
         }
     }
@@ -111,6 +118,7 @@ class RecordingService : Service() {
                         if (withMic) startMic(id)
                         if (withCamera) startCamera(id)
                         RecorderControl.screenStarted()
+                        showBubble()
                         main.removeCallbacks(tick)
                         main.post(tick)
                     }
@@ -118,6 +126,7 @@ class RecordingService : Service() {
             }
             ACTION_STOP -> {
                 recordingId = null
+                closeBubble()
                 stopMic()
                 camera?.stop()
                 camera = null
@@ -175,6 +184,7 @@ class RecordingService : Service() {
         // The phone's own touch dots come back even when the service is ended early.
         Thread { ShowTouches.off() }.start()
         main.removeCallbacks(tick)
+        closeBubble()
         stopMic()
         work.shutdown()
         super.onDestroy()
@@ -187,6 +197,19 @@ class RecordingService : Service() {
         } else {
             foreground(notifications.saving(0f), withMic = false)
         }
+    }
+
+    // In the app's language, as the game's icon is.
+    private fun showBubble() {
+        val shown = bubble ?: RecorderBubble(LocaleManager.wrap(this)).also { bubble = it }
+        GameIcons.changed = { bubble?.update() }
+        shown.update()
+    }
+
+    private fun closeBubble() {
+        GameIcons.changed = null
+        bubble?.close()
+        bubble = null
     }
 
     private fun stopWhenIdle() {
