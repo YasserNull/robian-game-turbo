@@ -426,10 +426,10 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         }
     }
 
-    // A square, as large as fits the screen, up to the menu's own size.
+    // A square, as large as fits the screen, up to the menu's own size as the settings scale it.
     private fun sizePanelParams() {
         val screen = window.wholeScreen(owner.windowToken)
-        val side = minOf(dp(PANEL_SIZE_DP), screen.width - dp(16), screen.height - dp(24)).coerceAtLeast(dp(180))
+        val side = minOf(dp(PANEL_SIZE_DP) * menuStyle.menuSize / 100, screen.width - dp(16), screen.height - dp(24)).coerceAtLeast(dp(180))
         panelParams.width = side
         panelParams.height = side
     }
@@ -566,7 +566,16 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         if (written.any { it in CpuTuning.KEYS }) tuneCpu()
     }
 
-    private val menuStyle by lazy { MenuStyle(applicationContext) }
+    private val menuStyle by lazy { MenuStyle(applicationContext).also { it.changed = ::styleChanged } }
+
+    // A size changed in the menu's settings: the open menu's window follows at once.
+    private fun styleChanged() {
+        val panelWindow = panel?.window ?: return
+        sizePanelParams()
+        positionPanelParams()
+        applyPanelPosition(panelWindow)
+        moveIconForMenu()
+    }
 
     /** What the menu shows and changes. */
     private inner class Menu : GameMenuHost {

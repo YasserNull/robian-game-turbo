@@ -68,10 +68,12 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
@@ -152,6 +154,15 @@ private const val NOTICE_MS = 2000L
 
 @Composable
 internal fun gameMenu(host: GameMenuHost, style: MenuStyle, picture: ImageBitmap?) {
+    // The menu's size scales all of it, text included; its window follows (FloatingControls).
+    val base = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(base.density * style.menuSize / 100f, base.fontScale)) {
+        menuContent(host, style, picture)
+    }
+}
+
+@Composable
+private fun menuContent(host: GameMenuHost, style: MenuStyle, picture: ImageBitmap?) {
     val material = style.look == MenuLook.MATERIAL
     menuTheme(if (material) style.mode else pictureMode(picture), if (material) style.primary else 0) {
         val colors = MaterialTheme.colorScheme
