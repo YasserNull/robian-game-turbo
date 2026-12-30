@@ -50,6 +50,7 @@ fun recorderSettings(
     onMicrophone: (() -> Unit)? = null,
     onTurnedOn: (() -> Unit)? = null,
     screenAvailable: Boolean = true,
+    onCamera: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val on = RecorderSettings.enabled(values)
@@ -89,6 +90,7 @@ fun recorderSettings(
                 onSettingChange(key, value)
                 if (key == RecorderSettings.AUDIO_KEY && (value == RecorderSettings.MIC || value == RecorderSettings.BOTH)) onMicrophone?.invoke()
             }
+            cameraSettings(values, enabled && screenAvailable, onSettingChange, onCamera)
             savingSettings(values, enabled, onSettingChange, askText, onPickFolder)
             heading(stringResource(R.string.recorder_controls))
             val countdown = RecorderSettings.countdownSeconds(values[RecorderSettings.COUNTDOWN_KEY]).toString()
@@ -340,6 +342,34 @@ private fun soundSettings(values: Map<String, String>, enabled: Boolean, onSetti
         selected = if (RecorderSettings.channels(values[RecorderSettings.CHANNELS_KEY]) == 1) RecorderSettings.MONO else RecorderSettings.STEREO,
         enabled = enabled,
     ) { onSettingChange(RecorderSettings.CHANNELS_KEY, it) }
+}
+
+@Composable
+private fun cameraSettings(values: Map<String, String>, enabled: Boolean, onSettingChange: (String, String) -> Unit, onCamera: (() -> Unit)?) {
+    heading(stringResource(R.string.recorder_camera_heading))
+    val on = RecorderSettings.camera(values)
+    switchRow(
+        title = stringResource(R.string.recorder_camera),
+        checked = on,
+        enabled = enabled,
+        note = stringResource(R.string.recorder_camera_note),
+    ) {
+        onSettingChange(RecorderSettings.CAMERA_KEY, it.toString())
+        if (it) onCamera?.invoke()
+    }
+    if (!on) return
+    choiceRow(
+        title = stringResource(R.string.recorder_camera_corner),
+        options = RecorderSettings.cameraCornerOptions,
+        selected = RecorderSettings.cameraCorner(values[RecorderSettings.CAMERA_CORNER_KEY]),
+        enabled = enabled,
+    ) { onSettingChange(RecorderSettings.CAMERA_CORNER_KEY, it) }
+    percentSlider(
+        title = stringResource(R.string.recorder_camera_size),
+        stored = RecorderSettings.cameraSize(values[RecorderSettings.CAMERA_SIZE_KEY]),
+        range = 15..50,
+        enabled = enabled,
+    ) { onSettingChange(RecorderSettings.CAMERA_SIZE_KEY, it.toString()) }
 }
 
 @Composable

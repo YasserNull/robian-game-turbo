@@ -509,4 +509,13 @@
     <string name="option_name_game_first">Game, date and time</string>
     <string name="option_name_date_first">Date, time and game</string>
     <string name="option_name_date_only">Date and time</string>
+    <string name="recorder_camera_heading">Front camera</string>
+    <string name="recorder_camera">Your camera in the video</string>
+    <string name="recorder_camera_note">The front camera\'s picture in a corner of the saved video. It is added after the recording, so it takes a little longer to save.</string>
+    <string name="recorder_camera_corner">Corner</string>
+    <string name="recorder_camera_size">Size</string>
+    <string name="option_top_left">Top left</string>
+    <string name="option_top_right">Top right</string>
+    <string name="option_bottom_left">Bottom left</string>
+    <string name="option_bottom_right">Bottom right</string>
 </resources>

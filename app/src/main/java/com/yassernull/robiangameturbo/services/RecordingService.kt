@@ -14,6 +14,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import com.yassernull.robiangameturbo.core.preferences.readAppConfig
+import com.yassernull.robiangameturbo.core.recorder.CameraRecorder
 import com.yassernull.robiangameturbo.core.recorder.MicRecorder
 import com.yassernull.robiangameturbo.core.recorder.RecorderControl
 import com.yassernull.robiangameturbo.core.recorder.RecorderHost
@@ -44,6 +45,7 @@ class RecordingService : Service() {
     @Volatile private var mic: MicRecorder? = null
     @Volatile private var recordingId: String? = null
     @Volatile private var screen: ScreenRecorder? = null
+    private var camera: CameraRecorder? = null
 
     // The chip and the notification's time follow the recording each second while it is paused,
     // when the chronometer does not run.
@@ -71,8 +73,10 @@ class RecordingService : Service() {
                 recordingId = id
                 micMuted = false
                 val withMic = intent.getBooleanExtra(EXTRA_MIC, false)
-                foreground(notifications.recording(RecorderControl.running, ::control), withMic)
+                val withCamera = game != null && wantsCamera(game)
+                foreground(notifications.recording(RecorderControl.running, ::control), withMic, withCamera = withCamera)
                 if (id != null && withMic) startMic(id)
+                if (id != null && withCamera) startCamera(id)
                 main.removeCallbacks(tick)
                 main.post(tick)
             }
@@ -88,13 +92,15 @@ class RecordingService : Service() {
                     recordingId = id
                     micMuted = false
                     // In the foreground as a screen recording before Android hands the screen over.
-                    foreground(notifications.recording(RecorderControl.running, ::control), withMic, projection = true)
+                    val withCamera = wantsCamera(game)
+                    foreground(notifications.recording(RecorderControl.running, ::control), withMic, projection = true, withCamera = withCamera)
                     if (!startScreen(id, game, intent.getIntExtra(EXTRA_RESULT, 0), answer)) {
                         recordingId = null
                         RecorderControl.cancel(this)
                         if (jobs.get() == 0) stopWhenIdle()
                     } else {
                         if (withMic) startMic(id)
+                        if (withCamera) startCamera(id)
                         RecorderControl.screenStarted()
                         main.removeCallbacks(tick)
                         main.post(tick)
@@ -104,6 +110,8 @@ class RecordingService : Service() {
             ACTION_STOP -> {
                 recordingId = null
                 stopMic()
+                camera?.stop()
+                camera = null
                 val screenRecorder = screen
                 screen = null
                 foreground(notifications.saving(0f), withMic = false, projection = screenRecorder != null)
@@ -146,6 +154,8 @@ class RecordingService : Service() {
 
     override fun onDestroy() {
         if (current === this) current = null
+        camera?.stop()
+        camera = null
         // The phone's own touch dots come back even when the service is ended early.
         Thread { ShowTouches.off() }.start()
         main.removeCallbacks(tick)
@@ -181,6 +191,15 @@ class RecordingService : Service() {
         screen = recorder
         if (RecorderSettings.showTouches(values)) work.execute { ShowTouches.on() }
         return true
+    }
+
+    private fun wantsCamera(game: String): Boolean =
+        checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
+            RecorderSettings.camera(readAppConfig(this, game).let { p -> p.stringPropertyNames().associateWith { p.getProperty(it) } })
+
+    private fun startCamera(id: String) {
+        val recorder = CameraRecorder(this, RecordingFiles.recording(this, id))
+        if (recorder.start()) camera = recorder else Log.w(TAG, "The front camera could not be recorded")
     }
 
     private fun startMic(id: String) {
@@ -235,15 +254,21 @@ class RecordingService : Service() {
 
     // In the foreground for as long as it records or saves. The microphone needs its own type; when
     // Android refuses it (the app was not in use when the recording started), it goes on without.
-    private fun foreground(notification: android.app.Notification, withMic: Boolean, projection: Boolean = false) {
+    private fun foreground(notification: android.app.Notification, withMic: Boolean, projection: Boolean = false, withCamera: Boolean = false) {
         val processing = if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val screenType = if (projection && Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0
+        val micType = if (Build.VERSION.SDK_INT >= 30 && withMic && micGranted) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+        val cameraType = if (Build.VERSION.SDK_INT >= 30 && withCamera) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
+        // The fullest first; what Android refuses (the camera or the microphone from the background) goes.
         val types = buildList {
-            if (Build.VERSION.SDK_INT >= 30 && withMic && micGranted) add(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or processing or screenType)
-            if (Build.VERSION.SDK_INT >= 29) add(processing or screenType)
+            if (Build.VERSION.SDK_INT >= 29) {
+                add(processing or screenType or micType or cameraType)
+                add(processing or screenType or micType)
+                add(processing or screenType)
+            }
             add(0)
-        }
+        }.distinct()
         for (type in types) {
             val shown = runCatching {
                 if (type == 0) startForeground(RecordingNotifications.RECORDING, notification) else startForeground(RecordingNotifications.RECORDING, notification, type)

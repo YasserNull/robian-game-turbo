@@ -473,4 +473,13 @@
     <string name="option_name_game_first">اللعبة، التاريخ والوقت</string>
     <string name="option_name_date_first">التاريخ، الوقت واللعبة</string>
     <string name="option_name_date_only">التاريخ والوقت</string>
+    <string name="recorder_camera_heading">الكاميرا الأمامية</string>
+    <string name="recorder_camera">الكاميرا في المقطع</string>
+    <string name="recorder_camera_note">صورة الكاميرا الأمامية في زاوية المقطع المحفوظ. تنضاف بعد التسجيل، فالحفظ ياخذ وقت أطول شوي.</string>
+    <string name="recorder_camera_corner">الزاوية</string>
+    <string name="recorder_camera_size">الحجم</string>
+    <string name="option_top_left">فوق يسار</string>
+    <string name="option_top_right">فوق يمين</string>
+    <string name="option_bottom_left">تحت يسار</string>
+    <string name="option_bottom_right">تحت يمين</string>
 </resources>

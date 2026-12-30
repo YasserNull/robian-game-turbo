@@ -153,6 +153,7 @@ internal fun mainContent(
     }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val apps = installedApps.orEmpty()
     val gpuConfigOptions = remember { loadGpuConfigOptions(context) }
     val activeApp = apps.firstOrNull { it.packageName == activePackage && it.packageName in selected }
@@ -431,6 +432,11 @@ internal fun mainContent(
                             onMicrophone = {
                                 if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                                     microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            onCamera = {
+                                if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                    cameraPermission.launch(Manifest.permission.CAMERA)
                                 }
                             },
                             // The recording's notification holds its controls, and the saving's its progress.

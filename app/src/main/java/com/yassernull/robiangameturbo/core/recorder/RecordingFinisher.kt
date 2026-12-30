@@ -21,6 +21,7 @@ internal object RecordingFinisher {
     private const val FAILED = "failed"
     private const val SOUND = "sound.m4a"
     private const val BLENDED = "blended.mp4"
+    private const val WITH_CAMERA = "with_camera.mp4"
 
     /** The saved video, or null when nothing could be saved. [progress] goes from 0 to 1. */
     fun finish(context: Context, folder: File, game: String, values: Map<String, String>, allowTree: Boolean, progress: (Float) -> Unit): Uri? {
@@ -38,7 +39,7 @@ internal object RecordingFinisher {
         return try {
             val sound = sound(folder, meta, values)
             progress(.2f)
-            val video = video(folder, meta, values, step(.2f, .8f))
+            val video = camera(folder, meta, values, video(folder, meta, values, step(.2f, .7f)), step(.7f, .8f))
             val tracks = buildList {
                 add(TrackPieces("video/", video))
                 if (sound != null) for (ordinal in 0 until audioTracks(sound)) add(TrackPieces("audio/", listOf(TimedPiece(sound, 0L)), ordinal))
@@ -100,6 +101,23 @@ internal object RecordingFinisher {
         val first = FrameBlender(recorded, fps, shutter, mime, bitrate, blended, progress).run()
         // Not blended (no encoder for it, a frame it could not read): the frames as they came.
         return if (first != null) listOf(TimedPiece(blended, first)) else recorded
+    }
+
+    // The front camera's picture over [video], where it was recorded; [video] as it is otherwise.
+    private fun camera(folder: File, meta: RecordingMeta, values: Map<String, String>, video: List<TimedPiece>, progress: (Long) -> Unit): List<TimedPiece> {
+        val file = File(folder, CameraRecorder.FILE)
+        val start = File(folder, CameraRecorder.START_FILE).takeIf(File::isFile)?.readText()?.trim()?.toLongOrNull()
+        if (!RecorderSettings.camera(values) || !file.isFile || file.length() == 0L || start == null) return video
+        val (width, height) = size(video.first().file)
+        val bitrate = (width.toLong() * height * 60 * 0.12).toLong().coerceIn(4_000_000L, 100_000_000L).toInt()
+        val mime = RecorderCodecs.mime(RecorderSettings.codec(values[RecorderSettings.CODEC_KEY]).let { if (it in RecorderCodecs.available) it else RecorderSettings.HEVC })
+        val output = File(folder, WITH_CAMERA)
+        val first = PictureInPicture(
+            video, TimedPiece(file, (start - meta.startNs) / 1000), meta.pauses,
+            RecorderSettings.cameraCorner(values[RecorderSettings.CAMERA_CORNER_KEY]), RecorderSettings.cameraSize(values[RecorderSettings.CAMERA_SIZE_KEY]),
+            mime, bitrate, output, progress,
+        ).run()
+        return if (first != null) listOf(TimedPiece(output, first)) else video
     }
 
     private fun save(context: Context, tree: String, name: String, tracks: List<TrackPieces>, rotation: Int, progress: (Long) -> Unit): Uri? {

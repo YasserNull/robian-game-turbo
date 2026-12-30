@@ -73,6 +73,17 @@ object RecorderSettings {
     const val MIC_NOISE_KEY = "VIRTUAL_RECORDER_MIC_NOISE"
     const val MIC_ECHO_KEY = "VIRTUAL_RECORDER_MIC_ECHO"
 
+    /** The front camera's picture in a corner of the saved video: which corner, and its height in % of the video's. */
+    const val CAMERA_KEY = "VIRTUAL_RECORDER_CAMERA"
+    const val CAMERA_CORNER_KEY = "VIRTUAL_RECORDER_CAMERA_CORNER"
+    const val CAMERA_SIZE_KEY = "VIRTUAL_RECORDER_CAMERA_SIZE"
+    const val TOP_LEFT = "top_left"
+    const val TOP_RIGHT = "top_right"
+    const val BOTTOM_LEFT = "bottom_left"
+    const val BOTTOM_RIGHT = "bottom_right"
+    val cameraCornerOptions = listOf(TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT)
+    const val DEFAULT_CAMERA_SIZE = 30
+
     /** The saved file's name: words of its own and {game}, {date} and {time}. */
     const val FILE_NAME_KEY = "VIRTUAL_RECORDER_FILE_NAME"
     const val NAME_GAME_FIRST = "{game} {date} {time}"
@@ -224,6 +235,12 @@ object RecorderSettings {
     fun micNoise(values: Map<String, String>): Boolean = values[MIC_NOISE_KEY]?.trim()?.toBooleanStrictOrNull() ?: true
 
     fun micEcho(values: Map<String, String>): Boolean = values[MIC_ECHO_KEY]?.trim().toBoolean()
+
+    fun camera(values: Map<String, String>): Boolean = values[CAMERA_KEY]?.trim().toBoolean()
+
+    fun cameraCorner(value: String?): String = value?.trim()?.takeIf { it in cameraCornerOptions } ?: BOTTOM_LEFT
+
+    fun cameraSize(value: String?): Int = value?.trim()?.toIntOrNull()?.coerceIn(15, 50) ?: DEFAULT_CAMERA_SIZE
 
     fun fileName(value: String?): String = value?.trim()?.takeIf { it.isNotEmpty() } ?: NAME_GAME_FIRST
 
