@@ -42,6 +42,7 @@ framegen/cpu_motion.cpp
 framegen/cpu_camera.cpp
 framegen/cpu_occlusion.cpp
 framegen/crew.cpp
+recorder/recorder.cpp
 gl_runtime.cpp
 low_latency.cpp
 thumb_hook.cpp

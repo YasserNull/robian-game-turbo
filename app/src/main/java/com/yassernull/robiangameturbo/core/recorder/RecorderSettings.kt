@@ -1,0 +1,161 @@
+package com.yassernull.robiangameturbo.core.recorder
+
+/**
+ * The screen recorder's settings, saved in the game's profile like every other setting.
+ *
+ * The engine records inside the game: every frame it shows or generates goes to a hardware
+ * encoder, at the time it is due on the display, so the file keeps the frames the screen had no
+ * refresh for. After a recording the app blends them down to [OUTPUT_FPS_KEY] (frame blending)
+ * and saves the video.
+ *
+ * Read by the engine (engine/screen/config.cpp): [KEY], [SESSION_KEY], [CAPTURE_FPS_KEY],
+ * [RESOLUTION_KEY], [CODEC_KEY], [BITRATE_KEY], [BITRATE_MODE_KEY], [ENCODE_LIMIT_KEY],
+ * [AUDIO_KEY], [LIMIT_MB_KEY] and [LIMIT_MINUTES_KEY]. The rest is the app's, for the blending and
+ * the saved file.
+ */
+object RecorderSettings {
+    /** On: the game's frames pass through frame generation's output, where they are recorded. Needs a restart. */
+    const val KEY = "VIRTUAL_RECORDER"
+
+    /** The recording running now: its id, or empty. Written by the menu and the tile, not shown. */
+    const val SESSION_KEY = "VIRTUAL_RECORDER_SESSION"
+
+    const val CAPTURE_FPS_KEY = "VIRTUAL_RECORDER_CAPTURE_FPS"
+    const val RESOLUTION_KEY = "VIRTUAL_RECORDER_RESOLUTION"
+    const val CODEC_KEY = "VIRTUAL_RECORDER_CODEC"
+    const val BITRATE_KEY = "VIRTUAL_RECORDER_BITRATE"
+    const val BITRATE_MODE_KEY = "VIRTUAL_RECORDER_BITRATE_MODE"
+
+    /** The most frames a second the encoder takes at the recorded size: written by the app from the codec's figures. */
+    const val ENCODE_LIMIT_KEY = "VIRTUAL_RECORDER_ENCODE_LIMIT"
+
+    const val BLEND_KEY = "VIRTUAL_RECORDER_BLEND"
+    const val OUTPUT_FPS_KEY = "VIRTUAL_RECORDER_OUTPUT_FPS"
+    const val SHUTTER_KEY = "VIRTUAL_RECORDER_SHUTTER"
+    const val OUTPUT_BITRATE_KEY = "VIRTUAL_RECORDER_OUTPUT_BITRATE"
+    const val KEEP_ORIGINAL_KEY = "VIRTUAL_RECORDER_KEEP_ORIGINAL"
+
+    const val AUDIO_KEY = "VIRTUAL_RECORDER_AUDIO"
+    const val AUDIO_TRACKS_KEY = "VIRTUAL_RECORDER_AUDIO_TRACKS"
+    const val GAME_VOLUME_KEY = "VIRTUAL_RECORDER_GAME_VOLUME"
+    const val MIC_VOLUME_KEY = "VIRTUAL_RECORDER_MIC_VOLUME"
+    const val AUDIO_BITRATE_KEY = "VIRTUAL_RECORDER_AUDIO_BITRATE"
+    const val SAMPLE_RATE_KEY = "VIRTUAL_RECORDER_SAMPLE_RATE"
+    const val CHANNELS_KEY = "VIRTUAL_RECORDER_CHANNELS"
+
+    /** Empty: Movies/Robian Game Turbo. Otherwise the folder the user picked (a document tree). */
+    const val FOLDER_KEY = "VIRTUAL_RECORDER_FOLDER"
+    const val LIMIT_MINUTES_KEY = "VIRTUAL_RECORDER_LIMIT_MINUTES"
+    const val LIMIT_MB_KEY = "VIRTUAL_RECORDER_LIMIT_MB"
+    const val COUNTDOWN_KEY = "VIRTUAL_RECORDER_COUNTDOWN"
+    const val TIMER_KEY = "VIRTUAL_RECORDER_TIMER"
+
+    const val ALL = "all"
+    const val AUTO = "auto"
+    const val GAME = "game"
+
+    val captureFpsOptions = listOf(ALL, "60", "90", "120", "144", "240")
+    val resolutionOptions = listOf(GAME, "1440", "1080", "720", "480")
+
+    const val HEVC = "hevc"
+    const val AVC = "avc"
+    const val AV1 = "av1"
+    val codecOptions = listOf(HEVC, AVC, AV1)
+
+    const val VBR = "vbr"
+    const val CBR = "cbr"
+    val bitrateModeOptions = listOf(VBR, CBR)
+    val bitrateOptions = listOf(AUTO, "20", "50", "100", "200")
+
+    val outputFpsOptions = listOf("24", "30", "50", "60", "90", "120")
+    const val DEFAULT_OUTPUT_FPS = 60
+    const val MIN_SHUTTER = 10
+    const val DEFAULT_SHUTTER = 100
+
+    const val INTERNAL = "internal"
+    const val MIC = "mic"
+    const val BOTH = "both"
+    const val MUTE = "mute"
+    val audioOptions = listOf(INTERNAL, MIC, BOTH, MUTE)
+
+    const val MIX = "mix"
+    const val SEPARATE = "separate"
+    val audioTrackOptions = listOf(MIX, SEPARATE)
+
+    val audioBitrateOptions = listOf("128", "192", "256", "320")
+    const val DEFAULT_AUDIO_BITRATE = 192
+    val sampleRateOptions = listOf("44100", "48000")
+    const val DEFAULT_SAMPLE_RATE = 48000
+    const val STEREO = "stereo"
+    const val MONO = "mono"
+    val channelOptions = listOf(STEREO, MONO)
+
+    val countdownOptions = listOf("0", "3", "5")
+    const val DEFAULT_VOLUME = 100
+    const val MAX_VOLUME = 200
+
+    // Highest values the engine takes: an encoder above them is not real.
+    const val MAX_CAPTURE_FPS = 1000
+    const val MAX_BITRATE_MBPS = 1000
+
+    fun enabled(values: Map<String, String>): Boolean = values[KEY]?.trim().toBoolean()
+
+    /** 0 for every frame, otherwise the most frames a second recorded. */
+    fun captureFps(value: String?): Int = positive(value, MAX_CAPTURE_FPS) ?: 0
+
+    /**
+     * The short side of the recorded video in pixels, 0 for the game's own size, or a share of the
+     * game's size as a negative percentage (a saved "70%" is -70).
+     */
+    fun resolution(value: String?): Int {
+        val text = value?.trim().orEmpty()
+        if (text.endsWith("%")) return -(text.dropLast(1).trim().toIntOrNull()?.coerceIn(10, 100) ?: return 0)
+        return text.toIntOrNull()?.takeIf { it in 144..4320 } ?: 0
+    }
+
+    fun codec(value: String?): String = value?.trim()?.takeIf { it in codecOptions } ?: HEVC
+
+    /** 0 for automatic, otherwise megabits a second. */
+    fun bitrateMbps(value: String?): Int = positive(value, MAX_BITRATE_MBPS) ?: 0
+
+    fun bitrateMode(value: String?): String = value?.trim()?.takeIf { it in bitrateModeOptions } ?: VBR
+
+    fun blend(values: Map<String, String>): Boolean = values[BLEND_KEY]?.trim()?.toBooleanStrictOrNull() ?: true
+
+    fun outputFps(value: String?): Int = positive(value, 240)?.coerceAtLeast(1) ?: DEFAULT_OUTPUT_FPS
+
+    fun shutter(value: String?): Int {
+        val number = value?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: return DEFAULT_SHUTTER
+        return number.coerceIn(MIN_SHUTTER.toFloat(), 100f).toInt()
+    }
+
+    fun audio(value: String?): String = value?.trim()?.takeIf { it in audioOptions } ?: INTERNAL
+
+    fun audioTracks(value: String?): String = value?.trim()?.takeIf { it in audioTrackOptions } ?: MIX
+
+    fun volume(value: String?): Int = value?.trim()?.toIntOrNull()?.coerceIn(0, MAX_VOLUME) ?: DEFAULT_VOLUME
+
+    fun audioBitrateKbps(value: String?): Int = value?.trim()?.toIntOrNull()?.takeIf { it.toString() in audioBitrateOptions } ?: DEFAULT_AUDIO_BITRATE
+
+    fun sampleRate(value: String?): Int = value?.trim()?.toIntOrNull()?.takeIf { it.toString() in sampleRateOptions } ?: DEFAULT_SAMPLE_RATE
+
+    fun channels(value: String?): Int = if (value?.trim() == MONO) 1 else 2
+
+    fun keepOriginal(values: Map<String, String>): Boolean = values[KEEP_ORIGINAL_KEY]?.trim().toBoolean()
+
+    /** 0 for no limit. */
+    fun limitMinutes(value: String?): Int = positive(value, 24 * 60) ?: 0
+
+    /** 0 for no limit. */
+    fun limitMb(value: String?): Int = positive(value, 1024 * 1024) ?: 0
+
+    fun countdownSeconds(value: String?): Int = value?.trim()?.toIntOrNull()?.coerceIn(0, 30) ?: 0
+
+    fun timer(values: Map<String, String>): Boolean = values[TIMER_KEY]?.trim()?.toBooleanStrictOrNull() ?: true
+
+    private fun positive(value: String?, highest: Int): Int? {
+        val text = value?.trim().orEmpty()
+        if (text.isEmpty() || text == ALL || text == AUTO) return null
+        return text.toIntOrNull()?.takeIf { it > 0 }?.coerceAtMost(highest)
+    }
+}

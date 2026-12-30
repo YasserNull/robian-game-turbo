@@ -113,6 +113,42 @@ static int* filterSetting(virtual_blur::ColorFilterValues& filters, const std::s
     if (key == "FILTER_HUE") return &filters.hue;
     return nullptr;
 }
+// The screen recorder's settings (core/recorder/RecorderSettings.kt). The
+// blending and the saved file are the app's; these are what the recording takes.
+static int positiveSetting(const std::string& value, int highest) {
+    const int number = std::atoi(value.c_str());
+    return number > 0 ? std::min(number, highest) : 0;
+}
+static void readRecorderSetting(robian::recorder::Settings& recorder, const std::string& key, const std::string& value) {
+    if (key == "VIRTUAL_RECORDER")
+        recorder.enabled = value == "true";
+    else if (key == "VIRTUAL_RECORDER_SESSION")
+        recorder.session = value;
+    else if (key == "VIRTUAL_RECORDER_CAPTURE_FPS")
+        recorder.captureFps = positiveSetting(value, 1000);
+    else if (key == "VIRTUAL_RECORDER_RESOLUTION") {
+        const int number = std::atoi(value.c_str());
+        if (!value.empty() && value.back() == '%')
+            recorder.resolution = number > 0 ? -std::clamp(number, 10, 100) : 0;
+        else
+            recorder.resolution = number >= 144 && number <= 4320 ? number : 0;
+    } else if (key == "VIRTUAL_RECORDER_CODEC")
+        recorder.codec = value == "avc"   ? robian::recorder::CodecAvc
+                         : value == "av1" ? robian::recorder::CodecAv1
+                                          : robian::recorder::CodecHevc;
+    else if (key == "VIRTUAL_RECORDER_BITRATE")
+        recorder.bitrateMbps = positiveSetting(value, 1000);
+    else if (key == "VIRTUAL_RECORDER_BITRATE_MODE")
+        recorder.constantBitrate = value == "cbr";
+    else if (key == "VIRTUAL_RECORDER_ENCODE_LIMIT")
+        recorder.encodeLimit = positiveSetting(value, 1000);
+    else if (key == "VIRTUAL_RECORDER_AUDIO")
+        recorder.internalAudio = value != "mic" && value != "mute";
+    else if (key == "VIRTUAL_RECORDER_LIMIT_MINUTES")
+        recorder.limitMinutes = positiveSetting(value, 24 * 60);
+    else if (key == "VIRTUAL_RECORDER_LIMIT_MB")
+        recorder.limitMb = positiveSetting(value, 1024 * 1024);
+}
 void applyConfig(std::istream& input) {
     std::string line;
     int upscaler = virtual_blur::UpscaleOff;
@@ -135,6 +171,7 @@ void applyConfig(std::istream& input) {
     float frameBlendShutter = 1.f;
     bool holdGame = false;
     int sensitivity = 0;
+    robian::recorder::Settings recorder;
     while (std::getline(input, line)) {
         auto split = line.find('=');
         if (split == std::string::npos) continue;
@@ -224,6 +261,8 @@ void applyConfig(std::istream& input) {
             frameBlend = value == "true";
         else if (key == "VIRTUAL_FRAME_BLENDING_SHUTTER")
             frameBlendShutter = std::clamp(std::strtof(value.c_str(), nullptr) / 100.f, 0.1f, 1.f);
+        else if (key.rfind("VIRTUAL_RECORDER", 0) == 0)
+            readRecorderSetting(recorder, key, value);
     }
     // Absent keys mean the defaults, not the last values seen.
     options.color = virtual_blur::colorFilter(filters);
@@ -265,6 +304,7 @@ void applyConfig(std::istream& input) {
     framegen::setGeneratedScale(frameGenScale);
     framegen::setFrameBlending(options.frameBlend);
     framegen::setColorCorrection(options.color);
+    robian::recorder::configure(recorder);
     const auto previous = virtual_blur::settings();
     if (previous.strength != options.strength || previous.exposureMs != options.exposureMs ||
         previous.scale != options.scale || previous.timeoutMs != options.timeoutMs ||

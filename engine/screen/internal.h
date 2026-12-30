@@ -13,6 +13,7 @@
 #include "../effects/frame_rate_limits.h"
 #include "../framegen/framegen.h"
 #include "../framegen/switches.h"
+#include "../recorder/recorder.h"
 #include "../hook.h"
 #include "../renderlog/renderlog.h"
 #include <android/configuration.h>
