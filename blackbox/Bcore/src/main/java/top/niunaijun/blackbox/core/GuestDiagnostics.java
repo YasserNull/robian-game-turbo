@@ -225,26 +225,27 @@ public final class GuestDiagnostics {
         }
     }
 
-    private static boolean threadsScheduled;
+    private static final java.util.Set<String> threadsScheduled = new java.util.HashSet<>();
 
     /**
-     * Records, once per process, where its threads stand {@code delayMs} from now, the given one
-     * first. For a request that is never answered and leaves no error behind.
+     * Records, once per process and reason, where its threads stand {@code delayMs} from now, the
+     * waiting one first if there is one. For a request that is never answered and leaves no error.
      */
-    public static synchronized void recordThreadsLater(Thread waiting, long delayMs) {
-        if (threadsScheduled) return;
-        threadsScheduled = true;
+    public static synchronized void recordThreadsLater(String reason, Thread waiting, long delayMs) {
+        if (!threadsScheduled.add(reason)) return;
         Thread recorder = new Thread(() -> {
             SystemClock.sleep(delayMs);
             java.util.Map<Thread, StackTraceElement[]> all = Thread.getAllStackTraces();
-            event("SERVICE_STACK", describe("waiting", waiting, waiting.getStackTrace()), null);
+            if (waiting != null) {
+                event("SERVICE_STACK", describe(reason + " waiting", waiting, waiting.getStackTrace()), null);
+            }
             // event() keeps 32 records a second; the rest of the app's events need some too.
             int left = 24;
             for (java.util.Map.Entry<Thread, StackTraceElement[]> entry : all.entrySet()) {
                 Thread thread = entry.getKey();
                 if (thread == waiting || thread == Thread.currentThread() || idle(entry.getValue())) continue;
                 if (left-- == 0) break;
-                event("SERVICE_STACK", describe("other", thread, entry.getValue()), null);
+                event("SERVICE_STACK", describe(reason + " other", thread, entry.getValue()), null);
             }
         }, "stack-recorder");
         recorder.setDaemon(true);

@@ -246,6 +246,11 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             Intent intent = (Intent) args[1];
             String resolvedType = (String) args[2];
             ResolveInfo resolveInfo = BlackBoxCore.getBPackageManager().resolveService(intent, 0, resolvedType, BActivityThread.getUserId());
+            if (BindService.isGoogle(intent)) {
+                top.niunaijun.blackbox.core.GuestDiagnostics.event("SERVICE_START", intent + (resolveInfo == null
+                        ? " | not found in the virtual user"
+                        : " | " + resolveInfo.serviceInfo.name + " in " + resolveInfo.serviceInfo.processName), null);
+            }
             if (resolveInfo == null) {
                 return method.invoke(who, args);
             }
@@ -458,7 +463,7 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             // A bind that never connects leaves its caller waiting without an error.
             // Record where each Google bind goes; SERVICE_ONBIND and SERVICE_CONNECTED
             // are the two later steps.
-            boolean google = isGoogleService(intent);
+            boolean google = BindService.isGoogle(intent);
             if (google) {
                 top.niunaijun.blackbox.core.GuestDiagnostics.event("SERVICE_BIND", intent + (resolveInfo == null
                         ? " | not found in the virtual user"
@@ -468,7 +473,7 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             // answer: record where the asking thread ends up.
             if (intent.getComponent() != null
                     && intent.getComponent().getClassName().endsWith(".DefaultAuthDelegateService")) {
-                top.niunaijun.blackbox.core.GuestDiagnostics.recordThreadsLater(Thread.currentThread(), 8000);
+                top.niunaijun.blackbox.core.GuestDiagnostics.recordThreadsLater("account", Thread.currentThread(), 8000);
             }
             if (resolveInfo != null || AppSystemEnv.isOpenPackage(intent.getComponent())) {
                 Intent proxyIntent = BlackBoxCore.getBActivityManager().bindService(intent,
@@ -518,13 +523,6 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         }
     }
 
-    private static boolean isGoogleService(Intent intent) {
-        String target = intent.getComponent() != null
-                ? intent.getComponent().getPackageName() : intent.getPackage();
-        return "com.google.android.gms".equals(target) || "com.android.vending".equals(target)
-                || "com.google.android.gsf".equals(target);
-    }
-
     private static int getFlagsIndex(Object[] args) {
         
         for (int i = 5; i < args.length; i++) {
@@ -537,6 +535,13 @@ public class IActivityManagerProxy extends ClassInvocationStub {
     }
     @ProxyMethod("bindService")
     public static class BindService extends MethodHook {
+
+        static boolean isGoogle(Intent intent) {
+            String target = intent.getComponent() != null
+                    ? intent.getComponent().getPackageName() : intent.getPackage();
+            return "com.google.android.gms".equals(target) || "com.android.vending".equals(target)
+                    || "com.google.android.gsf".equals(target);
+        }
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {

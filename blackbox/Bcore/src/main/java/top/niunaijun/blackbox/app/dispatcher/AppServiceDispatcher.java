@@ -51,6 +51,12 @@ public class AppServiceDispatcher {
         }
         intent.setExtrasClassLoader(service.getClassLoader());
 
+        // The sign-in screen waits ten seconds for the device to check in, and the check-in
+        // was seen to log nothing: record where the threads stand part way through.
+        if (String.valueOf(intent.getAction()).contains("checkin")) {
+            GuestDiagnostics.recordThreadsLater("checkin", null, 6000);
+        }
+
         ServiceRecord record = findRecord(intent);
         record.incrementAndGetBindCount(intent);
         if (record.hasBinder(intent)) {
@@ -83,8 +89,16 @@ public class AppServiceDispatcher {
 
 
         Service service = getOrCreateService(stubRecord);
-        if (service == null)
+        String started = stubRecord.mServiceInfo.name;
+        boolean google = String.valueOf(stubRecord.mServiceInfo.packageName).startsWith("com.google.")
+                || "com.android.vending".equals(stubRecord.mServiceInfo.packageName);
+        if (service == null) {
+            if (google) GuestDiagnostics.event("SERVICE_ONSTART", started + " | could not be created", null);
             return START_NOT_STICKY;
+        }
+        if (google) {
+            GuestDiagnostics.event("SERVICE_ONSTART", started + " | " + stubRecord.mServiceIntent, null);
+        }
         stubRecord.mServiceIntent.setExtrasClassLoader(service.getClassLoader());
         ServiceRecord record = findRecord(stubRecord.mServiceIntent);
         record.setStartId(stubRecord.mStartId);
@@ -93,6 +107,7 @@ public class AppServiceDispatcher {
             BlackBoxCore.getBActivityManager().onStartCommand(proxyIntent, stubRecord.mUserId);
             return i;
         } catch (Throwable e) {
+            if (google) GuestDiagnostics.event("SERVICE_ONSTART", started + " | threw", e);
             e.printStackTrace();
         }
         return START_NOT_STICKY;
