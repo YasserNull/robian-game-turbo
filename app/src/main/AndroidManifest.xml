@@ -218,6 +218,12 @@
         <meta-data
             android:name="moe.shizuku.client.V3_SUPPORT"
             android:value="true" />
+        <!-- Patched games read and keep the menu's sizes, shared by all games, here. -->
+        <provider
+            android:name=".services.MenuSettingsProvider"
+            android:authorities="${applicationId}.menu"
+            android:exported="true" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.diagnostics"

@@ -27,6 +27,9 @@ internal interface FloatingControlsOwner {
     /** The icon could not be shown. */
     fun failed()
 
+    /** The app's package, where the menu runs outside it (a patched game): its settings for all games are there. */
+    val app: String? get() = null
+
     /** The app's recording, where it runs in another process (a patched game); null in the app's own. */
     val recording: RecordingLink? get() = null
 }

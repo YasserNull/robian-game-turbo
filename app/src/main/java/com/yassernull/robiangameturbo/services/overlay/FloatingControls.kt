@@ -87,7 +87,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
 
     // While a recording runs: a tap shows its buttons, two quick taps open the menu (in the game).
     // For all games: the menu's look and size, the icon's size and transparency. Before init, which reads it.
-    private val menuStyle by lazy { MenuStyle(applicationContext).also { it.changed = ::styleChanged } }
+    private val menuStyle by lazy { MenuStyle(applicationContext, owner.app).also { it.changed = ::styleChanged } }
 
     // The recording the icon controls.
     private val recording: RecordingLink = owner.recording ?: LocalRecording(this)

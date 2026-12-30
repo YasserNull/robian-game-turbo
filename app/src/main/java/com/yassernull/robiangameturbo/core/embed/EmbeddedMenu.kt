@@ -35,9 +35,10 @@ class EmbeddedMenu(private val host: Context, archive: String) {
     private var controls: FloatingControls? = null
     private var shownOn: IBinder? = null
 
-    // The app's recordings, if the app this archive is of is installed: the icon controls them.
-    private val recording: RecordingLink? = runCatching { host.packageManager.getPackageArchiveInfo(archive, 0)?.packageName }
-        .getOrNull()?.let { RemoteRecording(host, it) }
+    // The app this archive is of: where it is installed, the icon controls its recordings, and the
+    // menu's settings for all games are its own.
+    private val app: String? = runCatching { host.packageManager.getPackageArchiveInfo(archive, 0)?.packageName }.getOrNull()
+    private val recording: RecordingLink? = app?.let { RemoteRecording(host, it) }
 
     private val refresher = object : Runnable {
         override fun run() {
@@ -104,6 +105,7 @@ class EmbeddedMenu(private val host: Context, archive: String) {
         override val virtualMode = false
         override val patched = true
         override val recording = this@EmbeddedMenu.recording
+        override val app = this@EmbeddedMenu.app
 
         // In the phone's language already: the game has no setting for another one.
         override fun translated(context: Context) = context

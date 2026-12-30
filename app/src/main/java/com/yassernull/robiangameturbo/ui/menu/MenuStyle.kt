@@ -2,6 +2,10 @@
 package com.yassernull.robiangameturbo.ui.menu
 
 import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -15,10 +19,12 @@ internal enum class MenuLook(@param:StringRes val label: Int) { MATERIAL(R.strin
 /**
  * Saved for all games. [mode] and [primary] are Material's own; the other looks follow the app's theme.
  * [menuSize] scales all of the menu, [iconSize] and [iconTransparency] are the floating icon's; [changed]
- * hears of these three.
+ * hears of these three. In a patched game, whose files are its own, these three are the app's
+ * installed as [app] (MenuSettingsProvider): read from it as the menu starts, and kept there when
+ * changed, so they are the same in every game.
  */
-internal class MenuStyle(context: Context) {
-    private val prefs = context.getSharedPreferences("game_menu", Context.MODE_PRIVATE)
+internal class MenuStyle(private val context: Context, private val app: String? = null) {
+    private val prefs = prefs(context)
 
     var look by mutableStateOf(MenuLook.entries.firstOrNull { it.name == prefs.getString("look", null) } ?: MenuLook.BLUR)
         private set
@@ -47,15 +53,58 @@ internal class MenuStyle(context: Context) {
 
     private fun stored(setting: SizeSetting) = setting.fit(prefs.getInt(setting.key, setting.default))
 
-    fun chooseMenuSize(percent: Int) = choose(MENU_SIZE, percent) { menuSize = it }
-    fun chooseIconSize(dp: Int) = choose(ICON_SIZE, dp) { iconSize = it }
-    fun chooseIconTransparency(percent: Int) = choose(ICON_TRANSPARENCY, percent) { iconTransparency = it }
+    init {
+        app?.let(::readShared)
+    }
 
-    private fun choose(setting: SizeSetting, wanted: Int, show: (Int) -> Unit) {
+    fun chooseMenuSize(percent: Int) = choose(MENU_SIZE, percent)
+    fun chooseIconSize(dp: Int) = choose(ICON_SIZE, dp)
+    fun chooseIconTransparency(percent: Int) = choose(ICON_TRANSPARENCY, percent)
+
+    private fun choose(setting: SizeSetting, wanted: Int) {
         val value = setting.fit(wanted)
-        show(value)
+        show(setting, value)
         prefs.edit().putInt(setting.key, value).apply()
         changed?.invoke()
+        app?.let(::keepShared)
+    }
+
+    private fun show(setting: SizeSetting, value: Int) {
+        when (setting) {
+            MENU_SIZE -> menuSize = value
+            ICON_SIZE -> iconSize = value
+            else -> iconTransparency = value
+        }
+    }
+
+    private fun shown(setting: SizeSetting) = when (setting) {
+        MENU_SIZE -> menuSize
+        ICON_SIZE -> iconSize
+        else -> iconTransparency
+    }
+
+    // Away from the main thread: the app's process may have to start first.
+    private fun readShared(app: String) {
+        val main = Handler(Looper.getMainLooper())
+        Thread {
+            val shared = runCatching { context.contentResolver.call(sharedUri(app), SHARED_READ, null, null) }.getOrNull() ?: return@Thread
+            main.post {
+                val edit = prefs.edit()
+                for (setting in SIZES) {
+                    if (!shared.containsKey(setting.key)) continue
+                    val value = setting.fit(shared.getInt(setting.key))
+                    edit.putInt(setting.key, value)
+                    show(setting, value)
+                }
+                edit.apply()
+                changed?.invoke()
+            }
+        }.start()
+    }
+
+    private fun keepShared(app: String) {
+        val values = Bundle().apply { for (setting in SIZES) putInt(setting.key, shown(setting)) }
+        Thread { runCatching { context.contentResolver.call(sharedUri(app), SHARED_WRITE, null, values) } }.start()
     }
 
     fun choose(look: MenuLook) {
@@ -89,5 +138,13 @@ internal class MenuStyle(context: Context) {
         val ICON_SIZE = SizeSetting("icon_size", 32, 72, 4, 48)
         val ICON_TRANSPARENCY = SizeSetting("icon_transparency", 0, 80, 5, 10)
         val SIZES = listOf(MENU_SIZE, ICON_SIZE, ICON_TRANSPARENCY)
+
+        const val SHARED_READ = "read"
+        const val SHARED_WRITE = "write"
+
+        /** Where the app installed as [app] keeps them for patched games. */
+        fun sharedUri(app: String): Uri = Uri.parse("content://$app.menu")
+
+        fun prefs(context: Context) = context.getSharedPreferences("game_menu", Context.MODE_PRIVATE)
     }
 }
