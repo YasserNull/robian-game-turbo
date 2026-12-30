@@ -32,6 +32,7 @@ object RecordingFiles {
 
     private const val TAG = "RecordingFiles"
     private const val DONE_WAIT_MS = 20_000L
+    private const val JOBS = "recordings-to-save"
 
     // A patched game's microphone, in its own process.
     private var mic: MicRecorder? = null
@@ -39,6 +40,32 @@ object RecordingFiles {
     fun folder(context: Context): File = File(context.filesDir, FOLDER)
 
     fun recording(context: Context, id: String): File = File(folder(context), id)
+
+    /** A recording that stopped and is not saved yet. */
+    class Job(val id: String, val game: String, val host: RecorderHost)
+
+    // One file for each, named by its id, until it is saved (or failed): what was cut off is found again.
+    private fun jobsFolder(context: Context) = File(context.filesDir, JOBS)
+
+    fun addJob(context: Context, id: String, game: String, host: RecorderHost) {
+        runCatching { File(jobsFolder(context).apply { mkdirs() }, id).writeText("$game\n${host.name}\n") }
+    }
+
+    fun removeJob(context: Context, id: String) {
+        File(jobsFolder(context), id).delete()
+    }
+
+    fun jobs(context: Context): List<Job> = jobsFolder(context).listFiles().orEmpty().mapNotNull { file ->
+        val lines = runCatching { file.readLines() }.getOrDefault(emptyList())
+        val game = lines.getOrNull(0)?.takeIf { it.matches(Regex("[A-Za-z0-9_.]+")) }
+        val host = RecorderHost.entries.firstOrNull { it.name == lines.getOrNull(1) }
+        if (game == null || host == null || !file.name.matches(Regex("[0-9]+"))) {
+            file.delete()
+            null
+        } else {
+            Job(file.name, game, host)
+        }
+    }.sortedBy { it.id }
 
     /** The engine closed the recording [id] by itself. Only seen where its files are this process's. */
     fun ended(context: Context, host: RecorderHost, id: String): Boolean = host != RecorderHost.MODULE && File(recording(context, id), DONE).isFile
@@ -52,7 +79,9 @@ object RecordingFiles {
             RecordingService.started(context, game, id, withMic)
             return
         }
-        // A patched game records the microphone itself, when it has the permission.
+        // A patched game shows the recording itself, where it may post notifications, and records the
+        // microphone itself, when it has the permission.
+        RecordingNotifications(context).show(RecordingNotifications.RECORDING, RecordingNotifications(context).recording(RecorderControl.running, null))
         if (withMic && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             mic = MicRecorder(recording(context, id)).takeIf { it.start() }
         }
@@ -76,15 +105,31 @@ object RecordingFiles {
         }
         val recorder = mic
         mic = null
+        val notifications = RecordingNotifications(context)
+        val shown = context.getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled() == true
+        notifications.show(RecordingNotifications.RECORDING, notifications.saving(0f))
         thread(name = "RecorderFinish") {
             recorder?.stop()
             val folder = recording(context, id)
             awaitDone(folder)
             // The picked folder is the app's: a patched game saves to the default one.
-            val saved = runCatching { RecordingFinisher.finish(context, folder, game, values(context, game), allowTree = false) {} }.getOrNull()
-            Handler(Looper.getMainLooper()).post {
-                runCatching {
-                    Toast.makeText(context, if (saved != null) R.string.recorder_notification_saved else R.string.recorder_notification_failed, Toast.LENGTH_SHORT).show()
+            var percent = -1
+            val saved = runCatching {
+                RecordingFinisher.finish(context, folder, game, values(context, game), allowTree = false) { done ->
+                    if ((done * 100).toInt() != percent) {
+                        percent = (done * 100).toInt()
+                        notifications.show(RecordingNotifications.RECORDING, notifications.saving(done))
+                    }
+                }
+            }.getOrNull()
+            runCatching { context.getSystemService(android.app.NotificationManager::class.java)?.cancel(RecordingNotifications.RECORDING) }
+            notifications.show(RecordingNotifications.RESULT + id.hashCode(), notifications.result(saved))
+            // Without notifications the result is said once, over the game.
+            if (!shown) {
+                Handler(Looper.getMainLooper()).post {
+                    runCatching {
+                        Toast.makeText(context, if (saved != null) R.string.recorder_notification_saved else R.string.recorder_notification_failed, Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }

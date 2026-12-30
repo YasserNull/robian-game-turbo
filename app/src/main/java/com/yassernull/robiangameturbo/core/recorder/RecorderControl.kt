@@ -32,7 +32,10 @@ import kotlinx.coroutines.launch
  */
 object RecorderControl {
     /** The recording running now. */
-    class Running(val game: String, val id: String, val startedAt: Long, val host: RecorderHost)
+    class Running(val game: String, val id: String, val startedAt: Long, val host: RecorderHost, val audio: String) {
+        val withMic: Boolean get() = audio == RecorderSettings.MIC || audio == RecorderSettings.BOTH
+        val withGame: Boolean get() = audio == RecorderSettings.INTERNAL || audio == RecorderSettings.BOTH
+    }
 
     /** The game the menu is shown for; the Quick Settings tile records it. */
     var shownGame by mutableStateOf<String?>(null)
@@ -106,7 +109,7 @@ object RecorderControl {
             val id = System.currentTimeMillis().toString()
             writeAppConfig(context, game, mapOf(RecorderSettings.SESSION_KEY to id, RecorderSettings.PAUSED_KEY to "false", RecorderSettings.MUTE_GAME_KEY to "false"))
             val started = SystemClock.elapsedRealtime()
-            running = Running(game, id, started, host)
+            running = Running(game, id, started, host, RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY]))
             elapsedMs = 0
             clearControls()
             if (host != RecorderHost.PATCHED) ScreenRecorderTileService.refresh(context)
@@ -169,6 +172,9 @@ object RecorderControl {
         writeAppConfig(context, current.game, mapOf(RecorderSettings.MUTE_GAME_KEY to gameMuted.toString()))
         RecordingFiles.controlsChanged(current.host)
     }
+
+    /** How long the running recording has run now, in ms, its pauses left out. */
+    fun recordedMsNow(): Long = running?.let { recordedMs(it.startedAt) } ?: 0L
 
     private fun recordedMs(startedAt: Long): Long {
         val now = SystemClock.elapsedRealtime()

@@ -1,8 +1,5 @@
 package com.yassernull.robiangameturbo.services
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
@@ -11,32 +8,51 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
-import android.os.SystemClock
+import android.os.Looper
 import android.util.Log
-import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.preferences.readAppConfig
 import com.yassernull.robiangameturbo.core.recorder.MicRecorder
+import com.yassernull.robiangameturbo.core.recorder.RecorderControl
 import com.yassernull.robiangameturbo.core.recorder.RecorderHost
 import com.yassernull.robiangameturbo.core.recorder.RecordingFiles
 import com.yassernull.robiangameturbo.core.recorder.RecordingFinisher
+import com.yassernull.robiangameturbo.core.recorder.RecordingNotifications
+import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * The app's part of a recording in the virtual environment and the module: the microphone while
- * it runs, then the saved video (frame blending, sound, the file), one recording at a time, with
- * its progress in a notification. A patched game does both in its own process.
+ * The app's part of a recording in the virtual environment and the module: the microphone and the
+ * recording's notification with its controls while it runs, then the saved video (frame blending,
+ * sound, the file), one recording at a time, with its progress in a notification. It stays in the
+ * foreground until every recording is saved, so closing the app or the game does not stop it; a
+ * recording whose saving was cut off (the phone restarted) is saved the next time the app opens.
+ * A patched game does both in its own process.
  */
 class RecordingService : Service() {
     private val work = Executors.newSingleThreadExecutor()
     private val jobs = AtomicInteger()
+    private val queued: MutableSet<String> = Collections.synchronizedSet(HashSet())
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var notifications: RecordingNotifications
     @Volatile private var mic: MicRecorder? = null
-    private var micId: String? = null
     @Volatile private var recordingId: String? = null
+
+    // The chip and the notification's time follow the recording each second while it is paused,
+    // when the chronometer does not run.
+    private val tick = object : Runnable {
+        override fun run() {
+            if (recordingId == null) return
+            if (RecorderControl.paused) showRecording()
+            main.postDelayed(this, 1_000)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
+        notifications = RecordingNotifications(this)
         current = this
     }
 
@@ -49,29 +65,56 @@ class RecordingService : Service() {
             ACTION_START -> {
                 recordingId = id
                 micMuted = false
-                foreground(recordingNotification(), withMic = intent.getBooleanExtra(EXTRA_MIC, false))
-                if (id != null && intent.getBooleanExtra(EXTRA_MIC, false)) startMic(id)
+                val withMic = intent.getBooleanExtra(EXTRA_MIC, false)
+                foreground(notifications.recording(RecorderControl.running, ::control), withMic)
+                if (id != null && withMic) startMic(id)
+                main.removeCallbacks(tick)
+                main.post(tick)
             }
             ACTION_STOP -> {
                 recordingId = null
                 stopMic()
-                foreground(progressNotification(0f), withMic = false)
+                foreground(notifications.saving(0f), withMic = false)
                 if (id != null && game != null) {
                     val host = RecorderHost.entries.getOrNull(intent.getIntExtra(EXTRA_HOST, 0)) ?: RecorderHost.VIRTUAL
-                    jobs.incrementAndGet()
-                    work.execute { finishRecording(id, game, host) }
+                    RecordingFiles.addJob(this, id, game, host)
+                    enqueue(id, game, host)
                 }
             }
-            else -> if (mic == null && jobs.get() == 0) stopSelf()
+            ACTION_RESUME -> {
+                // Started as a foreground service: it has to show itself before it may stop.
+                if (recordingId == null) foreground(notifications.saving(0f), withMic = false)
+                val pending = RecordingFiles.jobs(this).filter { it.id != recordingId && it.id !in queued }
+                for (job in pending) enqueue(job.id, job.game, job.host)
+                if (recordingId == null && jobs.get() == 0) stopWhenIdle()
+            }
+            RecordingNotifications.PAUSE -> RecorderControl.togglePause(this)
+            RecordingNotifications.MUTE_MIC -> RecorderControl.toggleMicMute()
+            RecordingNotifications.MUTE_GAME -> RecorderControl.toggleGameMute(this)
+            RecordingNotifications.STOP -> RecorderControl.stop(this)
+            else -> if (mic == null && recordingId == null && jobs.get() == 0) stopWhenIdle()
         }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         if (current === this) current = null
+        main.removeCallbacks(tick)
         stopMic()
         work.shutdown()
         super.onDestroy()
+    }
+
+    private fun stopWhenIdle() {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun control(action: String): PendingIntent =
+        PendingIntent.getService(this, action.hashCode(), Intent(this, RecordingService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    private fun showRecording() {
+        if (recordingId != null) notifications.show(RecordingNotifications.RECORDING, notifications.recording(RecorderControl.running, ::control))
     }
 
     private fun startMic(id: String) {
@@ -81,18 +124,18 @@ class RecordingService : Service() {
         }
         val recorder = MicRecorder(RecordingFiles.recording(this, id))
         recorder.muted = micMuted
-        if (recorder.start()) {
-            mic = recorder
-            micId = id
-        } else {
-            Log.w(TAG, "The microphone could not be opened")
-        }
+        if (recorder.start()) mic = recorder else Log.w(TAG, "The microphone could not be opened")
     }
 
     private fun stopMic() {
         mic?.stop()
         mic = null
-        micId = null
+    }
+
+    private fun enqueue(id: String, game: String, host: RecorderHost) {
+        if (!queued.add(id)) return
+        jobs.incrementAndGet()
+        work.execute { finishRecording(id, game, host) }
     }
 
     private fun finishRecording(id: String, game: String, host: RecorderHost) {
@@ -107,84 +150,53 @@ class RecordingService : Service() {
                 val percent = (done * 100).toInt()
                 if (percent != shown) {
                     shown = percent
-                    notify(progressNotification(done))
+                    if (recordingId == null) notifications.show(RecordingNotifications.RECORDING, notifications.saving(done))
+                    else notifications.show(RecordingNotifications.SAVING, notifications.saving(done))
                 }
             }
         } catch (error: Exception) {
             Log.w(TAG, "Recording $id could not be saved", error)
         } finally {
-            notify(resultNotification(saved), RESULT_NOTIFICATION + id.hashCode())
-            if (jobs.decrementAndGet() == 0 && mic == null) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-            }
+            // Saved, or kept with its failure marked: either way it is not tried again by itself.
+            RecordingFiles.removeJob(this, id)
+            queued.remove(id)
+            notifications.show(RecordingNotifications.RESULT + id.hashCode(), notifications.result(saved))
+            runCatching { getSystemService(android.app.NotificationManager::class.java).cancel(RecordingNotifications.SAVING) }
+            if (jobs.decrementAndGet() == 0) main.post { if (recordingId == null && mic == null && jobs.get() == 0) stopWhenIdle() }
         }
     }
 
-    private fun foreground(notification: Notification, withMic: Boolean) {
+    // In the foreground for as long as it records or saves. The microphone needs its own type; when
+    // Android refuses it (the app was not in use when the recording started), it goes on without.
+    private fun foreground(notification: android.app.Notification, withMic: Boolean) {
         val processing = if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        runCatching {
-            when {
-                Build.VERSION.SDK_INT >= 30 && withMic && micGranted ->
-                    startForeground(PROGRESS_NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or processing)
-                Build.VERSION.SDK_INT >= 29 -> startForeground(PROGRESS_NOTIFICATION, notification, processing)
-                else -> startForeground(PROGRESS_NOTIFICATION, notification)
-            }
-        }.onFailure { Log.w(TAG, "Could not show the recording's notification", it) }
-    }
-
-    private fun channel() {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, getString(R.string.recorder_notification_channel), NotificationManager.IMPORTANCE_LOW),
-        )
-    }
-
-    private fun builder(): Notification.Builder {
-        channel()
-        return Notification.Builder(this, CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
-    }
-
-    private fun recordingNotification(): Notification = builder()
-        .setContentTitle(getString(R.string.recorder_notification_recording))
-        .setUsesChronometer(true)
-        .setWhen(System.currentTimeMillis())
-        .setOngoing(true)
-        .build()
-
-    private fun progressNotification(done: Float): Notification = builder()
-        .setContentTitle(getString(R.string.recorder_notification_saving))
-        .setProgress(100, (done * 100).toInt().coerceIn(0, 100), false)
-        .setOngoing(true)
-        .setOnlyAlertOnce(true)
-        .build()
-
-    private fun resultNotification(saved: Uri?): Notification {
-        val builder = builder()
-            .setContentTitle(getString(if (saved != null) R.string.recorder_notification_saved else R.string.recorder_notification_failed))
-            .setAutoCancel(true)
-        if (saved != null) {
-            val open = Intent(Intent.ACTION_VIEW).setDataAndType(saved, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            builder.setContentIntent(PendingIntent.getActivity(this, SystemClock.uptimeMillis().toInt(), open, PendingIntent.FLAG_IMMUTABLE))
+        val types = buildList {
+            if (Build.VERSION.SDK_INT >= 30 && withMic && micGranted) add(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or processing)
+            if (Build.VERSION.SDK_INT >= 29) add(processing)
+            add(0)
         }
-        return builder.build()
-    }
-
-    private fun notify(notification: Notification, id: Int = PROGRESS_NOTIFICATION) {
-        runCatching { getSystemService(NotificationManager::class.java).notify(id, notification) }
+        for (type in types) {
+            val shown = runCatching {
+                if (type == 0) startForeground(RecordingNotifications.RECORDING, notification) else startForeground(RecordingNotifications.RECORDING, notification, type)
+            }
+            if (shown.isSuccess) return
+            Log.e(TAG, "Android refused the recording's foreground service (type $type)", shown.exceptionOrNull())
+        }
     }
 
     companion object {
         private const val TAG = "RecordingService"
-        private const val CHANNEL = "recordings"
-        private const val PROGRESS_NOTIFICATION = 7301
-        private const val RESULT_NOTIFICATION = 7400
         private const val ACTION_START = "start"
         private const val ACTION_STOP = "stop"
+        private const val ACTION_RESUME = "resume"
         private const val EXTRA_ID = "id"
         private const val EXTRA_GAME = "game"
         private const val EXTRA_HOST = "host"
         private const val EXTRA_MIC = "mic"
+
+        @Volatile private var current: RecordingService? = null
+        @Volatile private var micMuted = false
 
         /** A recording of [game] started: the microphone too when [mic]. */
         fun started(context: Context, game: String, id: String, mic: Boolean) = send(context, Intent(context, RecordingService::class.java).setAction(ACTION_START).putExtra(EXTRA_ID, id).putExtra(EXTRA_GAME, game).putExtra(EXTRA_MIC, mic))
@@ -192,8 +204,10 @@ class RecordingService : Service() {
         /** The recording stopped: it is saved. */
         fun stopped(context: Context, game: String, id: String, host: RecorderHost) = send(context, Intent(context, RecordingService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_ID, id).putExtra(EXTRA_GAME, game).putExtra(EXTRA_HOST, host.ordinal))
 
-        @Volatile private var current: RecordingService? = null
-        @Volatile private var micMuted = false
+        /** Saves the recordings whose saving was cut off. Call it while the app is in the foreground. */
+        fun resumePending(context: Context) {
+            if (RecordingFiles.jobs(context).isNotEmpty()) send(context, Intent(context, RecordingService::class.java).setAction(ACTION_RESUME))
+        }
 
         /** The microphone of the running recording is silent, or heard again. */
         fun setMicMuted(muted: Boolean) {
@@ -203,12 +217,11 @@ class RecordingService : Service() {
 
         /** Pause or mute changed: the recording's notification follows. */
         fun refresh() {
-            val service = current ?: return
-            if (service.recordingId != null) service.notify(service.recordingNotification())
+            current?.let { service -> service.main.post { service.showRecording() } }
         }
 
         private fun send(context: Context, intent: Intent) {
-            runCatching { context.startForegroundService(intent) }.onFailure { Log.w(TAG, "Could not start the recording service", it) }
+            runCatching { context.startForegroundService(intent) }.onFailure { Log.e(TAG, "Could not start the recording service", it) }
         }
     }
 }

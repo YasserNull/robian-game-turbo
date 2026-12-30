@@ -152,6 +152,7 @@ internal fun mainContent(
             .onSuccess { activePackage?.let { writeAppConfig(context, it, mapOf(RecorderSettings.FOLDER_KEY to uri.toString())) } }
     }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val apps = installedApps.orEmpty()
     val gpuConfigOptions = remember { loadGpuConfigOptions(context) }
     val activeApp = apps.firstOrNull { it.packageName == activePackage && it.packageName in selected }
@@ -430,6 +431,12 @@ internal fun mainContent(
                             onMicrophone = {
                                 if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                                     microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            // The recording's notification holds its controls, and the saving's its progress.
+                            onTurnedOn = {
+                                if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
                             },
                         )

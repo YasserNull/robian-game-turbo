@@ -444,4 +444,7 @@
     <string name="recorder_mute_game">كتم اللعبة</string>
     <string name="recorder_unmute_game">تشغيل صوت اللعبة</string>
     <string name="recorder_stop_paused">أوقف التسجيل · موقوف عند %1$s</string>
+    <string name="recorder_notification_paused">التسجيل موقوف مؤقتًا</string>
+    <string name="recorder_notification_saving_note">يكمل حتى لو قفلت التطبيق.</string>
+    <string name="recorder_stop_short">إيقاف</string>
 </resources>

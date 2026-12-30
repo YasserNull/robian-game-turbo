@@ -37,7 +37,8 @@ private const val CUSTOM = "Custom"
  * where it is saved and how it is started. The same in a game's settings and in the in-game menu.
  * [askText] asks for a value typed in; [onPickFolder] is null where no folder can be picked (the
  * in-game menu, a window of its own), and [onMicrophone], called when the microphone is chosen, asks
- * for its permission where that can be asked.
+ * for its permission where that can be asked; [onTurnedOn] likewise asks to post the recording's
+ * notifications.
  */
 @Composable
 fun recorderSettings(
@@ -47,6 +48,7 @@ fun recorderSettings(
     askText: (title: String, current: String, onDone: (String) -> Unit) -> Unit,
     onPickFolder: (() -> Unit)? = null,
     onMicrophone: (() -> Unit)? = null,
+    onTurnedOn: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val on = RecorderSettings.enabled(values)
@@ -68,7 +70,10 @@ fun recorderSettings(
         note = stringResource(R.string.recorder_note),
     ) {
         onSettingChange(RecorderSettings.KEY, it.toString())
-        if (it) saveSize(codec, values[RecorderSettings.RESOLUTION_KEY])
+        if (it) {
+            saveSize(codec, values[RecorderSettings.RESOLUTION_KEY])
+            onTurnedOn?.invoke()
+        }
     }
     AnimatedVisibility(visible = on) {
         Column(Modifier.fillMaxWidth()) {

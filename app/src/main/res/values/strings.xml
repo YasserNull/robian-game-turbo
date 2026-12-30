@@ -480,4 +480,7 @@
     <string name="recorder_unmute_game">Unmute game</string>
     <string name="recorder_stop_paused">Stop recording · paused at %1$s</string>
     <string name="recorder_counter_paused" translatable="false">❚❚ %1$s</string>
+    <string name="recorder_notification_paused">Recording paused</string>
+    <string name="recorder_notification_saving_note">It keeps going if you close the app.</string>
+    <string name="recorder_stop_short">Stop</string>
 </resources>
