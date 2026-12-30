@@ -9,6 +9,9 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.NoiseSuppressor
 import android.util.Log
 import java.io.File
 import java.nio.ByteOrder
@@ -20,7 +23,8 @@ import kotlin.concurrent.thread
  * Runs where the microphone may be used: the app's recording service, or a patched game that has
  * the permission.
  */
-internal class MicRecorder(private val folder: File) {
+internal class MicRecorder(private val folder: File, private val noiseSuppression: Boolean = false, private val echoCancel: Boolean = false) {
+    private val effects = ArrayList<AudioEffect>()
     @Volatile private var running = false
 
     /** Silence is recorded in place of the microphone, so it stays on the recording's clock. */
@@ -40,6 +44,9 @@ internal class MicRecorder(private val folder: File) {
             record.release()
             return false
         }
+        // The phone's own processing, where it has it: nothing changes where it does not.
+        if (noiseSuppression && NoiseSuppressor.isAvailable()) runCatching { NoiseSuppressor.create(record.audioSessionId)?.also { it.enabled = true; effects += it } }
+        if (echoCancel && AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(record.audioSessionId)?.also { it.enabled = true; effects += it } }
         val codec = runCatching {
             MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply {
                 val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 1)
@@ -132,6 +139,8 @@ internal class MicRecorder(private val folder: File) {
         } catch (error: Exception) {
             Log.w(TAG, "Microphone recording stopped", error)
         } finally {
+            effects.forEach { runCatching { it.release() } }
+            effects.clear()
             runCatching { record.stop() }
             record.release()
             runCatching { codec.stop() }

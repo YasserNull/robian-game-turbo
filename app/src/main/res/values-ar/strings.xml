@@ -465,4 +465,7 @@
     <string name="option_continue">يكمل</string>
     <string name="option_pause">إيقاف مؤقت</string>
     <string name="option_stop">إيقاف</string>
+    <string name="recorder_mic_noise">تقليل الضوضاء</string>
+    <string name="recorder_mic_echo">إلغاء الصدى</string>
+    <string name="recorder_mic_echo_note">يمنع صوت اللعبة من السماعة يدخل المايك. من معالجة جوالك نفسه، وبعض الجوالات ما فيها.</string>
 </resources>

@@ -69,6 +69,10 @@ object RecorderSettings {
     /** The whole screen shows a dot where it is touched while it records (with root). */
     const val SHOW_TOUCHES_KEY = "VIRTUAL_RECORDER_SHOW_TOUCHES"
 
+    /** The phone's noise suppression and echo canceling on the microphone. */
+    const val MIC_NOISE_KEY = "VIRTUAL_RECORDER_MIC_NOISE"
+    const val MIC_ECHO_KEY = "VIRTUAL_RECORDER_MIC_ECHO"
+
     /** The recording stops when the screen goes off. */
     const val STOP_SCREEN_OFF_KEY = "VIRTUAL_RECORDER_STOP_SCREEN_OFF"
 
@@ -209,6 +213,10 @@ object RecorderSettings {
     fun channels(value: String?): Int = if (value?.trim() == MONO) 1 else 2
 
     fun showTouches(values: Map<String, String>): Boolean = values[SHOW_TOUCHES_KEY]?.trim().toBoolean()
+
+    fun micNoise(values: Map<String, String>): Boolean = values[MIC_NOISE_KEY]?.trim()?.toBooleanStrictOrNull() ?: true
+
+    fun micEcho(values: Map<String, String>): Boolean = values[MIC_ECHO_KEY]?.trim().toBoolean()
 
     fun stopOnScreenOff(values: Map<String, String>): Boolean = values[STOP_SCREEN_OFF_KEY]?.trim()?.toBooleanStrictOrNull() ?: true
 

@@ -310,6 +310,17 @@ private fun soundSettings(values: Map<String, String>, enabled: Boolean, onSetti
             range = 0..RecorderSettings.MAX_VOLUME,
             enabled = enabled,
         ) { onSettingChange(RecorderSettings.MIC_VOLUME_KEY, it.toString()) }
+        switchRow(
+            title = stringResource(R.string.recorder_mic_noise),
+            checked = RecorderSettings.micNoise(values),
+            enabled = enabled,
+        ) { onSettingChange(RecorderSettings.MIC_NOISE_KEY, it.toString()) }
+        switchRow(
+            title = stringResource(R.string.recorder_mic_echo),
+            checked = RecorderSettings.micEcho(values),
+            enabled = enabled,
+            note = stringResource(R.string.recorder_mic_echo_note),
+        ) { onSettingChange(RecorderSettings.MIC_ECHO_KEY, it.toString()) }
     }
     choiceRow(
         title = stringResource(R.string.recorder_audio_bitrate),

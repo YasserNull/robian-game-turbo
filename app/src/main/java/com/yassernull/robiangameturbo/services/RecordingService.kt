@@ -188,7 +188,8 @@ class RecordingService : Service() {
             Log.w(TAG, "No microphone permission: recording without the microphone")
             return
         }
-        val recorder = MicRecorder(RecordingFiles.recording(this, id))
+        val values = RecorderControl.running?.game?.let { game -> readAppConfig(this, game).let { p -> p.stringPropertyNames().associateWith { p.getProperty(it) } } }.orEmpty()
+        val recorder = MicRecorder(RecordingFiles.recording(this, id), RecorderSettings.micNoise(values), RecorderSettings.micEcho(values))
         recorder.muted = micMuted
         if (recorder.start()) mic = recorder else Log.w(TAG, "The microphone could not be opened")
     }

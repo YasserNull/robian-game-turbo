@@ -89,7 +89,7 @@ object RecordingFiles {
         // microphone itself, when it has the permission.
         RecordingNotifications(context).show(RecordingNotifications.RECORDING, RecordingNotifications(context).recording(RecorderControl.running, null))
         if (withMic && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            mic = MicRecorder(recording(context, id)).takeIf { it.start() }
+            mic = MicRecorder(recording(context, id), RecorderSettings.micNoise(values), RecorderSettings.micEcho(values)).takeIf { it.start() }
         }
     }
 
