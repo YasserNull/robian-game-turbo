@@ -1,13 +1,17 @@
 package com.yassernull.robiangameturbo.services
 
 import android.annotation.SuppressLint
+import android.app.ActivityOptions
 import android.content.AttributionSource
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.hardware.display.VirtualDisplayConfig
 import android.os.Build
+import android.os.Bundle
+import android.os.IBinder
 import android.util.Log
 import android.view.Surface
 import androidx.annotation.RequiresApi
@@ -110,8 +114,51 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
         else -> "plain: ${refusal.orEmpty()}"
     }
 
+    @Synchronized
+    override fun launch(packageName: String?): Int {
+        val screen = display ?: return GameDisplayCodes.NO_SURFACE
+        val context = shell ?: return GameDisplayCodes.FAILED
+        if (packageName.isNullOrEmpty()) return GameDisplayCodes.FAILED
+        val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return GameDisplayCodes.FAILED
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(screen.display.displayId).toBundle()
+        return startActivity(context.packageName, intent, options)
+    }
+
     override fun destroy() {
         releaseDisplay()
+    }
+
+    /**
+     * IActivityManager.startActivityAsUser as the shell package, for the current user. The app's
+     * own startActivity would be checked as the app, which may not open activities on a screen it
+     * does not own.
+     */
+    @SuppressLint("PrivateApi")
+    private fun startActivity(callingPackage: String, intent: Intent, options: Bundle): Int = try {
+        val serviceManager = Class.forName("android.os.ServiceManager")
+        val binder = serviceManager.getMethod("getService", String::class.java).invoke(null, Context.ACTIVITY_SERVICE) as IBinder
+        val manager = Class.forName("android.app.IActivityManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+        val start = manager.javaClass.getMethod(
+            "startActivityAsUser",
+            Class.forName("android.app.IApplicationThread"),
+            String::class.java,
+            Intent::class.java,
+            String::class.java,
+            IBinder::class.java,
+            String::class.java,
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+            Class.forName("android.app.ProfilerInfo"),
+            Bundle::class.java,
+            Int::class.javaPrimitiveType,
+        )
+        val result = start.invoke(manager, null, callingPackage, intent, null, null, null, 0, 0, null, options, USER_CURRENT) as Int
+        Log.i(TAG, "Opened ${intent.component?.flattenToShortString()} on screen ${display?.display?.displayId}: $result")
+        result
+    } catch (error: ReflectiveOperationException) {
+        Log.e(TAG, "Could not open the game", error)
+        GameDisplayCodes.FAILED
     }
 
     /** DisplayManager tied to [shell], so Android takes the shell package as the caller's. */
@@ -149,6 +196,7 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
         private const val SHELL_UID = 2000
         private const val ROOT_UID = 0
         private const val SHELL_PACKAGE = "com.android.shell"
+        private const val USER_CURRENT = -2
 
         // DisplayManager.VIRTUAL_DISPLAY_FLAG_*; the hidden ones as frameworks/base main defines them.
         private const val FLAG_PUBLIC = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC

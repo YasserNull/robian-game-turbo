@@ -20,5 +20,10 @@ interface IGameDisplayUserService {
     void releaseDisplay() = 4;
     /** Whether the screen is trusted (its own focus and keyboard), and why not when it is not. */
     String describe() = 5;
+    /**
+     * Opens |packageName|'s launcher activity on the screen. Returns Android's start result (0 to
+     * 3 when it was started or brought forward), or a negative code.
+     */
+    int launch(String packageName) = 6;
     void destroy() = 16777114;
 }
