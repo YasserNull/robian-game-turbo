@@ -86,7 +86,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
     private val menu by lazy { Menu() }
 
     // While a recording runs: a tap shows its buttons, two quick taps open the menu (in the game).
-    private val recordingButtons by lazy { RecordingButtons(this, window, owner.windowType, owner.windowToken) }
+    private val recordingButtons by lazy { RecordingButtons(this, window, owner.windowType, owner.windowToken, dp(BUBBLE_SIZE_DP)) { recordingTap() } }
     private val singleTap = Runnable { showRecordingButtons() }
     private var tapWaiting = false
 

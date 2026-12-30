@@ -18,18 +18,23 @@ import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.recorder.RecorderControl
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
  * Pause or resume, mute the microphone (or the game's sound, when the microphone is not recorded)
  * and stop, fanned out around the icon toward the middle of the screen. A tap anywhere else, or a
- * few seconds untouched, puts them away. [context] is the one whose files hold the game's profile.
+ * few seconds untouched, puts them away. Their window lies over the icon: a tap on the icon goes
+ * to [onIconTap], as if the icon had it, so two quick taps still open the menu. [context] is the
+ * one whose files hold the game's profile.
  */
 internal class RecordingButtons(
     private val context: Context,
     private val window: WindowManager,
     private val type: Int,
     private val token: IBinder?,
+    private val iconSize: Int,
+    private val onIconTap: () -> Unit,
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val hideLater = Runnable { hide() }
@@ -49,11 +54,14 @@ internal class RecordingButtons(
         val half = radius + button / 2
         val toward = atan2((screenHeight / 2 - centerY).toDouble(), (screenWidth / 2 - centerX).toDouble())
         val root = FrameLayout(context).apply {
-            // A tap between the buttons, or over the icon, puts them away.
-            setOnClickListener { hide() }
+            // A tap on the icon is the icon's; one between the buttons, or outside them, puts them away.
             setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_OUTSIDE) hide()
-                false
+                val onIcon = hypot(event.x - half.toDouble(), event.y - half.toDouble()) <= iconSize / 2.0
+                when (event.action) {
+                    MotionEvent.ACTION_OUTSIDE -> hide()
+                    MotionEvent.ACTION_UP -> if (onIcon) onIconTap() else hide()
+                }
+                true
             }
         }
         val actions = buildList {
