@@ -246,7 +246,6 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
         private const val FLAG_SECURE = DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE
         private const val FLAG_OWN_CONTENT_ONLY = DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
         private const val FLAG_SUPPORTS_TOUCH = 1 shl 6
-        private const val FLAG_ROTATES_WITH_CONTENT = 1 shl 7
         private const val FLAG_TRUSTED = 1 shl 10
         private const val FLAG_OWN_DISPLAY_GROUP = 1 shl 11
         private const val FLAG_ALWAYS_UNLOCKED = 1 shl 12
@@ -254,8 +253,10 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
 
         // No PRESENTATION: other apps' presentations stay off the game's screen. No system
         // decorations: no launcher or bars over the game. Not destroyed with the screen: its
-        // windows move to the phone's screen, so the game keeps its session.
-        private const val PLAIN_FLAGS = FLAG_PUBLIC or FLAG_OWN_CONTENT_ONLY or FLAG_SUPPORTS_TOUCH or FLAG_ROTATES_WITH_CONTENT
+        // windows move to the phone's screen, so the game keeps its session. Not turned with its
+        // content: the screen is made in the shape the game asks for, and the frames the app reads
+        // keep that shape.
+        private const val PLAIN_FLAGS = FLAG_PUBLIC or FLAG_OWN_CONTENT_ONLY or FLAG_SUPPORTS_TOUCH
         private const val TRUSTED_FLAGS = PLAIN_FLAGS or FLAG_TRUSTED or FLAG_OWN_DISPLAY_GROUP or FLAG_ALWAYS_UNLOCKED or FLAG_OWN_FOCUS
 
         @SuppressLint("PrivateApi")
