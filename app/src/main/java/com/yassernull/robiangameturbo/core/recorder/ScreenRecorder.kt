@@ -37,7 +37,12 @@ internal class ScreenRecorder(
     private val folder: File,
     private val values: Map<String, String>,
     private val withSound: Boolean,
+    leftOut: Set<Int>,
 ) {
+    // The apps whose sound is left out: the app's own (the virtual environment's games play as it)
+    // and the module's games whose engine records their sound. More come while it records.
+    private val leftOut: MutableSet<Int> = java.util.Collections.synchronizedSet(HashSet(leftOut + android.os.Process.myUid()))
+    @Volatile private var leftOutChanged = false
     private val startNs = System.nanoTime()
     private val startWallMs = System.currentTimeMillis()
     private val timeline = PauseTimeline(startNs)
@@ -119,6 +124,11 @@ internal class ScreenRecorder(
 
     fun setGameMuted(muted: Boolean) {
         gameMuted = muted
+    }
+
+    /** The sound of [uid] is left out from now: its game's engine records it. */
+    fun leaveOut(uid: Int) {
+        if (leftOut.add(uid)) leftOutChanged = true
     }
 
     /** Ends the recording and closes its files. Blocks for a moment. */
@@ -221,18 +231,7 @@ internal class ScreenRecorder(
     @SuppressLint("MissingPermission")
     private fun openSound(): Pair<AudioRecord, MediaCodec>? {
         if (Build.VERSION.SDK_INT < 29) return null
-        val capture = AudioPlaybackCaptureConfiguration.Builder(projection)
-            .addMatchingUsage(AudioAttributes.USAGE_GAME)
-            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-            .build()
-        val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_IN_STEREO).build()
-        val minimum = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-        val record = AudioRecord.Builder().setAudioFormat(format).setBufferSizeInBytes(max(minimum, CHUNK * 4 * 4)).setAudioPlaybackCaptureConfig(capture).build()
-        if (record.state != AudioRecord.STATE_INITIALIZED) {
-            record.release()
-            return null
-        }
+        val record = capture() ?: return null
         val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
         val aac = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 2)
         aac.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
@@ -244,11 +243,42 @@ internal class ScreenRecorder(
         return record to codec
     }
 
-    private fun recordSound(record: AudioRecord, codec: MediaCodec) {
+    // What the phone plays, but the apps left out.
+    @SuppressLint("MissingPermission")
+    private fun capture(): AudioRecord? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        val config = AudioPlaybackCaptureConfiguration.Builder(projection)
+            .addMatchingUsage(AudioAttributes.USAGE_GAME)
+            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+        synchronized(leftOut) { leftOut.forEach(config::excludeUid) }
+        val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_IN_STEREO).build()
+        val minimum = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
+        val record = AudioRecord.Builder().setAudioFormat(format).setBufferSizeInBytes(max(minimum, CHUNK * 4 * 4)).setAudioPlaybackCaptureConfig(config.build()).build()
+        if (record.state != AudioRecord.STATE_INITIALIZED) {
+            record.release()
+            return null
+        }
+        return record
+    }
+
+    private fun recordSound(first: AudioRecord, codec: MediaCodec) {
         val info = MediaCodec.BufferInfo()
         val chunk = ShortArray(CHUNK * 2)
+        var record = first
         try {
             while (!stopping) {
+                if (leftOutChanged) {
+                    // Another app left out: Android takes that only on a new capture, which goes on in the same track.
+                    leftOutChanged = false
+                    val next = capture()
+                    if (next != null) {
+                        runCatching { record.stop() }
+                        record.release()
+                        next.startRecording()
+                        record = next
+                    }
+                }
                 val read = record.read(chunk, 0, chunk.size)
                 if (read <= 0) continue
                 // When its first sample was played, about: the read takes what was there.

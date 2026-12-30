@@ -46,6 +46,9 @@ class RecordingService : Service() {
     @Volatile private var mic: MicRecorder? = null
     @Volatile private var recordingId: String? = null
     @Volatile private var screen: ScreenRecorder? = null
+    // The games whose sound their engine records, which the screen's sound leaves out.
+    private val leftOut: MutableSet<Int> = Collections.synchronizedSet(HashSet())
+
     // Handed over by Android once it allowed it, kept through the countdown.
     @Volatile private var prepared: MediaProjection? = null
     private var camera: CameraRecorder? = null
@@ -78,6 +81,7 @@ class RecordingService : Service() {
                 val answer = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(EXTRA_ANSWER, Intent::class.java) else @Suppress("DEPRECATION") intent.getParcelableExtra(EXTRA_ANSWER)
                 if (recordingId == null) foreground(notifications.starting(), withMic = intent.getBooleanExtra(EXTRA_MIC, false), projection = true, withCamera = wantsCamera()) else showAsIs()
                 dropPrepared()
+                leftOut.clear()
                 prepared = answer?.let { projectionFor(intent.getIntExtra(EXTRA_RESULT, 0), it) }
                 if (prepared == null) {
                     // Nothing to record: the countdown stops.
@@ -100,7 +104,7 @@ class RecordingService : Service() {
                     val withCamera = wantsCamera()
                     // Already in the foreground with the screen, the microphone and the camera since prepareScreen.
                     showRecording()
-                    if (!startScreen(id, projection, withGameSound = !intent.getBooleanExtra(EXTRA_ENGINE, false))) {
+                    if (!startScreen(id, projection)) {
                         recordingId = null
                         RecorderControl.cancel(this)
                         if (jobs.get() == 0) stopWhenIdle()
@@ -209,12 +213,11 @@ class RecordingService : Service() {
         runCatching { projection.stop() }
     }
 
-    // The screen's sound is the phone's; where the engine records the game, the game's sound is its own.
-    private fun startScreen(id: String, projection: MediaProjection, withGameSound: Boolean): Boolean {
+    private fun startScreen(id: String, projection: MediaProjection): Boolean {
         val values = RecorderConfig.values(this)
         val audio = RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY])
-        val withSound = withGameSound && (audio == RecorderSettings.INTERNAL || audio == RecorderSettings.BOTH)
-        val recorder = ScreenRecorder(this, projection, RecordingFiles.screen(this, id), values, withSound)
+        val withSound = audio == RecorderSettings.INTERNAL || audio == RecorderSettings.BOTH
+        val recorder = ScreenRecorder(this, projection, RecordingFiles.screen(this, id), values, withSound, synchronized(leftOut) { leftOut.toSet() })
         val started = runCatching { recorder.start() }.onFailure { Log.e(TAG, "The screen recording did not start", it) }.getOrDefault(false)
         if (!started) {
             runCatching { projection.stop() }
@@ -328,7 +331,6 @@ class RecordingService : Service() {
         private const val EXTRA_GAME = "game"
         private const val EXTRA_HOST = "host"
         private const val EXTRA_MIC = "mic"
-        private const val EXTRA_ENGINE = "engine"
 
         @Volatile private var current: RecordingService? = null
         @Volatile private var micMuted = false
@@ -348,9 +350,8 @@ class RecordingService : Service() {
          * service is in the foreground since then, so it is only sent the start: a foreground start
          * now, perhaps from the background, could be refused.
          */
-        fun startedScreen(context: Context, game: String?, id: String, mic: Boolean, engine: Boolean) {
-            val intent = Intent(context, RecordingService::class.java).setAction(ACTION_START_SCREEN).putExtra(EXTRA_ID, id).putExtra(EXTRA_GAME, game)
-                .putExtra(EXTRA_MIC, mic).putExtra(EXTRA_ENGINE, engine)
+        fun startedScreen(context: Context, game: String?, id: String, mic: Boolean) {
+            val intent = Intent(context, RecordingService::class.java).setAction(ACTION_START_SCREEN).putExtra(EXTRA_ID, id).putExtra(EXTRA_GAME, game).putExtra(EXTRA_MIC, mic)
             runCatching { context.startService(intent) }.onFailure {
                 Log.e(TAG, "Could not reach the recording service", it)
                 RecorderControl.cancel(context)
@@ -376,6 +377,11 @@ class RecordingService : Service() {
         /** Saves the recordings whose saving was cut off. Call it while the app is in the foreground. */
         fun resumePending(context: Context) {
             if (RecordingFiles.jobs(context).isNotEmpty()) send(context, Intent(context, RecordingService::class.java).setAction(ACTION_RESUME))
+        }
+
+        /** A game's engine records its sound from now: the screen's sound leaves out [uid]. */
+        fun leaveOutOfScreenSound(uid: Int) {
+            current?.let { service -> service.leftOut += uid; service.screen?.leaveOut(uid) }
         }
 
         /** The microphone of the running recording is silent, or heard again. */

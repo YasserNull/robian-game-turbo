@@ -66,11 +66,17 @@ object RecordingFiles {
 
     /**
      * A recording started: the service records the screen handed over in [screenAllowed], the
-     * microphone and the camera when [values] ask for them, and shows the recording. With [engine]
-     * the game's sound is the engine's, so the screen takes none.
+     * microphone and the camera when [values] ask for them, and shows the recording.
      */
-    fun started(context: Context, game: String?, id: String, engine: Boolean, values: Map<String, String>) =
-        RecordingService.startedScreen(context, game, id, withMic(values), engine)
+    fun started(context: Context, game: String?, id: String, values: Map<String, String>) =
+        RecordingService.startedScreen(context, game, id, withMic(values))
+
+    /** The engine of [game] records it from now: its sound is the engine's, so the screen's leaves it out. */
+    fun gameRecorded(context: Context, game: String, host: RecorderHost) {
+        if (host != RecorderHost.MODULE) return  // the virtual environment's games play as the app, left out from the start
+        val uid = runCatching { context.packageManager.getApplicationInfo(game, 0).uid }.getOrNull() ?: return
+        RecordingService.leaveOutOfScreenSound(uid)
+    }
 
     /** Android let the whole screen be recorded: the service takes it now, before the countdown. */
     fun screenAllowed(context: Context, values: Map<String, String>, result: Int, answer: Intent) = RecordingService.prepareScreen(context, withMic(values), result, answer)

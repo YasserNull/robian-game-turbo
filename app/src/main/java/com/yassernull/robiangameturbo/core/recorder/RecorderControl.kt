@@ -179,7 +179,8 @@ object RecorderControl {
         elapsedMs = 0
         clearControls()
         refreshTile(context)
-        RecordingFiles.started(context, game, id, engine, values)
+        RecordingFiles.started(context, game, id, values)
+        if (engine && game != null) RecordingFiles.gameRecorded(context, game, host)
         if (RecorderSettings.stopOnScreenOff(values)) watchScreenOff(context)
         val limit = RecorderSettings.limitMinutes(values[RecorderSettings.LIMIT_MINUTES_KEY]) * 60_000L
         val limitBytes = RecorderSettings.limitMb(values[RecorderSettings.LIMIT_MB_KEY]) * 1024L * 1024L
