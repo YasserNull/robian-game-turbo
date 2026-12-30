@@ -179,7 +179,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         }
         // The recording's time, on a line of its own above the counters.
         val timer = RecorderControl.running?.takeIf { it.game == owner.game && RecorderSettings.timer(values) }?.let {
-            getString(R.string.recorder_counter_time, DateUtils.formatElapsedTime(RecorderControl.elapsedMs / 1000))
+            getString(if (RecorderControl.paused) R.string.recorder_counter_paused else R.string.recorder_counter_time, DateUtils.formatElapsedTime(RecorderControl.elapsedMs / 1000))
         }
         if (items.isEmpty() && !graph && timer == null) {
             counter.hide()

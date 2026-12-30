@@ -2,11 +2,19 @@
 package com.yassernull.robiangameturbo.ui.menu
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -120,6 +128,7 @@ internal fun recorderSection(menu: MenuActions) {
     if (RecorderSettings.enabled(menu.host.values)) {
         val running = RecorderControl.running?.takeIf { it.game == menu.host.game }
         if (running != null || RecorderControl.countdown > 0) stopRecordingButton(menu) else startRecordingButton(menu)
+        if (running != null) recordingControls(menu)
     }
     recorderSettings(
         values = menu.host.values,
@@ -137,6 +146,34 @@ private fun startRecordingButton(menu: MenuActions) = Button(
     Text(stringResource(R.string.recorder_start))
 }
 
+/** Pause, and the two mutes where that sound is recorded. */
+@Composable
+private fun recordingControls(menu: MenuActions) {
+    val context = LocalContext.current
+    val audio = RecorderSettings.audio(menu.host.values[RecorderSettings.AUDIO_KEY])
+    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val paused = RecorderControl.paused
+        OutlinedButton(onClick = { RecorderControl.togglePause(context) }, modifier = Modifier.weight(1f)) {
+            Icon(if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+            Text(stringResource(if (paused) R.string.recorder_resume else R.string.recorder_pause), maxLines = 1)
+        }
+        if (audio == RecorderSettings.MIC || audio == RecorderSettings.BOTH) {
+            val muted = RecorderControl.micMuted
+            OutlinedButton(onClick = { RecorderControl.toggleMicMute() }, modifier = Modifier.weight(1f)) {
+                Icon(if (muted) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                Text(stringResource(if (muted) R.string.recorder_unmute_mic else R.string.recorder_mute_mic), maxLines = 1)
+            }
+        }
+        if (audio == RecorderSettings.INTERNAL || audio == RecorderSettings.BOTH) {
+            val muted = RecorderControl.gameMuted
+            OutlinedButton(onClick = { RecorderControl.toggleGameMute(context) }, modifier = Modifier.weight(1f)) {
+                Icon(if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                Text(stringResource(if (muted) R.string.recorder_unmute_game else R.string.recorder_mute_game), maxLines = 1)
+            }
+        }
+    }
+}
+
 @Composable
 private fun stopRecordingButton(menu: MenuActions) = Button(
     onClick = { menu.host.toggleRecording() },
@@ -148,6 +185,8 @@ private fun stopRecordingButton(menu: MenuActions) = Button(
     Text(
         if (countdown > 0) {
             stringResource(R.string.recorder_starting, countdown)
+        } else if (RecorderControl.paused) {
+            stringResource(R.string.recorder_stop_paused, DateUtils.formatElapsedTime(RecorderControl.elapsedMs / 1000))
         } else {
             stringResource(R.string.recorder_stop, DateUtils.formatElapsedTime(RecorderControl.elapsedMs / 1000))
         },

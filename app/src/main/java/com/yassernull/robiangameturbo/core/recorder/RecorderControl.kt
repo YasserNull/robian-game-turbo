@@ -49,9 +49,25 @@ object RecorderControl {
     var countdown by mutableIntStateOf(0)
         private set
 
-    /** How long the recording has run, in ms, updated every second. */
+    /** How long the recording has run, in ms, its pauses left out; updated every second. */
     var elapsedMs by mutableLongStateOf(0L)
         private set
+
+    /** The running recording takes nothing until it is resumed. */
+    var paused by mutableStateOf(false)
+        private set
+
+    /** The microphone is silent in the running recording. */
+    var micMuted by mutableStateOf(false)
+        private set
+
+    /** The game's sound is left out of the running recording. */
+    var gameMuted by mutableStateOf(false)
+        private set
+
+    // SystemClock.elapsedRealtime() when the pause began, and the pauses that ended, in ms.
+    private var pausedSince = 0L
+    private var pausedMs = 0L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
@@ -88,16 +104,17 @@ object RecorderControl {
             }
             countdown = 0
             val id = System.currentTimeMillis().toString()
-            writeAppConfig(context, game, mapOf(RecorderSettings.SESSION_KEY to id))
+            writeAppConfig(context, game, mapOf(RecorderSettings.SESSION_KEY to id, RecorderSettings.PAUSED_KEY to "false", RecorderSettings.MUTE_GAME_KEY to "false"))
             val started = SystemClock.elapsedRealtime()
             running = Running(game, id, started, host)
             elapsedMs = 0
+            clearControls()
             if (host != RecorderHost.PATCHED) ScreenRecorderTileService.refresh(context)
             RecordingFiles.started(context, game, id, host)
             val limit = RecorderSettings.limitMinutes(values[RecorderSettings.LIMIT_MINUTES_KEY]) * 60_000L
             while (isActive && running?.id == id) {
                 delay(1_000)
-                elapsedMs = SystemClock.elapsedRealtime() - started
+                elapsedMs = recordedMs(started)
                 // The engine stopped by itself: a size limit, a full disk, an encoder that failed.
                 if ((limit > 0 && elapsedMs >= limit) || RecordingFiles.ended(context, host, id)) {
                     stop(context)
@@ -113,10 +130,56 @@ object RecorderControl {
         countdown = 0
         running = null
         elapsedMs = 0
+        clearControls()
         if (stopped != null) {
-            writeAppConfig(context, stopped.game, mapOf(RecorderSettings.SESSION_KEY to ""))
+            writeAppConfig(context, stopped.game, mapOf(RecorderSettings.SESSION_KEY to "", RecorderSettings.PAUSED_KEY to "false", RecorderSettings.MUTE_GAME_KEY to "false"))
             if (stopped.host != RecorderHost.PATCHED) ScreenRecorderTileService.refresh(context)
             RecordingFiles.stopped(context, stopped.game, stopped.id, stopped.host)
         }
+    }
+
+    /** Pauses the running recording, or resumes it. */
+    fun togglePause(context: Context) {
+        val current = running ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (paused) {
+            pausedMs += now - pausedSince
+            pausedSince = 0L
+        } else {
+            pausedSince = now
+        }
+        paused = !paused
+        elapsedMs = recordedMs(current.startedAt)
+        writeAppConfig(context, current.game, mapOf(RecorderSettings.PAUSED_KEY to paused.toString()))
+        RecordingFiles.controlsChanged(current.host)
+    }
+
+    /** Silences the microphone in the running recording, or lets it be heard again. */
+    fun toggleMicMute() {
+        val current = running ?: return
+        micMuted = !micMuted
+        RecordingFiles.setMicMuted(current.host, micMuted)
+        RecordingFiles.controlsChanged(current.host)
+    }
+
+    /** Leaves the game's sound out of the running recording, or takes it again. */
+    fun toggleGameMute(context: Context) {
+        val current = running ?: return
+        gameMuted = !gameMuted
+        writeAppConfig(context, current.game, mapOf(RecorderSettings.MUTE_GAME_KEY to gameMuted.toString()))
+        RecordingFiles.controlsChanged(current.host)
+    }
+
+    private fun recordedMs(startedAt: Long): Long {
+        val now = SystemClock.elapsedRealtime()
+        return now - startedAt - pausedMs - if (pausedSince > 0) now - pausedSince else 0L
+    }
+
+    private fun clearControls() {
+        paused = false
+        micMuted = false
+        gameMuted = false
+        pausedSince = 0L
+        pausedMs = 0L
     }
 }

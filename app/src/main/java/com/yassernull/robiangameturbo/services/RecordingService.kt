@@ -33,6 +33,12 @@ class RecordingService : Service() {
     private val jobs = AtomicInteger()
     @Volatile private var mic: MicRecorder? = null
     private var micId: String? = null
+    @Volatile private var recordingId: String? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        current = this
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -41,10 +47,13 @@ class RecordingService : Service() {
         val game = intent?.getStringExtra(EXTRA_GAME)
         when (intent?.action) {
             ACTION_START -> {
+                recordingId = id
+                micMuted = false
                 foreground(recordingNotification(), withMic = intent.getBooleanExtra(EXTRA_MIC, false))
                 if (id != null && intent.getBooleanExtra(EXTRA_MIC, false)) startMic(id)
             }
             ACTION_STOP -> {
+                recordingId = null
                 stopMic()
                 foreground(progressNotification(0f), withMic = false)
                 if (id != null && game != null) {
@@ -59,6 +68,7 @@ class RecordingService : Service() {
     }
 
     override fun onDestroy() {
+        if (current === this) current = null
         stopMic()
         work.shutdown()
         super.onDestroy()
@@ -70,6 +80,7 @@ class RecordingService : Service() {
             return
         }
         val recorder = MicRecorder(RecordingFiles.recording(this, id))
+        recorder.muted = micMuted
         if (recorder.start()) {
             mic = recorder
             micId = id
@@ -180,6 +191,21 @@ class RecordingService : Service() {
 
         /** The recording stopped: it is saved. */
         fun stopped(context: Context, game: String, id: String, host: RecorderHost) = send(context, Intent(context, RecordingService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_ID, id).putExtra(EXTRA_GAME, game).putExtra(EXTRA_HOST, host.ordinal))
+
+        @Volatile private var current: RecordingService? = null
+        @Volatile private var micMuted = false
+
+        /** The microphone of the running recording is silent, or heard again. */
+        fun setMicMuted(muted: Boolean) {
+            micMuted = muted
+            current?.mic?.muted = muted
+        }
+
+        /** Pause or mute changed: the recording's notification follows. */
+        fun refresh() {
+            val service = current ?: return
+            if (service.recordingId != null) service.notify(service.recordingNotification())
+        }
 
         private fun send(context: Context, intent: Intent) {
             runCatching { context.startForegroundService(intent) }.onFailure { Log.w(TAG, "Could not start the recording service", it) }

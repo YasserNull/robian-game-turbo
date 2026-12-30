@@ -5,9 +5,10 @@ import java.util.Locale
 
 /**
  * What the engine wrote about a recording (engine/recorder/recorder.cpp): lines of key=value, and
- * a "part=N videoUs audioUs" line for each closed part, its first samples on the recording's clock.
+ * a "part=N videoUs audioUs" line for each closed part, its first samples on the recording's clock,
+ * and a "pause=fromUs toUs" line for each paused stretch, in microseconds since the start.
  */
-internal class RecordingMeta(private val values: Map<String, String>, val parts: List<Part>) {
+internal class RecordingMeta(private val values: Map<String, String>, val parts: List<Part>, val pauses: List<LongRange>) {
     class Part(val file: File, val firstVideoUs: Long, val firstAudioUs: Long)
 
     /** CLOCK_MONOTONIC of the recording's time zero, in ns. */
@@ -22,12 +23,16 @@ internal class RecordingMeta(private val values: Map<String, String>, val parts:
         fun read(folder: File): RecordingMeta {
             val values = HashMap<String, String>()
             val parts = ArrayList<Part>()
+            val pauses = ArrayList<LongRange>()
             File(folder, RecordingFiles.META).takeIf(File::isFile)?.readLines().orEmpty().forEach { line ->
                 val split = line.indexOf('=')
                 if (split <= 0) return@forEach
                 val key = line.substring(0, split)
                 val value = line.substring(split + 1)
-                if (key == "part") {
+                if (key == "pause") {
+                    val fields = value.trim().split(' ').mapNotNull { it.toLongOrNull() }
+                    if (fields.size == 2 && fields[1] > fields[0]) pauses += fields[0] until fields[1]
+                } else if (key == "part") {
                     val fields = value.trim().split(' ')
                     val index = fields.getOrNull(0)?.toIntOrNull() ?: return@forEach
                     val file = File(folder, String.format(Locale.ROOT, "video-%03d.mp4", index))
@@ -38,7 +43,7 @@ internal class RecordingMeta(private val values: Map<String, String>, val parts:
                     values[key] = value
                 }
             }
-            return RecordingMeta(values, parts.sortedBy { it.file.name })
+            return RecordingMeta(values, parts.sortedBy { it.file.name }, pauses.sortedBy { it.first })
         }
     }
 }

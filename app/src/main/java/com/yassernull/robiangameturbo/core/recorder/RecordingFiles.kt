@@ -58,6 +58,16 @@ object RecordingFiles {
         }
     }
 
+    /** The microphone of the running recording is silent, or heard again. */
+    fun setMicMuted(host: RecorderHost, muted: Boolean) {
+        if (host == RecorderHost.PATCHED) mic?.muted = muted else RecordingService.setMicMuted(muted)
+    }
+
+    /** Pause or mute changed: the recording's notification follows. */
+    fun controlsChanged(host: RecorderHost) {
+        if (host != RecorderHost.PATCHED) RecordingService.refresh()
+    }
+
     /** A recording stopped: it is saved, in the background. */
     fun stopped(context: Context, game: String, id: String, host: RecorderHost) {
         if (host != RecorderHost.PATCHED) {

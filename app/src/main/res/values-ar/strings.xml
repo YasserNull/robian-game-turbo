@@ -437,4 +437,11 @@
     <string name="recorder_quality">الجودة</string>
     <string name="recorder_quality_note">البت ريت يتبع الدقة ومعدل الإطارات. مخصص تحدده بنفسك.</string>
     <string name="recorder_keyframe">إطار مفتاحي كل</string>
+    <string name="recorder_pause">إيقاف مؤقت</string>
+    <string name="recorder_resume">استئناف</string>
+    <string name="recorder_mute_mic">كتم المايك</string>
+    <string name="recorder_unmute_mic">تشغيل المايك</string>
+    <string name="recorder_mute_game">كتم اللعبة</string>
+    <string name="recorder_unmute_game">تشغيل صوت اللعبة</string>
+    <string name="recorder_stop_paused">أوقف التسجيل · موقوف عند %1$s</string>
 </resources>

@@ -22,6 +22,9 @@ import kotlin.concurrent.thread
  */
 internal class MicRecorder(private val folder: File) {
     @Volatile private var running = false
+
+    /** Silence is recorded in place of the microphone, so it stays on the recording's clock. */
+    @Volatile var muted = false
     private var worker: Thread? = null
 
     /** False when the microphone cannot be opened (no permission, used by another app). */
@@ -115,7 +118,8 @@ internal class MicRecorder(private val folder: File) {
                     input.clear()
                     input.order(ByteOrder.nativeOrder())
                     val count = minOf(read, input.remaining() / 2)
-                    for (i in 0 until count) input.putShort(chunk[i])
+                    val silent = muted
+                    for (i in 0 until count) input.putShort(if (silent) 0 else chunk[i])
                     codec.queueInputBuffer(index, 0, count * 2, frames * 1_000_000L / RATE, 0)
                     frames += count
                 }

@@ -472,4 +472,12 @@
     <string name="recorder_quality">Quality</string>
     <string name="recorder_quality_note">The bitrate follows the size and the frame rate. Custom sets it yourself.</string>
     <string name="recorder_keyframe">Key frame every</string>
+    <string name="recorder_pause">Pause</string>
+    <string name="recorder_resume">Resume</string>
+    <string name="recorder_mute_mic">Mute mic</string>
+    <string name="recorder_unmute_mic">Unmute mic</string>
+    <string name="recorder_mute_game">Mute game</string>
+    <string name="recorder_unmute_game">Unmute game</string>
+    <string name="recorder_stop_paused">Stop recording · paused at %1$s</string>
+    <string name="recorder_counter_paused" translatable="false">❚❚ %1$s</string>
 </resources>

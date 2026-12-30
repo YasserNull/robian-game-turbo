@@ -77,7 +77,7 @@ internal object RecordingFinisher {
         val micStart = File(folder, MicRecorder.START_FILE).takeIf(File::isFile)?.readText()?.trim()?.toLongOrNull()
         if (audio != RecorderSettings.INTERNAL && mic.isFile && micStart != null) {
             val volume = RecorderSettings.volume(values[RecorderSettings.MIC_VOLUME_KEY]) / 100f
-            sources += TimelineSound(listOf(TimedPiece(mic, (micStart - meta.startNs) / 1000)), rate, channels, volume)
+            sources += TimelineSound(listOf(TimedPiece(mic, (micStart - meta.startNs) / 1000)), rate, channels, volume, meta.pauses)
         }
         if (sources.isEmpty()) return null
         val separate = sources.size > 1 && RecorderSettings.audioTracks(values[RecorderSettings.AUDIO_TRACKS_KEY]) == RecorderSettings.SEPARATE

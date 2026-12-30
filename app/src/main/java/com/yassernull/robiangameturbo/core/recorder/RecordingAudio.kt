@@ -15,8 +15,16 @@ import kotlin.math.roundToLong
 /**
  * The sound of [pieces], decoded and turned into [rate] Hz with [channels] channels on the
  * recording's clock: frame n is n / [rate] seconds after its start. Silence where it has none.
+ * [cuts] are stretches of the pieces' own times (in µs since the start) left out, as the
+ * recording's pauses are: what follows one moves back by its length.
  */
-internal class TimelineSound(private val pieces: List<TimedPiece>, private val rate: Int, private val channels: Int, private val gain: Float) {
+internal class TimelineSound(
+    private val pieces: List<TimedPiece>,
+    private val rate: Int,
+    private val channels: Int,
+    private val gain: Float,
+    private val cuts: List<LongRange> = emptyList(),
+) {
     private var buffer = FloatArray(rate * channels)
     private var buffered = 0   // frames in buffer, from [position]
     private var position = 0L  // the frame of the timeline buffer[0] is
@@ -119,7 +127,8 @@ internal class TimelineSound(private val pieces: List<TimedPiece>, private val r
                     if (sourceRate == 0) readFormat(codec.outputFormat)
                     output.position(info.offset)
                     output.limit(info.offset + info.size)
-                    place(output.slice().order(ByteOrder.nativeOrder()), info.presentationTimeUs + offsetUs)
+                    val timeUs = info.presentationTimeUs + offsetUs
+                    if (cuts.none { timeUs in it }) place(output.slice().order(ByteOrder.nativeOrder()), timeUs - cuts.sumOf { if (it.last < timeUs) it.last + 1 - it.first else 0L })
                 }
                 codec.releaseOutputBuffer(index, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return false
