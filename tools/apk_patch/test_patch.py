@@ -128,7 +128,10 @@ class RefusalTest(unittest.TestCase):
             base = patch_apk.read_part(path, path.name)
             self.assertEqual(patch_apk.earlier_engine(base), ("classes2.dex", "com.example.Parts"))
             patch_apk.engine_files(base, [], b"new dex", b"menu", patch_apk.earlier_engine(base))
-            self.assertEqual(set(base.files), {"classes2.dex", patch_apk.MENU, patch_apk.BUILT}, "the manifest stays")
+            self.assertEqual(set(base.files), {"classes2.dex", patch_apk.MENU, patch_apk.BUILT, "AndroidManifest.xml"}, "the manifest only lets the menu see the app")
+            kept = axml.Manifest(base.files["AndroidManifest.xml"])
+            self.assertEqual([path for _, path in kept.elements()].count("manifest/application/provider"), 0)
+            self.assertFalse(patch_apk.ask_for_app(kept, patch_apk.APP), "asked once")
             self.assertEqual(base.files["classes2.dex"], b"new dex")
             self.assertTrue(base.files[patch_apk.BUILT].startswith(b"com.example.Parts\n"))
             with zipfile.ZipFile(path, "a") as apk:
@@ -295,8 +298,11 @@ class MenuTest(unittest.TestCase):
             self.assertEqual((after.value(service, "name"), after.value(service, "process")), (patch_apk.MENU_SERVICE, patch_apk.MENU_PROCESS))
             self.assertEqual(after.value(after.first("manifest/uses-permission"), "name"), patch_apk.OVERLAY)
             self.assertEqual(after.value(after.first("manifest/application"), "appComponentFactory"), patch_apk.FACTORY)
+            package = after.first("manifest/queries/package")
+            self.assertEqual(after.value(package, "name"), patch_apk.APP)
             again = axml.Manifest(patch_apk.patch_manifest(after.pack())[0])
             self.assertEqual([path for _, path in again.elements()].count("manifest/uses-permission"), 1)
+            self.assertEqual([path for _, path in again.elements()].count("manifest/queries/package"), 1)
 
     def test_the_games_own_factory_is_kept(self):
         for name, full in (("", ""), ("androidx.core.app.CoreComponentFactory", "androidx.core.app.CoreComponentFactory"),
