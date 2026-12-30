@@ -25,7 +25,6 @@ import com.yassernull.robiangameturbo.core.recorder.RecordingFinisher
 import com.yassernull.robiangameturbo.core.recorder.RecordingNotifications
 import com.yassernull.robiangameturbo.core.recorder.ScreenRecorder
 import com.yassernull.robiangameturbo.core.recorder.ShowTouches
-import java.io.File
 import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger

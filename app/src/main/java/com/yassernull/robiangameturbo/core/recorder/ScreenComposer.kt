@@ -22,7 +22,6 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
-import kotlin.math.abs
 
 /**
  * The game's frames put into the screen's: the screen's recording has the whole phone (the status
@@ -35,6 +34,12 @@ import kotlin.math.abs
  * held against the game's last few frames (the one it shows is among them, a little earlier), and
  * a block unlike all of them has something over the game. With no game frame shortly before (the
  * game is behind another app, or closed), the screen's frame is used as it is.
+ *
+ * The game need not fill the screen: in another shape than the screen's (a game turned inside a
+ * screen recorded upright, a window below the status bar) it is shown fitted to its width or its
+ * height, at the top, the middle or the bottom (or side). Where, is found the same way: the place
+ * whose blocks are most like the game, looked at again every [PLACE_EVERY] screen frames and when
+ * another game's frames come.
  *
  * [games] are the engine's sessions, one for each time a game came in front, each with its own
  * clock. Returns the time of the first frame written, or null when it could not be made (the
@@ -76,6 +81,14 @@ internal class ScreenComposer(
     private var composeProgram = 0
     private val vertexArray = IntArray(1)
 
+    // Where the game is on the screen, as (left, bottom, width, height) in its share; and what each ring slot holds.
+    private var place = floatArrayOf(0f, 0f, 1f, 1f)
+    private var placeStale = true
+    private var screenFrames = 0
+    private val ringSession = IntArray(RING) { -1 }
+    private val ringShape = FloatArray(RING) { 1f }
+    private lateinit var maskPixels: java.nio.ByteBuffer
+
     private var screenUs = -1L
     private var firstUs = -1L
     private var lastUs = -1L
@@ -92,22 +105,22 @@ internal class ScreenComposer(
         height = screenSize.second
         gameWidth = gameSize.first
         gameHeight = gameSize.second
-        // A game drawn in another shape than the screen's (turned, or in a part of it) cannot be laid on it.
-        val screenShape = width.toFloat() / height
-        val gameShape = gameWidth.toFloat() / gameHeight
-        if (abs(screenShape - gameShape) / screenShape > SHAPE_TOLERANCE) {
-            Log.w(TAG, "The game (${gameWidth}x$gameHeight) and the screen (${width}x$height) differ in shape: the screen's frames are kept")
-            return null
-        }
         maskWidth = (width + BLOCK - 1) / BLOCK
         maskHeight = (height + BLOCK - 1) / BLOCK
+        maskPixels = java.nio.ByteBuffer.allocateDirect(maskWidth * maskHeight * 4)
         callbacks.start()
         var screenSource: Source? = null
         val gameSources = ArrayList<Source>()
         return try {
             setupEgl()
             screenSource = Source(screen) { it }
-            for (session in games) gameSources += Source(session.pieces, session.time)
+            for ((index, session) in games.withIndex()) {
+                gameSources += Source(session.pieces, session.time).also { source ->
+                    val size = size(session.pieces.firstOrNull()?.file)
+                    source.shape = if (size != null) size.first.toFloat() / size.second else width.toFloat() / height
+                    source.index = index
+                }
+            }
             while (true) {
                 val nextScreen = screenSource.peek()
                 // The game's frame due first, of whichever session.
@@ -125,13 +138,18 @@ internal class ScreenComposer(
                     screenSource.take()
                     draw(copyProgram, screenTarget[0], width, height, screenSource.transform, GLES11Ext.GL_TEXTURE_EXTERNAL_OES to screenSource.oes)
                     screenUs = nextScreen
-                    findTheGame()
+                    if (++screenFrames % PLACE_EVERY == 0) placeStale = true
+                    if (placeStale && newest >= 0) findThePlace()
+                    findTheGame(place)
                     compose(nextScreen)
                 } else if (nextGame != null && gameSource != null) {
                     gameSource.take()
                     newest = (newest + 1) % RING
                     draw(copyProgram, ringTargets[newest], gameWidth, gameHeight, gameSource.transform, GLES11Ext.GL_TEXTURE_EXTERNAL_OES to gameSource.oes)
                     ringUs[newest] = nextGame
+                    if (ringSession[newest] != gameSource.index) placeStale = true
+                    ringSession[newest] = gameSource.index
+                    ringShape[newest] = gameSource.shape
                     compose(nextGame)
                 }
                 drainEncoder(false)
@@ -150,8 +168,40 @@ internal class ScreenComposer(
         }
     }
 
-    // The blocks of the screen's newest frame that are like none of the game's last frames.
-    private fun findTheGame() {
+    // The places the newest game frame's shape can be shown at on the screen, as (left, bottom, width, height) in its share.
+    private fun places(shape: Float): List<FloatArray> {
+        val screenShape = width.toFloat() / height
+        val all = mutableListOf(floatArrayOf(0f, 0f, 1f, 1f))
+        val tall = screenShape / shape  // its height, fitted to the screen's width
+        if (tall < 1f) for (bottom in listOf(0f, (1f - tall) / 2f, 1f - tall)) all += floatArrayOf(0f, bottom, 1f, tall)
+        val wide = shape / screenShape  // its width, fitted to the screen's height
+        if (wide < 1f) for (left in listOf(0f, (1f - wide) / 2f, 1f - wide)) all += floatArrayOf(left, 0f, wide, 1f)
+        return all
+    }
+
+    // The place whose blocks are most like the game; the one found before stays when nothing is like it.
+    private fun findThePlace() {
+        placeStale = false
+        var best = place
+        var least = Float.MAX_VALUE
+        for (candidate in places(ringShape[newest])) {
+            findTheGame(candidate)
+            // As a Buffer: ByteBuffer's own rewind() is not on every Android version.
+            (maskPixels as java.nio.Buffer).rewind()
+            GLES30.glReadPixels(0, 0, maskWidth, maskHeight, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, maskPixels)
+            var sum = 0L
+            for (i in 0 until maskWidth * maskHeight) sum += maskPixels.get(i * 4).toInt() and 0xff
+            val unlike = sum.toFloat() / (maskWidth * maskHeight * 255f)
+            if (unlike < least) {
+                least = unlike
+                best = candidate
+            }
+        }
+        if (least < PLACE_UNLIKE) place = best
+    }
+
+    // The blocks of the screen's newest frame that are like none of the game's last frames, with the game at [at].
+    private fun findTheGame(at: FloatArray) {
         val held = (0 until RING).filter { ringUs[it] >= 0 && ringUs[it] <= screenUs }
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, maskTarget[0])
         GLES30.glViewport(0, 0, maskWidth, maskHeight)
@@ -164,6 +214,7 @@ internal class ScreenComposer(
         bind(maskProgram, "screenFrame", 0, GLES30.GL_TEXTURE_2D, screenTexture[0])
         for (slot in 0 until RING) bind(maskProgram, "game$slot", slot + 1, GLES30.GL_TEXTURE_2D, ring[held[slot.coerceAtMost(held.size - 1)]])
         GLES30.glUniform2f(GLES30.glGetUniformLocation(maskProgram, "block"), 1f / maskWidth, 1f / maskHeight)
+        GLES30.glUniform4f(GLES30.glGetUniformLocation(maskProgram, "place"), at[0], at[1], at[2], at[3])
         GLES30.glDisable(GLES30.GL_BLEND)
         GLES30.glBindVertexArray(vertexArray[0])
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
@@ -181,6 +232,7 @@ internal class ScreenComposer(
         bind(composeProgram, "gameFrame", 1, GLES30.GL_TEXTURE_2D, ring[newest.coerceAtLeast(0)])
         bind(composeProgram, "difference", 2, GLES30.GL_TEXTURE_2D, mask[0])
         GLES30.glUniform1f(GLES30.glGetUniformLocation(composeProgram, "withGame"), if (withGame) 1f else 0f)
+        GLES30.glUniform4f(GLES30.glGetUniformLocation(composeProgram, "place"), place[0], place[1], place[2], place[3])
         GLES30.glUniform2f(GLES30.glGetUniformLocation(composeProgram, "block"), 1f / maskWidth, 1f / maskHeight)
         GLES30.glDisable(GLES30.GL_BLEND)
         GLES30.glBindVertexArray(vertexArray[0])
@@ -214,6 +266,8 @@ internal class ScreenComposer(
      * one is due, on the screen's clock, without drawing it; [take] draws it.
      */
     private inner class Source(private val pieces: List<TimedPiece>, private val time: (Long) -> Long?) {
+        var shape = 1f
+        var index = -1
         val oes: Int
         val transform = FloatArray(16)
         private val texture: SurfaceTexture
@@ -519,8 +573,11 @@ internal class ScreenComposer(
         // A game frame older than this is no longer on the screen (the game went behind, or stopped).
         const val STALE_US = 100_000L
 
-        // How far the shapes of the two may differ, as a share: a few pixels the encoders round off.
-        const val SHAPE_TOLERANCE = .03f
+        // Screen frames between two looks for where the game is: it can turn, or another game come.
+        const val PLACE_EVERY = 30
+
+        // A place whose blocks are unlike the game for more than this share is no place: the game is not on screen.
+        const val PLACE_UNLIKE = .8f
 
         const val NOMINAL_FPS = 240
 
@@ -560,15 +617,20 @@ uniform sampler2D game1;
 uniform sampler2D game2;
 uniform sampler2D game3;
 uniform vec2 block;
+uniform vec4 place;
 in vec2 uv;
 out vec4 color;
+float look(sampler2D game, vec2 at) {
+    vec3 d = abs(texture(screenFrame, at).rgb - texture(game, (at - place.xy) / place.zw).rgb);
+    return max(d.r, max(d.g, d.b));
+}
 float unlike(sampler2D game, vec2 at) {
+    // Outside the place the game is shown at, nothing is the game.
+    vec2 inGame = (at - place.xy) / place.zw;
+    if (any(lessThan(inGame, vec2(0.0))) || any(greaterThan(inGame, vec2(1.0)))) return 1.0;
     vec2 quarter = block * 0.25;
-    vec3 d = abs(texture(screenFrame, at + vec2(-quarter.x, -quarter.y)).rgb - texture(game, at + vec2(-quarter.x, -quarter.y)).rgb)
-           + abs(texture(screenFrame, at + vec2(quarter.x, -quarter.y)).rgb - texture(game, at + vec2(quarter.x, -quarter.y)).rgb)
-           + abs(texture(screenFrame, at + vec2(-quarter.x, quarter.y)).rgb - texture(game, at + vec2(-quarter.x, quarter.y)).rgb)
-           + abs(texture(screenFrame, at + vec2(quarter.x, quarter.y)).rgb - texture(game, at + vec2(quarter.x, quarter.y)).rgb);
-    return max(d.r, max(d.g, d.b)) * 0.25;
+    return (look(game, at + vec2(-quarter.x, -quarter.y)) + look(game, at + vec2(quarter.x, -quarter.y))
+          + look(game, at + vec2(-quarter.x, quarter.y)) + look(game, at + vec2(quarter.x, quarter.y))) * 0.25;
 }
 void main() {
     float least = min(min(unlike(game0, uv), unlike(game1, uv)), min(unlike(game2, uv), unlike(game3, uv)));
@@ -584,16 +646,19 @@ uniform sampler2D gameFrame;
 uniform sampler2D difference;
 uniform float withGame;
 uniform vec2 block;
+uniform vec4 place;
 in vec2 uv;
 out vec4 color;
 void main() {
+    vec2 inGame = (uv - place.xy) / place.zw;
     float over = texture(difference, uv).r;
     over = max(over, texture(difference, uv + vec2(block.x, 0.0)).r);
     over = max(over, texture(difference, uv - vec2(block.x, 0.0)).r);
     over = max(over, texture(difference, uv + vec2(0.0, block.y)).r);
     over = max(over, texture(difference, uv - vec2(0.0, block.y)).r);
     over = max(over, 1.0 - withGame);
-    color = vec4(mix(texture(gameFrame, uv).rgb, texture(screenFrame, uv).rgb, over), 1.0);
+    if (any(lessThan(inGame, vec2(0.0))) || any(greaterThan(inGame, vec2(1.0)))) over = 1.0;
+    color = vec4(mix(texture(gameFrame, inGame).rgb, texture(screenFrame, uv).rgb, over), 1.0);
 }
 """
     }
