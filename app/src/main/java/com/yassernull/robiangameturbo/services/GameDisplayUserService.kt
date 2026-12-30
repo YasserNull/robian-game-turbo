@@ -1,0 +1,177 @@
+package com.yassernull.robiangameturbo.services
+
+import android.annotation.SuppressLint
+import android.content.AttributionSource
+import android.content.Context
+import android.content.ContextWrapper
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.hardware.display.VirtualDisplayConfig
+import android.os.Build
+import android.util.Log
+import android.view.Surface
+import androidx.annotation.RequiresApi
+
+/** What createDisplay answers instead of a display id. */
+object GameDisplayCodes {
+    const val UNSUPPORTED = -1
+    const val NO_SURFACE = -2
+    const val REFUSED = -3
+    const val FAILED = -4
+}
+
+/**
+ * Runs in Shizuku's process, as the shell user (or root): it makes the game's separate screen, opens
+ * the game on it and passes the player's touches to it. The app itself may do none of these.
+ *
+ * Android's own checks this relies on (frameworks/base, main):
+ * - `DisplayManagerService.createVirtualDisplayInternal`: the package named must belong to the
+ *   caller, root excepted; TRUSTED and OWN_DISPLAY_GROUP need ADD_TRUSTED_DISPLAY, ALWAYS_UNLOCKED
+ *   needs ADD_ALWAYS_UNLOCKED_DISPLAY, SECURE needs CAPTURE_SECURE_VIDEO_OUTPUT (shell has none of
+ *   those in its manifest; scrcpy still makes trusted screens as shell, so it is tried first).
+ * - `ActivityTaskSupervisor.isCallerAllowedToLaunchOnDisplay`: INTERNAL_SYSTEM_WINDOW, which shell
+ *   holds, may open any activity on any screen, trusted or not.
+ */
+class GameDisplayUserService : IGameDisplayUserService.Stub {
+    private val base: Context?
+    private var display: VirtualDisplay? = null
+    private var trusted = false
+    private var refusal: String? = null
+
+    constructor() {
+        base = systemContext()
+    }
+
+    constructor(context: Context) {
+        base = context
+    }
+
+    private val shell: Context? by lazy { base?.let(::CallerContext) }
+
+    @Synchronized
+    override fun createDisplay(surface: Surface?, width: Int, height: Int, dpi: Int, refreshRate: Float, secure: Boolean): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return GameDisplayCodes.UNSUPPORTED
+        if (surface == null || !surface.isValid || width <= 0 || height <= 0 || dpi <= 0) return GameDisplayCodes.NO_SURFACE
+        val manager = displayManager() ?: return GameDisplayCodes.FAILED
+        releaseDisplay()
+        // The trusted screen first: it keeps its own focus, so the game is not paused when the
+        // player touches the app, and the keyboard can be placed. Without the permission, a plain
+        // one still takes the game: shell may open any activity on any screen.
+        val root = android.os.Process.myUid() == ROOT_UID
+        val attempts = listOf(TRUSTED_FLAGS, PLAIN_FLAGS)
+        for (flags in attempts) {
+            val wanted = if (secure && root) flags or FLAG_SECURE else flags
+            val config = VirtualDisplayConfig.Builder(NAME, width, height, dpi)
+                .setFlags(wanted)
+                .setSurface(surface)
+                .apply { if (refreshRate > 0f) setRequestedRefreshRate(refreshRate) }
+                .build()
+            val made = try {
+                manager.createVirtualDisplay(config, null, null)
+            } catch (error: SecurityException) {
+                refusal = error.message
+                Log.w(TAG, "Screen with flags 0x${wanted.toString(16)} refused", error)
+                continue
+            } catch (error: RuntimeException) {
+                Log.e(TAG, "Could not make the screen", error)
+                return GameDisplayCodes.FAILED
+            }
+            if (made == null) continue
+            display = made
+            trusted = flags == TRUSTED_FLAGS
+            if (trusted) refusal = null
+            val id = made.display.displayId
+            Log.i(TAG, "Screen $id: ${width}x$height/$dpi, ${if (trusted) "trusted" else "plain"}, flags 0x${wanted.toString(16)}")
+            return id
+        }
+        return GameDisplayCodes.REFUSED
+    }
+
+    @Synchronized
+    override fun setSurface(surface: Surface?) {
+        display?.surface = surface?.takeIf { it.isValid }
+    }
+
+    @Synchronized
+    override fun resize(width: Int, height: Int, dpi: Int) {
+        if (width > 0 && height > 0 && dpi > 0) display?.resize(width, height, dpi)
+    }
+
+    @Synchronized
+    override fun releaseDisplay() {
+        display?.release()
+        display = null
+    }
+
+    @Synchronized
+    override fun describe(): String = when {
+        display == null -> "no screen"
+        trusted -> "trusted"
+        else -> "plain: ${refusal.orEmpty()}"
+    }
+
+    override fun destroy() {
+        releaseDisplay()
+    }
+
+    /** DisplayManager tied to [shell], so Android takes the shell package as the caller's. */
+    private fun displayManager(): DisplayManager? {
+        val context = shell ?: return null
+        return runCatching {
+            val constructor = DisplayManager::class.java.getDeclaredConstructor(Context::class.java)
+            constructor.isAccessible = true
+            constructor.newInstance(context)
+        }.onFailure { Log.e(TAG, "No DisplayManager", it) }.getOrNull()
+    }
+
+    /**
+     * Names the package that owns this process's user: com.android.shell for the shell user, the
+     * context's own for root, which Android does not check.
+     */
+    private class CallerContext(base: Context) : ContextWrapper(base) {
+        private val name = if (android.os.Process.myUid() == SHELL_UID) SHELL_PACKAGE else base.packageName
+
+        override fun getPackageName(): String = name
+
+        override fun getOpPackageName(): String = name
+
+        @RequiresApi(Build.VERSION_CODES.S)
+        override fun getAttributionSource(): AttributionSource = AttributionSource.Builder(android.os.Process.myUid())
+            .setPackageName(name)
+            .build()
+
+        override fun getApplicationContext(): Context = this
+    }
+
+    companion object {
+        private const val TAG = "GameDisplayService"
+        private const val NAME = "robian-game"
+        private const val SHELL_UID = 2000
+        private const val ROOT_UID = 0
+        private const val SHELL_PACKAGE = "com.android.shell"
+
+        // DisplayManager.VIRTUAL_DISPLAY_FLAG_*; the hidden ones as frameworks/base main defines them.
+        private const val FLAG_PUBLIC = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC
+        private const val FLAG_SECURE = DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE
+        private const val FLAG_OWN_CONTENT_ONLY = DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
+        private const val FLAG_SUPPORTS_TOUCH = 1 shl 6
+        private const val FLAG_ROTATES_WITH_CONTENT = 1 shl 7
+        private const val FLAG_TRUSTED = 1 shl 10
+        private const val FLAG_OWN_DISPLAY_GROUP = 1 shl 11
+        private const val FLAG_ALWAYS_UNLOCKED = 1 shl 12
+        private const val FLAG_OWN_FOCUS = 1 shl 14
+
+        // No PRESENTATION: other apps' presentations stay off the game's screen. No system
+        // decorations: no launcher or bars over the game. Not destroyed with the screen: its
+        // windows move to the phone's screen, so the game keeps its session.
+        private const val PLAIN_FLAGS = FLAG_PUBLIC or FLAG_OWN_CONTENT_ONLY or FLAG_SUPPORTS_TOUCH or FLAG_ROTATES_WITH_CONTENT
+        private const val TRUSTED_FLAGS = PLAIN_FLAGS or FLAG_TRUSTED or FLAG_OWN_DISPLAY_GROUP or FLAG_ALWAYS_UNLOCKED or FLAG_OWN_FOCUS
+
+        @SuppressLint("PrivateApi")
+        private fun systemContext(): Context? = runCatching {
+            val thread = Class.forName("android.app.ActivityThread")
+            val current = thread.getMethod("currentActivityThread").invoke(null) ?: thread.getMethod("systemMain").invoke(null)
+            thread.getMethod("getSystemContext").invoke(current) as Context
+        }.onFailure { Log.e(TAG, "No system context", it) }.getOrNull()
+    }
+}
