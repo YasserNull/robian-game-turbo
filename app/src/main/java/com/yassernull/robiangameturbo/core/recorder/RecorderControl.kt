@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yassernull.robiangameturbo.core.preferences.readAppConfig
 import com.yassernull.robiangameturbo.core.preferences.writeAppConfig
+import com.yassernull.robiangameturbo.services.ScreenRecorderTileService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -91,6 +92,7 @@ object RecorderControl {
             val started = SystemClock.elapsedRealtime()
             running = Running(game, id, started, host)
             elapsedMs = 0
+            if (host != RecorderHost.PATCHED) ScreenRecorderTileService.refresh(context)
             RecordingFiles.started(context, game, id, host)
             val limit = RecorderSettings.limitMinutes(values[RecorderSettings.LIMIT_MINUTES_KEY]) * 60_000L
             while (isActive && running?.id == id) {
@@ -113,6 +115,7 @@ object RecorderControl {
         elapsedMs = 0
         if (stopped != null) {
             writeAppConfig(context, stopped.game, mapOf(RecorderSettings.SESSION_KEY to ""))
+            if (stopped.host != RecorderHost.PATCHED) ScreenRecorderTileService.refresh(context)
             RecordingFiles.stopped(context, stopped.game, stopped.id, stopped.host)
         }
     }

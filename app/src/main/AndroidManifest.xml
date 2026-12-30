@@ -181,6 +181,16 @@
                 android:value="Floating controls shown over the game the user configured" />
         </service>
         <service
+            android:name=".services.ScreenRecorderTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_screen_recorder_tile"
+            android:label="@string/recorder_title"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
             android:name=".services.RecordingService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaProcessing|dataSync" />
