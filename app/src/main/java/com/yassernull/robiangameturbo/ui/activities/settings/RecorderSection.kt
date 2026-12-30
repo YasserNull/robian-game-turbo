@@ -1,4 +1,4 @@
-// The screen recorder's part of the app's settings: its button and its settings, for every game and the screen
+// The screen recorder's part of the app's settings, for every game and the screen
 package com.yassernull.robiangameturbo.ui.activities.settings
 
 import android.Manifest
@@ -9,14 +9,7 @@ import android.os.Build
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +28,7 @@ import com.yassernull.robiangameturbo.core.recorder.RecorderSettings
 import com.yassernull.robiangameturbo.ui.activities.main.segments.textFieldDialog
 import com.yassernull.robiangameturbo.ui.components.recorderSettings
 
-/** The section's title, then a button that starts or stops a recording, then the recorder's settings. */
+/** The section's title, then the recorder's settings; a recording starts from the home screen or Quick Settings. */
 @Composable
 internal fun recorderSection() {
     val context = LocalContext.current
@@ -56,7 +49,6 @@ internal fun recorderSection() {
     var onAnswered by remember { mutableStateOf<((String) -> Unit)?>(null) }
 
     Text(stringResource(R.string.recorder_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
-    recordButton(Modifier.fillMaxWidth().padding(vertical = 6.dp)) { askNotifications(context) { permission.launch(it) } }
     recorderSettings(
         values = values,
         onSettingChange = { key, value -> save(key, value) },
@@ -84,28 +76,7 @@ internal fun recorderSection() {
     }
 }
 
-/**
- * Starts recording, or stops the recording running, with its time; the home screen's own button
- * does the same. [beforeStart] asks for what the recording's notification needs.
- */
-@Composable
-internal fun recordButton(modifier: Modifier, beforeStart: () -> Unit) {
-    val context = LocalContext.current
-    val busy = RecorderControl.busy
-    Button(
-        onClick = {
-            if (!busy) beforeStart()
-            RecorderControl.toggle(context)
-        },
-        modifier = modifier,
-        colors = if (busy) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError) else ButtonDefaults.buttonColors(),
-    ) {
-        Icon(if (busy) Icons.Default.Stop else Icons.Default.FiberManualRecord, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-        Text(recordLabel())
-    }
-}
-
-/** What the record button says now: start, the countdown, or stop with the recording's time. */
+/** What the home screen's record button says now: start, the countdown, or stop with the recording's time. */
 @Composable
 internal fun recordLabel(): String {
     val countdown = RecorderControl.countdown

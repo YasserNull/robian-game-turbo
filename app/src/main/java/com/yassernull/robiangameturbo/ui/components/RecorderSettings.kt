@@ -66,8 +66,8 @@ fun recorderSettings(
         if (values[RecorderSettings.ENCODE_LIMIT_KEY] == null) saveSize(codec, values[RecorderSettings.RESOLUTION_KEY])
     }
     Column(Modifier.fillMaxWidth()) {
-        settingNote(stringResource(R.string.recorder_note))
-        whatIsRecorded(values, enabled, onSettingChange)
+        // What is recorded, then what a recording takes, how it is made into the video, and how it is controlled.
+        settingNote(stringResource(R.string.recorder_how_note))
         captureSettings(values, codec, codecs, screenWidth, screenHeight, enabled, onSettingChange, askText, ::saveSize)
         blendingSettings(values, enabled, onSettingChange, askText)
         soundSettings(values, enabled) { key, value ->
@@ -102,18 +102,13 @@ fun recorderSettings(
             checked = RecorderSettings.stopOnScreenOff(values),
             enabled = enabled,
         ) { onSettingChange(RecorderSettings.STOP_SCREEN_OFF_KEY, it.toString()) }
+        switchRow(
+            title = stringResource(R.string.recorder_show_touches),
+            checked = RecorderSettings.showTouches(values),
+            enabled = enabled,
+            note = stringResource(R.string.recorder_show_touches_note),
+        ) { onSettingChange(RecorderSettings.SHOW_TOUCHES_KEY, it.toString()) }
     }
-}
-
-@Composable
-private fun whatIsRecorded(values: Map<String, String>, enabled: Boolean, onSettingChange: (String, String) -> Unit) {
-    settingNote(stringResource(R.string.recorder_how_note))
-    switchRow(
-        title = stringResource(R.string.recorder_show_touches),
-        checked = RecorderSettings.showTouches(values),
-        enabled = enabled,
-        note = stringResource(R.string.recorder_show_touches_note),
-    ) { onSettingChange(RecorderSettings.SHOW_TOUCHES_KEY, it.toString()) }
 }
 
 @Composable

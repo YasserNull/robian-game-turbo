@@ -374,7 +374,6 @@
     <string name="resolution_custom_size">مخصص · %1$d×%2$d</string>
     <string name="section_recorder">المسجّل</string>
     <string name="recorder_title">مسجّل الشاشة</string>
-    <string name="recorder_note">مسجّل واحد لكل الألعاب وللهاتف كله: شغّله من هنا، أو من الشاشة الرئيسية، أو من زر مسجّل الشاشة في الإعدادات السريعة.</string>
     <string name="recorder_capture">الالتقاط</string>
     <string name="recorder_capture_fps">معدّل الالتقاط</string>
     <string name="recorder_capture_fps_note">الحد الأقصى يحتفظ بكل إطار يُعرض أو يُولَّد.</string>

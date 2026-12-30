@@ -400,7 +400,6 @@
     <string name="unit_ms_short" translatable="false">ms</string>
     <string name="section_recorder">Recorder</string>
     <string name="recorder_title">Screen recorder</string>
-    <string name="recorder_note">One recorder for every game and for the whole phone: start it here, from the home screen or from the Screen recorder tile in Quick Settings.</string>
     <string name="recorder_capture">Capture</string>
     <string name="recorder_capture_fps">Capture frame rate</string>
     <string name="recorder_capture_fps_note">Max keeps every frame that is shown or generated.</string>
