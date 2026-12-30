@@ -19,7 +19,6 @@ import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.yassernull.robiangameturbo.R
-import com.yassernull.robiangameturbo.core.recorder.RecorderControl
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -29,11 +28,12 @@ import kotlin.math.sin
  * Pause or resume, mute the microphone (or the game's sound, when the microphone is not recorded)
  * and stop, on a slanted arc around the icon: around the diagonal toward the middle of the screen. A tap anywhere else, or a
  * few seconds untouched, puts them away. Their window lies over the icon: a tap on the icon goes
- * to [onIconTap], as if the icon had it, so two quick taps still open the menu. [context] is the
- * one whose files hold the game's profile.
+ * to [onIconTap], as if the icon had it, so two quick taps still open the menu. They act on the
+ * recording through [link].
  */
 internal class RecordingButtons(
     private val context: Context,
+    private val link: RecordingLink,
     private val window: WindowManager,
     private val type: Int,
     private val token: IBinder?,
@@ -55,7 +55,7 @@ internal class RecordingButtons(
      */
     fun show(centerX: Int, centerY: Int, screenWidth: Int, screenHeight: Int) {
         hide(animate = false, notify = false)
-        val running = RecorderControl.running ?: return
+        val running = link.state() ?: return
         homes.clear()
         val button = dp(BUTTON_DP)
         val radius = dp(RADIUS_DP)
@@ -73,13 +73,13 @@ internal class RecordingButtons(
             }
         }
         val actions = buildList {
-            add(Triple(if (RecorderControl.paused) R.drawable.ic_recorder_resume else R.drawable.ic_recorder_pause, if (RecorderControl.paused) R.string.recorder_resume else R.string.recorder_pause) { RecorderControl.togglePause(context) })
+            add(Triple(if (running.paused) R.drawable.ic_recorder_resume else R.drawable.ic_recorder_pause, if (running.paused) R.string.recorder_resume else R.string.recorder_pause) { link.togglePause() })
             if (running.withMic) {
-                add(Triple(if (RecorderControl.micMuted) R.drawable.ic_recorder_mic else R.drawable.ic_recorder_mic_off, if (RecorderControl.micMuted) R.string.recorder_unmute_mic else R.string.recorder_mute_mic) { RecorderControl.toggleMicMute() })
+                add(Triple(if (running.micMuted) R.drawable.ic_recorder_mic else R.drawable.ic_recorder_mic_off, if (running.micMuted) R.string.recorder_unmute_mic else R.string.recorder_mute_mic) { link.toggleMicMute() })
             } else {
-                add(Triple(if (RecorderControl.gameMuted) R.drawable.ic_recorder_volume else R.drawable.ic_recorder_volume_off, if (RecorderControl.gameMuted) R.string.recorder_unmute_game else R.string.recorder_mute_game) { RecorderControl.toggleGameMute(context) })
+                add(Triple(if (running.gameMuted) R.drawable.ic_recorder_volume else R.drawable.ic_recorder_volume_off, if (running.gameMuted) R.string.recorder_unmute_game else R.string.recorder_mute_game) { link.toggleGameMute() })
             }
-            add(Triple(R.drawable.ic_recorder_stop, R.string.recorder_stop_short) { RecorderControl.stop(context) })
+            add(Triple(R.drawable.ic_recorder_stop, R.string.recorder_stop_short) { link.stop() })
         }
         actions.forEachIndexed { index, (icon, label, act) ->
             val angle = toward + Math.toRadians(SPREAD_DEGREES * (index - (actions.size - 1) / 2.0))

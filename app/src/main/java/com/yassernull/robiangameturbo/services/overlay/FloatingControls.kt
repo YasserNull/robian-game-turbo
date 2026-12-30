@@ -86,8 +86,10 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
     private val menu by lazy { Menu() }
 
     // While a recording runs: a tap shows its buttons, two quick taps open the menu (in the game).
+    // The recording the icon controls.
+    private val recording: RecordingLink = LocalRecording(this)
     private val recordingButtons by lazy {
-        RecordingButtons(this, window, owner.windowType, owner.windowToken, dp(BUBBLE_SIZE_DP), onIconTap = { recordingTap() }, onHidden = { recordingButtonsGone() })
+        RecordingButtons(this, recording, window, owner.windowType, owner.windowToken, dp(BUBBLE_SIZE_DP), onIconTap = { recordingTap() }, onHidden = { recordingButtonsGone() })
     }
     private val singleTap = Runnable { showRecordingButtons() }
     private var tapWaiting = false
@@ -207,8 +209,8 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             frameRates = (frameRates + menu.frames.native).takeLast(CounterGraph.SAMPLES)
         }
         // The recording's time, where it is one of the counters, while one runs.
-        val timer = RecorderControl.running?.takeIf { !owner.patched && OverlayItem.RECORDING in items }?.let {
-            getString(if (RecorderControl.paused) R.string.recorder_counter_paused else R.string.recorder_counter_time, DateUtils.formatElapsedTime(RecorderControl.elapsedMs / 1000))
+        val timer = recording.state()?.takeIf { !owner.patched && OverlayItem.RECORDING in items }?.let {
+            getString(if (it.paused) R.string.recorder_counter_paused else R.string.recorder_counter_time, DateUtils.formatElapsedTime(it.elapsedMs / 1000))
         }
         if (items.none { it != OverlayItem.RECORDING } && !graph && timer == null) {
             counter.hide()
@@ -293,7 +295,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
     }
 
     // A recording of the app's runs, of this game or of the whole screen: a patched game's process has none.
-    private fun recordingThisGame(): Boolean = !owner.patched && RecorderControl.running != null
+    private fun recordingThisGame(): Boolean = !owner.patched && recording.state() != null
 
     // The first tap waits a moment for a second one: two open the menu, where the game is shown.
     private fun recordingTap() {
