@@ -66,6 +66,9 @@ object RecorderSettings {
     const val SAMPLE_RATE_KEY = "VIRTUAL_RECORDER_SAMPLE_RATE"
     const val CHANNELS_KEY = "VIRTUAL_RECORDER_CHANNELS"
 
+    /** The whole screen shows a dot where it is touched while it records (with root). */
+    const val SHOW_TOUCHES_KEY = "VIRTUAL_RECORDER_SHOW_TOUCHES"
+
     /** The saved video's sides: as recorded, or turned to stand landscape or portrait. */
     const val ORIENTATION_KEY = "VIRTUAL_RECORDER_ORIENTATION"
     const val LANDSCAPE = "landscape"
@@ -194,6 +197,8 @@ object RecorderSettings {
     fun sampleRate(value: String?): Int = value?.trim()?.toIntOrNull()?.takeIf { it.toString() in sampleRateOptions } ?: DEFAULT_SAMPLE_RATE
 
     fun channels(value: String?): Int = if (value?.trim() == MONO) 1 else 2
+
+    fun showTouches(values: Map<String, String>): Boolean = values[SHOW_TOUCHES_KEY]?.trim().toBoolean()
 
     fun orientation(value: String?): String = value?.trim()?.takeIf { it in orientationOptions } ?: AUTO
 

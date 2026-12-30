@@ -119,6 +119,14 @@ private fun modeSettings(values: Map<String, String>, enabled: Boolean, screenAv
         note = stringResource(if (screen) R.string.recorder_mode_screen_note else R.string.recorder_mode_game_note),
     ) { onSettingChange(RecorderSettings.MODE_KEY, it) }
     if (screen && !screenAvailable) settingNote(stringResource(R.string.recorder_mode_screen_patched))
+    if (screen) {
+        switchRow(
+            title = stringResource(R.string.recorder_show_touches),
+            checked = RecorderSettings.showTouches(values),
+            enabled = enabled,
+            note = stringResource(R.string.recorder_show_touches_note),
+        ) { onSettingChange(RecorderSettings.SHOW_TOUCHES_KEY, it.toString()) }
+    }
 }
 
 @Composable

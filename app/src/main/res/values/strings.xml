@@ -493,4 +493,6 @@
     <string name="recorder_orientation_note">Turns the saved video to stand the way you pick. Auto keeps it as recorded.</string>
     <string name="option_landscape">Landscape</string>
     <string name="option_portrait">Portrait</string>
+    <string name="recorder_show_touches">Show touches</string>
+    <string name="recorder_show_touches_note">Dots show where you touch, on the screen and in the video, while it records. Needs root; your phone\'s own setting comes back after it.</string>
 </resources>

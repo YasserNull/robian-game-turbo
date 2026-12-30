@@ -22,6 +22,7 @@ import com.yassernull.robiangameturbo.core.recorder.RecordingFiles
 import com.yassernull.robiangameturbo.core.recorder.RecordingFinisher
 import com.yassernull.robiangameturbo.core.recorder.RecordingNotifications
 import com.yassernull.robiangameturbo.core.recorder.ScreenRecorder
+import com.yassernull.robiangameturbo.core.recorder.ShowTouches
 import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -112,13 +113,19 @@ class RecordingService : Service() {
                     // The screen's files close first; then it is saved like any recording.
                     if (screenRecorder != null) {
                         work.execute {
+                            ShowTouches.off()
                             screenRecorder.stop()
                             main.post { if (recordingId == null) foreground(notifications.saving(0f), withMic = false) }
                         }
                     }
                     enqueue(id, game, host)
                 } else {
-                    screenRecorder?.let { work.execute { it.stop() } }
+                    screenRecorder?.let {
+                        work.execute {
+                            ShowTouches.off()
+                            it.stop()
+                        }
+                    }
                 }
             }
             ACTION_RESUME -> {
@@ -139,6 +146,8 @@ class RecordingService : Service() {
 
     override fun onDestroy() {
         if (current === this) current = null
+        // The phone's own touch dots come back even when the service is ended early.
+        Thread { ShowTouches.off() }.start()
         main.removeCallbacks(tick)
         stopMic()
         work.shutdown()
@@ -170,6 +179,7 @@ class RecordingService : Service() {
             return false
         }
         screen = recorder
+        if (RecorderSettings.showTouches(values)) work.execute { ShowTouches.on() }
         return true
     }
 

@@ -457,4 +457,6 @@
     <string name="recorder_orientation_note">يدوّر المقطع المحفوظ للاتجاه اللي تختاره. تلقائي يخليه زي ما انسجل.</string>
     <string name="option_landscape">أفقي</string>
     <string name="option_portrait">عمودي</string>
+    <string name="recorder_show_touches">إظهار اللمسات</string>
+    <string name="recorder_show_touches_note">تظهر نقاط مكان لمسك، على الشاشة وفي المقطع، أثناء التسجيل. يحتاج روت، وإعداد جوالك يرجع زي ما كان بعده.</string>
 </resources>
