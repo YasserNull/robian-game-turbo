@@ -62,13 +62,17 @@ sources each run.
 - `AndroidManifest.xml`: one provider for each process the game has activities
   in. Android creates it before the game's code, so the engine hooks the
   graphics calls before the first frame. The compiled file is edited directly.
-  It also gets the menu's service, `SYSTEM_ALERT_WINDOW`, and a component factory
-  that hands everything to the game's own one, if it has one.
+  It also gets the menu's service, `SYSTEM_ALERT_WINDOW`, a component factory
+  that hands everything to the game's own one, if it has one, and the app in its
+  `<queries>`, so the menu can reach it on Android 11 and later (also with
+  `--replace-engine`).
 - A DEX file (`java/`), the library for the ABIs the game has, and the menu
   (`assets/robian/menu.gz`), which is unpacked on the first start (about 50 MB).
 - Everything else stays at its byte offset. The old signature goes.
 
-Settings are kept for each game in its private files (`files/robian/config`).
+Settings are kept for each game in its private files (`files/robian/config`). The sizes
+of the menu and of its icon are the same in every game: where the app is installed, the
+menu reads them from it and keeps a change there (`MenuSettingsProvider`).
 
 ## Limits
 
