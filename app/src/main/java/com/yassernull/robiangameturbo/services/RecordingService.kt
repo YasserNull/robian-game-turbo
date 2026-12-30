@@ -21,6 +21,7 @@ import com.yassernull.robiangameturbo.core.recorder.RecorderConfig
 import com.yassernull.robiangameturbo.core.recorder.RecorderControl
 import com.yassernull.robiangameturbo.core.recorder.RecorderHost
 import com.yassernull.robiangameturbo.core.recorder.RecorderSettings
+import com.yassernull.robiangameturbo.core.recorder.RecordingBroadcast
 import com.yassernull.robiangameturbo.core.recorder.RecordingFiles
 import com.yassernull.robiangameturbo.core.recorder.RecordingFinisher
 import com.yassernull.robiangameturbo.core.recorder.RecordingNotifications
@@ -58,12 +59,16 @@ class RecordingService : Service() {
     // The recorder's own icon, while it records and no game's icon is on screen.
     private var bubble: RecorderBubble? = null
 
+    // Patched games, whose icon controls the recording from their own process.
+    private val toGames by lazy { RecordingBroadcast(this) }
+
     // The chip and the notification's time follow the recording each second while it is paused,
     // when the chronometer does not run; the icon of a patched game that fell silent is gone.
     private val tick = object : Runnable {
         override fun run() {
             if (recordingId == null) return
             if (RecorderControl.paused) showRecording()
+            tellGames()
             bubble?.update()
             main.postDelayed(this, 1_000)
         }
@@ -127,6 +132,7 @@ class RecordingService : Service() {
             ACTION_STOP -> {
                 recordingId = null
                 closeBubble()
+                tellGames()
                 stopMic()
                 camera?.stop()
                 camera = null
@@ -171,6 +177,11 @@ class RecordingService : Service() {
             RecordingNotifications.MUTE_MIC -> RecorderControl.toggleMicMute()
             RecordingNotifications.MUTE_GAME -> RecorderControl.toggleGameMute(this)
             RecordingNotifications.STOP -> RecorderControl.stop(this)
+            ACTION_ICON_SHOWN, ACTION_ICON_GONE -> {
+                // From a patched game's icon, with the PendingIntent it was told of.
+                if (recordingId != null && game != null) GameIcons.heard(game, intent.action == ACTION_ICON_SHOWN)
+                if (recordingId == null && prepared == null && mic == null && jobs.get() == 0) stopWhenIdle()
+            }
             else -> if (mic == null && recordingId == null && jobs.get() == 0) stopWhenIdle()
         }
         return START_NOT_STICKY
@@ -222,6 +233,15 @@ class RecordingService : Service() {
 
     private fun showRecording() {
         if (recordingId != null) notifications.show(RecordingNotifications.RECORDING, notifications.recording(RecorderControl.running, ::control))
+    }
+
+    // The recording as it is now, or that it ended, to the patched games.
+    private fun tellGames() = toGames.send(RecorderControl.running?.takeIf { recordingId != null }, ::control, ::iconControl)
+
+    private fun iconControl(game: String, onScreen: Boolean): PendingIntent {
+        val action = if (onScreen) ACTION_ICON_SHOWN else ACTION_ICON_GONE
+        val intent = Intent(this, RecordingService::class.java).setAction(action).putExtra(EXTRA_GAME, game)
+        return PendingIntent.getService(this, (action + game).hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     private fun projectionFor(result: Int, answer: Intent): MediaProjection? {
@@ -343,6 +363,8 @@ class RecordingService : Service() {
         private const val ACTION_START_SCREEN = "start_screen"
         private const val ACTION_PREPARE_SCREEN = "prepare_screen"
         private const val ACTION_DROP_SCREEN = "drop_screen"
+        private const val ACTION_ICON_SHOWN = "icon_shown"
+        private const val ACTION_ICON_GONE = "icon_gone"
         private const val EXTRA_RESULT = "result"
         private const val EXTRA_ANSWER = "answer"
         private const val EXTRA_ID = "id"
@@ -418,9 +440,14 @@ class RecordingService : Service() {
             current?.mic?.muted = muted
         }
 
-        /** Pause or mute changed: the recording's notification follows. */
+        /** Pause or mute changed: the recording's notification follows, and the patched games are told. */
         fun refresh() {
-            current?.let { service -> service.main.post { service.showRecording() } }
+            current?.let { service ->
+                service.main.post {
+                    service.showRecording()
+                    service.tellGames()
+                }
+            }
         }
 
         private fun send(context: Context, intent: Intent) {

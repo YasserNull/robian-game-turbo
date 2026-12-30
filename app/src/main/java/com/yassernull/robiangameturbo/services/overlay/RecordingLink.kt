@@ -21,6 +21,9 @@ internal interface RecordingLink {
     fun toggleMicMute()
     fun toggleGameMute()
     fun stop()
+
+    /** The icon is on screen, or went away: the recorder's own icon makes way while it is. */
+    fun iconShown(onScreen: Boolean)
 }
 
 /** In the app's process, where the recording runs. */
@@ -33,4 +36,6 @@ internal class LocalRecording(private val context: Context) : RecordingLink {
     override fun toggleMicMute() = RecorderControl.toggleMicMute()
     override fun toggleGameMute() = RecorderControl.toggleGameMute(context)
     override fun stop() = RecorderControl.stop(context)
+
+    override fun iconShown(onScreen: Boolean) = if (onScreen) GameIcons.shown(this) else GameIcons.gone(this)
 }

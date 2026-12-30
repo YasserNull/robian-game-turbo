@@ -18,6 +18,7 @@ import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.files.LocalGameFiles
 import com.yassernull.robiangameturbo.services.overlay.FloatingControls
 import com.yassernull.robiangameturbo.services.overlay.FloatingControlsOwner
+import com.yassernull.robiangameturbo.services.overlay.RecordingLink
 import java.io.File
 
 private const val TAG = "EmbeddedMenu"
@@ -33,6 +34,10 @@ class EmbeddedMenu(private val host: Context, archive: String) {
     private val handler = Handler(Looper.getMainLooper())
     private var controls: FloatingControls? = null
     private var shownOn: IBinder? = null
+
+    // The app's recordings, if the app this archive is of is installed: the icon controls them.
+    private val recording: RecordingLink? = runCatching { host.packageManager.getPackageArchiveInfo(archive, 0)?.packageName }
+        .getOrNull()?.let { RemoteRecording(host, it) }
 
     private val refresher = object : Runnable {
         override fun run() {
@@ -98,6 +103,7 @@ class EmbeddedMenu(private val host: Context, archive: String) {
         override val game: String = host.packageName
         override val virtualMode = false
         override val patched = true
+        override val recording = this@EmbeddedMenu.recording
 
         // In the phone's language already: the game has no setting for another one.
         override fun translated(context: Context) = context

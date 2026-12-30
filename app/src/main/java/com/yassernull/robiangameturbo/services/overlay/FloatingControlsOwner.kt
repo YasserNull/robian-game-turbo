@@ -26,4 +26,7 @@ internal interface FloatingControlsOwner {
 
     /** The icon could not be shown. */
     fun failed()
+
+    /** The app's recording, where it runs in another process (a patched game); null in the app's own. */
+    val recording: RecordingLink? get() = null
 }

@@ -87,7 +87,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
 
     // While a recording runs: a tap shows its buttons, two quick taps open the menu (in the game).
     // The recording the icon controls.
-    private val recording: RecordingLink = LocalRecording(this)
+    private val recording: RecordingLink = owner.recording ?: LocalRecording(this)
     private val recordingButtons by lazy {
         RecordingButtons(this, recording, window, owner.windowType, owner.windowToken, dp(BUBBLE_SIZE_DP), onIconTap = { recordingTap() }, onHidden = { recordingButtonsGone() })
     }
@@ -172,7 +172,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             .onSuccess {
                 bubbleAttached = true
                 // The recorder's own icon makes way: one icon on screen.
-                GameIcons.shown(this)
+                recording.iconShown(true)
             }
             .onFailure {
                 android.util.Log.e(TAG, "Could not show the in-game floating icon", it)
@@ -195,7 +195,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             frameRates = (frameRates + menu.frames.native).takeLast(CounterGraph.SAMPLES)
         }
         // The recording's time, where it is one of the counters, while one runs.
-        val timer = recording.state()?.takeIf { !owner.patched && OverlayItem.RECORDING in items }?.let {
+        val timer = recording.state()?.takeIf { OverlayItem.RECORDING in items }?.let {
             getString(if (it.paused) R.string.recorder_counter_paused else R.string.recorder_counter_time, DateUtils.formatElapsedTime(it.elapsedMs / 1000))
         }
         if (items.none { it != OverlayItem.RECORDING } && !graph && timer == null) {
@@ -280,8 +280,8 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         }
     }
 
-    // A recording of the app's runs, of this game or of the whole screen: a patched game's process has none.
-    private fun recordingThisGame(): Boolean = !owner.patched && recording.state() != null
+    // A recording of the app's runs: in its process, or told to a patched game's.
+    private fun recordingThisGame(): Boolean = recording.state() != null
 
     // The first tap waits a moment for a second one: two open the menu, where the game is shown.
     private fun recordingTap() {
@@ -334,7 +334,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         putIconHome()
         if (bubbleAttached) bubble?.let { runCatching { window.removeView(it) } }
         bubbleAttached = false
-        GameIcons.gone(this)
+        recording.iconShown(false)
     }
 
     private fun dismissPanel() {
@@ -691,7 +691,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         bubbleAnimator?.cancel()
         if (bubbleAttached) bubble?.let { runCatching { window.removeView(it) } }
         bubbleAttached = false
-        GameIcons.gone(this)
+        recording.iconShown(false)
     }
 
     private companion object {
