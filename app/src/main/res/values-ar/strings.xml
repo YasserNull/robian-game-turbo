@@ -491,4 +491,9 @@
     <string name="menu_icon_choose">اختيار صورة</string>
     <string name="menu_icon_default">الأيقونة الأصلية</string>
     <string name="menu_icon_unreadable">تعذّرت قراءة الصورة</string>
+    <string name="display_title">الشاشة المنفصلة</string>
+    <string name="display_error_shizuku">Shizuku غير مشغّل أو لم يسمح للتطبيق</string>
+    <string name="display_error_android">الشاشة المنفصلة تحتاج أندرويد 14 أو أحدث</string>
+    <string name="display_error_screen">لم ينشئ أندرويد الشاشة المنفصلة</string>
+    <string name="display_error_frames">تعذر بدء توليد الإطارات للشاشة المنفصلة</string>
 </resources>

@@ -527,4 +527,9 @@
     <string name="menu_icon_choose">Choose a picture</string>
     <string name="menu_icon_default">Default icon</string>
     <string name="menu_icon_unreadable">The picture could not be read</string>
+    <string name="display_title">Separate screen</string>
+    <string name="display_error_shizuku">Shizuku is not running or does not allow the app</string>
+    <string name="display_error_android">The separate screen needs Android 14 or later</string>
+    <string name="display_error_screen">Android did not make the separate screen</string>
+    <string name="display_error_frames">Frame generation could not start for the separate screen</string>
 </resources>
