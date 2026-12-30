@@ -141,6 +141,10 @@ internal interface GameMenuHost {
     fun reset()
     suspend fun sessionLog(): String
 
+    /** The icon's picture can be chosen from the user's files ([pickIcon]). */
+    val canPickIcon: Boolean
+    fun pickIcon()
+
     /** The menu takes the keyboard from the game while a text is edited. */
     fun setTyping(typing: Boolean)
     fun close()

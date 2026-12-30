@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
@@ -47,7 +48,6 @@ internal class RecorderBubble(context: Context) : ContextWrapper(context) {
         reachEveryEdge()
     }
     private val icon = ImageView(this).apply {
-        setImageDrawable(getDrawable(R.mipmap.ic_launcher))
         scaleType = ImageView.ScaleType.CENTER_CROP
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
@@ -81,6 +81,7 @@ internal class RecorderBubble(context: Context) : ContextWrapper(context) {
         val style = MenuStyle(this)
         size = dp(style.iconSize)
         closedAlpha = 1f - style.iconTransparency / 100f
+        icon.setImageDrawable(style.iconPicture?.let { BitmapDrawable(resources, it) } ?: getDrawable(R.mipmap.ic_launcher))
         params.width = size
         params.height = size
         val (x, y) = IconHome.read(this, places())

@@ -486,4 +486,9 @@
     <string name="menu_icon_size_note">الأيقونة العائمة، في الألعاب وأثناء التسجيل.</string>
     <string name="menu_icon_transparency">شفافية الأيقونة</string>
     <string name="menu_icon_transparency_note">حين تُترك الأيقونة دون لمس، وتظهر كاملة عند لمسها.</string>
+    <string name="menu_icon_picture">صورة الأيقونة</string>
+    <string name="menu_icon_picture_note">صورة من ملفاتك، تُقص على شكل دائرة.</string>
+    <string name="menu_icon_choose">اختيار صورة</string>
+    <string name="menu_icon_default">الأيقونة الأصلية</string>
+    <string name="menu_icon_unreadable">تعذّرت قراءة الصورة</string>
 </resources>

@@ -3,16 +3,20 @@
 package com.yassernull.robiangameturbo.services.overlay
 
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.app.Dialog
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ResultReceiver
 import android.os.SystemClock
 import android.text.format.DateUtils
 import android.util.DisplayMetrics
@@ -42,6 +46,7 @@ import com.yassernull.robiangameturbo.core.preferences.readCpuInfo
 import com.yassernull.robiangameturbo.core.preferences.writeCpuModelConfig
 import com.yassernull.robiangameturbo.core.recorder.RecorderControl
 import com.yassernull.robiangameturbo.core.recorder.RecorderHost
+import com.yassernull.robiangameturbo.ui.activities.iconPicker.IconPickerActivity
 import com.yassernull.robiangameturbo.ui.components.FrameStats
 import com.yassernull.robiangameturbo.ui.components.floatingCounterText
 import com.yassernull.robiangameturbo.ui.menu.CHART_SAMPLES
@@ -119,7 +124,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             reachEveryEdge()
         }
         bubble = ImageView(this).apply {
-            setImageDrawable(getDrawable(R.mipmap.ic_launcher))
+            setImageDrawable(iconDrawable())
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -572,12 +577,16 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
 
     private fun iconSize() = dp(menuStyle.iconSize)
 
+    // The picture chosen in the menu's settings, or the app's own icon.
+    private fun iconDrawable() = menuStyle.iconPicture?.let { BitmapDrawable(resources, it) } ?: getDrawable(R.mipmap.ic_launcher)
+
     // How much of the icon shows while it is left alone.
     private fun closedAlpha() = 1f - menuStyle.iconTransparency / 100f
 
     // A size changed in the menu's settings: the icon and the open menu's window follow at once.
     private fun styleChanged() {
         bubbleAnimator?.cancel()
+        bubble?.setImageDrawable(iconDrawable())
         bubbleParams.width = iconSize()
         bubbleParams.height = iconSize()
         val panelWindow = panel?.window
@@ -675,6 +684,20 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         }
 
         override fun close() = dismissPanel()
+
+        override val canPickIcon: Boolean get() = !owner.patched
+
+        // Android's file picker is an activity: the menu goes so that it shows.
+        override fun pickIcon() {
+            dismissPanel()
+            val done = object : ResultReceiver(handler) {
+                override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                    if (resultCode == Activity.RESULT_OK) menuStyle.iconPicked()
+                }
+            }
+            runCatching { startActivity(IconPickerActivity.intent(packageName, done)) }
+                .onFailure { android.util.Log.w(TAG, "The file picker could not be opened", it) }
+        }
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()

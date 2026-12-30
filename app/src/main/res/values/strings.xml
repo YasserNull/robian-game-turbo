@@ -522,4 +522,9 @@
     <string name="menu_icon_size_note">The floating icon, in games and while recording.</string>
     <string name="menu_icon_transparency">Icon transparency</string>
     <string name="menu_icon_transparency_note">While the icon is left alone. It is fully shown when touched.</string>
+    <string name="menu_icon_picture">Icon picture</string>
+    <string name="menu_icon_picture_note">A picture from your files, cut to a circle.</string>
+    <string name="menu_icon_choose">Choose a picture</string>
+    <string name="menu_icon_default">Default icon</string>
+    <string name="menu_icon_unreadable">The picture could not be read</string>
 </resources>

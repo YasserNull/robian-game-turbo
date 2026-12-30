@@ -183,6 +183,13 @@
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Exported: a patched game's menu opens it to choose its icon's picture. -->
+        <activity
+            android:name=".ui.activities.iconPicker.IconPickerActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service
             android:name=".services.VirtualOverlayService"
             android:exported="false"

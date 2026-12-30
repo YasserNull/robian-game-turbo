@@ -3,6 +3,7 @@ package com.yassernull.robiangameturbo.ui.menu
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -50,6 +51,10 @@ internal class MenuStyle(private val context: Context, private val app: String? 
     var iconTransparency by mutableIntStateOf(stored(ICON_TRANSPARENCY))
         private set
 
+    /** The picture the icon shows (MenuIcon), null for the app's own icon. */
+    var iconPicture by mutableStateOf<Bitmap?>(MenuIcon.read(context))
+        private set
+
     var changed: (() -> Unit)? = null
 
     private fun stored(setting: SizeSetting) = setting.fit(prefs.getInt(setting.key, setting.default))
@@ -61,6 +66,19 @@ internal class MenuStyle(private val context: Context, private val app: String? 
     fun chooseMenuSize(percent: Int) = choose(MENU_SIZE, percent)
     fun chooseIconSize(dp: Int) = choose(ICON_SIZE, dp)
     fun chooseIconTransparency(percent: Int) = choose(ICON_TRANSPARENCY, percent)
+
+    /** A picture was chosen and kept (IconPickerActivity). */
+    fun iconPicked() = reloadIcon()
+
+    fun resetIcon() {
+        MenuIcon.drop(context)
+        reloadIcon()
+    }
+
+    private fun reloadIcon() {
+        iconPicture = MenuIcon.read(context)
+        changed?.invoke()
+    }
 
     private fun choose(setting: SizeSetting, wanted: Int) {
         val value = setting.fit(wanted)
