@@ -14,6 +14,7 @@
 - Virtual environment: apps that read the SIM card's serial number, such as Google Play services, no longer crash.
 - Virtual environment: an app that starts a service is now told its name. It was told there was no such service.
 - Virtual environment: Google Play services no longer crashes while it registers the virtual device.
+- Virtual environment: an app that asks about users and is refused by Android now gets an empty answer instead of crashing.
 - Virtual environment: games that ask to be told of screenshots or screen recordings, such as Roblox, no longer crash.
 - Virtual environment: games that download extra files with Android's download manager can now do so, and are told when a download ends.
 - Corrected the name of the NFC transaction permission.

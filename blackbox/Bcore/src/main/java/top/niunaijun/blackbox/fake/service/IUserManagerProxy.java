@@ -2,8 +2,10 @@ package top.niunaijun.blackbox.fake.service;
 
 import android.content.Context;
 
+import java.lang.reflect.Array;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.List;
 
 import black.android.content.pm.BRUserInfo;
 import black.android.os.BRIUserManagerStub;
@@ -13,9 +15,12 @@ import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.hook.ProxyMethod;
+import top.niunaijun.blackbox.utils.Slog;
 
 
 public class IUserManagerProxy extends BinderInvocationStub {
+    private static final String TAG = "IUserManagerProxy";
+
     public IUserManagerProxy() {
         super(BRServiceManager.get().getService(Context.USER_SERVICE));
     }
@@ -33,6 +38,26 @@ public class IUserManagerProxy extends BinderInvocationStub {
     @Override
     public boolean isBadEnv() {
         return false;
+    }
+
+    // Android keeps much of this service for system apps, and a guest written as one does
+    // not expect a refusal. Whatever has no hook of its own gets an empty answer.
+    @Override
+    public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+        try {
+            return super.invoke(proxy, method, args);
+        } catch (SecurityException e) {
+            Slog.w(TAG, "Android refused " + method.getName() + ", answering with nothing", e);
+            return nothing(method.getReturnType());
+        }
+    }
+
+    private static Object nothing(Class<?> type) {
+        if (List.class.isAssignableFrom(type)) return new ArrayList<>();
+        if (type.isArray()) return Array.newInstance(type.getComponentType(), 0);
+        // The zero of a primitive, read from an array of one; null for every other type.
+        return type.isPrimitive() && type != void.class
+                ? Array.get(Array.newInstance(type, 1), 0) : null;
     }
 
     @ProxyMethod("getApplicationRestrictions")
