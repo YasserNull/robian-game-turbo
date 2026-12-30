@@ -51,6 +51,16 @@ public class IUserManagerProxy extends BinderInvocationStub {
     public static class GetApplicationRestrictionsForUser extends GetApplicationRestrictions {
     }
 
+    // Android answers this only to system apps, and throws at anyone else. Play services
+    // asks as it opens the sign-in screen. The first virtual user is the main one.
+    @ProxyMethod("isMainUser")
+    public static class IsMainUser extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            return BActivityThread.getUserId() == 0;
+        }
+    }
+
     @ProxyMethod("getProfileParent")
     public static class GetProfileParent extends MethodHook {
         @Override
