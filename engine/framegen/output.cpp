@@ -130,6 +130,7 @@ void Session::teardownEgl() {
     returnScenes(true);
     if (context_ != EGL_NO_CONTEXT && eglGetCurrentContext() == context_) {
         if (auto release = outputEffectRelease()) release(display_, surface_, context_);
+        robian::recorder::releaseGles(context_);
         timer_.release();
         sceneReader_.release();
         gpu_.release();
@@ -252,6 +253,7 @@ bool Session::present(int64_t when, int64_t refreshNs, bool first) {
         effect(display_, surface_, interval);
         effectStat_.add(double(nowNs() - effectStart) / 1e6);
     }
+    record(shown);
     // Half a refresh early, so jitter cannot push the frame to the next one.
     if (when > 0 && presentationTime_) presentationTime_(display_, surface_, when - refreshNs / 2);
     if (timestamps_) {
@@ -273,6 +275,18 @@ bool Session::present(int64_t when, int64_t refreshNs, bool first) {
         FRAMEGEN_LOG(ANDROID_LOG_WARN, "Window lost (0x%x); frames are dropped until the game recreates it", error);
     }
     return false;
+}
+
+// The screen recorder takes the frame in the window's back buffer, as shown,
+// at the time it is due on the display: the whole window, or the part drawn
+// (an in-between frame of a refresh, before it is upscaled).
+void Session::record(int64_t dueNs, int drawnWidth, int drawnHeight) {
+    EGLint width = drawnWidth, height = drawnHeight;
+    if (robian::recorder::recording() && (width <= 0 || height <= 0)) {
+        eglQuerySurface(display_, surface_, EGL_WIDTH, &width);
+        eglQuerySurface(display_, surface_, EGL_HEIGHT, &height);
+    }
+    robian::recorder::captureGles(display_, surface_, context_, width, height, dueNs);
 }
 
 // The hint for the display's rate is only a hint, and the rate changes while a

@@ -3,6 +3,7 @@
 #include "framegen.h"
 #include "pacing.h"
 #include "../scenecapture/gles.h"
+#include "../recorder/recorder.h"
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl31.h>
@@ -384,6 +385,7 @@ private:
     // refresh of the display, not a time; |first| marks the first frame of a
     // batch.
     bool present(int64_t when, int64_t refreshNs = 0, bool first = false);
+    void record(int64_t dueNs, int drawnWidth = 0, int drawnHeight = 0);
     // Reads back when earlier presents reached the display
     // (EGL_ANDROID_get_frame_timestamps): a refresh on the display's vsync
     // grid, and which frames came late or never.

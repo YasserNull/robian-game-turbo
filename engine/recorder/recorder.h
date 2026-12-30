@@ -26,11 +26,15 @@ struct Settings {
     int encodeLimit = 0;       // frames a second the encoder takes, 0 when not known
     bool internalAudio = true; // the game's own sound in the file
     int limitMinutes = 0, limitMb = 0;  // 0: none
+    // Where recordings go: "recordings" beside the folder of the game
+    // profiles, or the game's own data in the module (screen/config.cpp).
+    std::string folder;
     bool operator==(const Settings& other) const {
         return enabled == other.enabled && session == other.session && captureFps == other.captureFps &&
                resolution == other.resolution && codec == other.codec && bitrateMbps == other.bitrateMbps &&
                constantBitrate == other.constantBitrate && encodeLimit == other.encodeLimit &&
-               internalAudio == other.internalAudio && limitMinutes == other.limitMinutes && limitMb == other.limitMb;
+               internalAudio == other.internalAudio && limitMinutes == other.limitMinutes && limitMb == other.limitMb &&
+               folder == other.folder;
     }
     bool operator!=(const Settings& other) const { return !(*this == other); }
 };

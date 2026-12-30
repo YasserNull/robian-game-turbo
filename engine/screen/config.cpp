@@ -151,6 +151,25 @@ static void readRecorderSetting(robian::recorder::Settings& recorder, const std:
     else if (key == "VIRTUAL_RECORDER_LIMIT_MB")
         recorder.limitMb = positiveSetting(value, 1024 * 1024);
 }
+// Where the recorder keeps recordings: "recordings" beside the folder of the
+// game profiles (the app's files in the virtual environment, the game's own in
+// a patched game). The module's game reads its profile from the companion and
+// keeps them in its own data, where the app reaches them as root.
+static std::string recordingsFolder() {
+    if (!liveConfigPath.empty()) {
+        const std::string config = liveConfigPath.substr(0, liveConfigPath.rfind('/'));
+        return config.substr(0, config.rfind('/')) + "/recordings";
+    }
+    static const std::string own = [] {
+        std::string package;
+        std::ifstream cmdline("/proc/self/cmdline");
+        std::getline(cmdline, package, '\0');
+        package = package.substr(0, package.find(':'));
+        if (package.empty() || package.find('/') != std::string::npos) return std::string();
+        return "/data/user/" + std::to_string(getuid() / 100000) + "/" + package + "/robian/recordings";
+    }();
+    return own;
+}
 void applyConfig(std::istream& input) {
     std::string line;
     int upscaler = virtual_blur::UpscaleOff;
@@ -306,6 +325,7 @@ void applyConfig(std::istream& input) {
     framegen::setGeneratedScale(frameGenScale);
     framegen::setFrameBlending(options.frameBlend);
     framegen::setColorCorrection(options.color);
+    recorder.folder = recordingsFolder();
     robian::recorder::configure(recorder);
     const auto previous = virtual_blur::settings();
     if (previous.strength != options.strength || previous.exposureMs != options.exposureMs ||

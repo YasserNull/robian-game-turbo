@@ -239,6 +239,11 @@ void Session::showNext() {
             else
                 gpu_.drawPhase(t, outputWidth, outputHeight);
             timer_.end();
+            // The screen shows the last frame of a refresh only; the recorder
+            // takes each of them, at its own time. Blended live, the frames are
+            // averaged into the window and only the result can be taken.
+            if (part < parts && settings.shutter <= 0.f)
+                record(target + int64_t(double(offset) * double(refresh)), outputWidth, outputHeight);
         }
         gpu_.setWeight(1.f);
         submitNs_ += nowNs() - submitStart;
