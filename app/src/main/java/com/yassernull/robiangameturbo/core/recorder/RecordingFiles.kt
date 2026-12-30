@@ -13,10 +13,12 @@ enum class RecorderHost { VIRTUAL, MODULE, PATCHED }
 
 /**
  * Where a recording is left: a folder for each, named by its id, in "recordings" beside the folder
- * of the game profiles, in the app's own files. The engine's part is in it (the module's game keeps
- * it in files/robian/recordings of its own data, and the app copies it as root,
+ * of the game profiles, in the app's own files. The screen's part is in [SCREEN], a folder inside.
+ * Each session of a game's engine writes a folder named by its own id beside it (the module's game
+ * in files/robian/recordings of its own data, which the app copies as root,
  * engine/recorder/README.md): the video in parts (video-000.mp4, ...), "meta" and, once the engine
- * closed it, "done". The screen's is laid out the same way in [SCREEN], a folder inside.
+ * closed it, "done". Once it is closed it goes into the recording's folder ([part]): the first,
+ * which has the recording's own id, is the recording's folder itself.
  */
 object RecordingFiles {
     const val FOLDER = "recordings"
@@ -27,6 +29,9 @@ object RecordingFiles {
     private const val TAG = "RecordingFiles"
     private const val DONE_WAIT_MS = 20_000L
     private const val JOBS = "recordings-to-save"
+    private const val PART = "game-"
+    private val GAME = Regex("[A-Za-z0-9_.]+")
+    private val NUMBER = Regex("[0-9]+")
 
     fun folder(context: Context): File = File(context.filesDir, FOLDER)
 
@@ -35,14 +40,23 @@ object RecordingFiles {
     /** Where the screen's part of the recording [id] is. */
     fun screen(context: Context, id: String): File = File(recording(context, id), SCREEN)
 
+    /** Where the engine's session [session] of the recording [id] is kept once it is closed. */
+    fun part(context: Context, id: String, session: String): File = if (session == id) recording(context, id) else File(recording(context, id), PART + session)
+
+    /** The engine's sessions kept in the recording's folder, by their folders. */
+    fun parts(folder: File): List<File> =
+        listOf(folder) + folder.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith(PART) }.sortedBy { it.name.removePrefix(PART).toLongOrNull() ?: 0L }
+
     /** A recording that stopped and is not saved yet; [game] is null for the screen with no game in front. */
-    class Job(val id: String, val game: String?, val host: RecorderHost)
+    class Job(val id: String, val game: String?, val parts: List<RecorderControl.EnginePart>)
 
     // One file for each, named by its id, until it is saved (or failed): what was cut off is found again.
+    // Its first line is the game in front at the start; each line after it a session of a game's engine.
     private fun jobsFolder(context: Context) = File(context.filesDir, JOBS)
 
-    fun addJob(context: Context, id: String, game: String?, host: RecorderHost) {
-        runCatching { File(jobsFolder(context).apply { mkdirs() }, id).writeText("${game.orEmpty()}\n${host.name}\n") }
+    fun addJob(context: Context, id: String, game: String?, parts: List<RecorderControl.EnginePart>) {
+        val lines = listOf(game.orEmpty()) + parts.map { "${it.game} ${it.host.name} ${it.session}" }
+        runCatching { File(jobsFolder(context).apply { mkdirs() }, id).writeText(lines.joinToString("\n", postfix = "\n")) }
     }
 
     fun removeJob(context: Context, id: String) {
@@ -51,13 +65,19 @@ object RecordingFiles {
 
     fun jobs(context: Context): List<Job> = jobsFolder(context).listFiles().orEmpty().mapNotNull { file ->
         val lines = runCatching { file.readLines() }.getOrDefault(emptyList())
-        val game = lines.getOrNull(0)?.takeIf { it.isEmpty() || it.matches(Regex("[A-Za-z0-9_.]+")) }
-        val host = RecorderHost.entries.firstOrNull { it.name == lines.getOrNull(1) }
-        if (game == null || host == null || !file.name.matches(Regex("[0-9]+"))) {
+        val game = lines.getOrNull(0)?.takeIf { it.isEmpty() || it.matches(GAME) }
+        val parts = lines.drop(1).filter(String::isNotBlank).map { line ->
+            val fields = line.trim().split(' ')
+            val host = RecorderHost.entries.firstOrNull { it.name == fields.getOrNull(1) }
+            val partGame = fields.getOrNull(0)?.takeIf { it.matches(GAME) }
+            val session = fields.getOrNull(2)?.takeIf { it.matches(NUMBER) }
+            if (host == null || partGame == null || session == null) null else RecorderControl.EnginePart(partGame, session, host)
+        }
+        if (game == null || parts.any { it == null } || !file.name.matches(NUMBER)) {
             file.delete()
             null
         } else {
-            Job(file.name, game.ifEmpty { null }, host)
+            Job(file.name, game.ifEmpty { null }, parts.filterNotNull())
         }
     }.sortedBy { it.id }
 
@@ -104,8 +124,27 @@ object RecordingFiles {
     /** Pause or mute changed: the recording's notification follows. */
     fun controlsChanged() = RecordingService.refresh()
 
-    /** A recording stopped: it is saved, in the background. */
-    fun stopped(context: Context, game: String?, id: String, host: RecorderHost) = RecordingService.stopped(context, game, id, host)
+    /** A recording stopped: it is saved, in the background, with the engine's [parts] of it. */
+    fun stopped(context: Context, game: String?, id: String, parts: List<RecorderControl.EnginePart>) = RecordingService.stopped(context, game, id, parts)
+
+    /**
+     * The engine's session [part] of the recording [id] once it is closed (or a while has passed),
+     * in the recording's folder: copied from the module's game, or moved from beside it. False when
+     * it was not closed in time; what it wrote is kept all the same.
+     */
+    fun collect(context: Context, id: String, part: RecorderControl.EnginePart): Boolean {
+        val into = part(context, id, part.session)
+        if (part.host == RecorderHost.MODULE) return fetchFromGame(part.game, part.session, into)
+        val written = recording(context, part.session)
+        // Written by an engine that never started (the game had no presenter): nothing to wait for.
+        if (!File(written, META).isFile) return true
+        val done = awaitDone(written)
+        if (written != into) {
+            into.parentFile?.mkdirs()
+            if (!written.renameTo(into)) Log.w(TAG, "Cannot keep session ${part.session} with recording $id")
+        }
+        return done
+    }
 
     /** Waits a while for the engine to close the recording in [folder]; false when it did not. */
     fun awaitDone(folder: File): Boolean {
@@ -122,8 +161,8 @@ object RecordingFiles {
      * into the app's folder as root and removed there. False when it was not closed in time (what
      * was written is copied all the same).
      */
-    fun fetchFromGame(context: Context, game: String, id: String): Boolean {
-        if (!game.matches(Regex("[A-Za-z0-9_.]+")) || !id.matches(Regex("[0-9]+"))) return false
+    private fun fetchFromGame(game: String, id: String, local: File): Boolean {
+        if (!game.matches(GAME) || !id.matches(NUMBER)) return false
         val remote = "/data/user/${Process.myUid() / 100000}/$game/files/robian/recordings/$id"
         val until = System.currentTimeMillis() + DONE_WAIT_MS
         var done = false
@@ -132,7 +171,7 @@ object RecordingFiles {
             if (done) break
             Thread.sleep(500)
         }
-        val local = recording(context, id).apply { mkdirs() }
+        local.mkdirs()
         val names = RootShell.run("ls '$remote'")?.out.orEmpty().filter { it.matches(Regex("video-[0-9]{3}\\.mp4|$META|$DONE")) }
         for (name in names) {
             // Into files of the app's own, which keep its owner and its label: the shell writes into them.

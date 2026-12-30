@@ -30,15 +30,16 @@ internal object RecordingFinisher {
      * it recorded them, are put into it (ScreenComposer). Without the screen's, the engine's alone.
      */
     fun finish(context: Context, folder: File, game: String?, values: Map<String, String>, allowTree: Boolean, progress: (Float) -> Unit): Uri? {
-        val engine = RecordingMeta.read(folder)
+        // Each session of a game's engine: one for each time a game came in front.
+        val games = RecordingFiles.parts(folder).map(RecordingMeta::read).filter { it.parts.isNotEmpty() }
         val screen = RecordingMeta.read(File(folder, RecordingFiles.SCREEN))
-        val meta = if (screen.parts.isNotEmpty()) screen else engine
+        val meta = if (screen.parts.isNotEmpty()) screen else games.firstOrNull() ?: screen
         if (meta.parts.isEmpty()) {
             Log.w(TAG, "Recording ${folder.name} has no readable part")
             folder.deleteRecursively()
             return null
         }
-        val gameFrames = engine.takeIf { meta === screen && it.parts.isNotEmpty() }
+        val gameFrames = games.takeIf { meta === screen }.orEmpty()
         val lengthUs = length(meta).coerceAtLeast(1L)
         // The sound first, then the picture, then both into the saved file: a share of the work each.
         val step = { from: Float, to: Float -> { timeUs: Long -> progress(from + (to - from) * (timeUs.toFloat() / lengthUs).coerceIn(0f, 1f)) } }
@@ -47,8 +48,8 @@ internal object RecordingFinisher {
         return try {
             val sound = sound(folder, meta, gameFrames, values)
             progress(.2f)
-            val recorded = gameFrames?.let { composed(folder, meta, it, values, step(.2f, .45f)) } ?: meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }
-            val video = camera(folder, meta, values, video(folder, recorded, values, if (gameFrames != null) step(.45f, .7f) else step(.2f, .7f)), step(.7f, .8f))
+            val recorded = if (gameFrames.isNotEmpty()) composed(folder, meta, gameFrames, values, step(.2f, .45f)) else meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }
+            val video = camera(folder, meta, values, video(folder, recorded, values, if (gameFrames.isNotEmpty()) step(.45f, .7f) else step(.2f, .7f)), step(.7f, .8f))
             val tracks = buildList {
                 add(TrackPieces("video/", video))
                 if (sound != null) for (ordinal in 0 until audioTracks(sound)) add(TrackPieces("audio/", listOf(TimedPiece(sound, 0L)), ordinal))
@@ -75,8 +76,8 @@ internal object RecordingFinisher {
     /** The recording could not be saved before: it is not tried again by itself. */
     fun failedBefore(folder: File): Boolean = File(folder, FAILED).isFile
 
-    // The game's sound is the engine's where it recorded the game ([gameFrames]), on the screen's clock.
-    private fun sound(folder: File, meta: RecordingMeta, gameFrames: RecordingMeta?, values: Map<String, String>): File? {
+    // The phone's sound is the screen's, a game's its engine's where it recorded the game ([gameFrames]), on the screen's clock.
+    private fun sound(folder: File, meta: RecordingMeta, gameFrames: List<RecordingMeta>, values: Map<String, String>): File? {
         val audio = RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY])
         if (audio == RecorderSettings.MUTE) return null
         val rate = RecorderSettings.sampleRate(values[RecorderSettings.SAMPLE_RATE_KEY])
@@ -85,8 +86,8 @@ internal object RecordingFinisher {
         if (audio != RecorderSettings.MIC) {
             val volume = RecorderSettings.volume(values[RecorderSettings.GAME_VOLUME_KEY]) / 100f
             if (meta.audio) sources += TimelineSound(meta.parts.map { TimedPiece(it.file, it.firstAudioUs) }, rate, channels, volume)
-            if (gameFrames != null && gameFrames.audio) {
-                val pieces = gameFrames.parts.mapNotNull { part -> gameFrames.timeOn(meta, part.firstAudioUs)?.let { TimedPiece(part.file, it) } }
+            for (game in gameFrames.filter { it.audio }) {
+                val pieces = game.parts.mapNotNull { part -> game.timeOn(meta, part.firstAudioUs)?.let { TimedPiece(part.file, it) } }
                 if (pieces.isNotEmpty()) sources += TimelineSound(pieces, rate, channels, volume)
             }
         }
@@ -104,13 +105,12 @@ internal object RecordingFinisher {
     }
 
     // The engine's frames of the game put into the screen's; the screen's as they came when that cannot be done.
-    private fun composed(folder: File, screen: RecordingMeta, game: RecordingMeta, values: Map<String, String>, progress: (Long) -> Unit): List<TimedPiece> {
+    private fun composed(folder: File, screen: RecordingMeta, games: List<RecordingMeta>, values: Map<String, String>, progress: (Long) -> Unit): List<TimedPiece> {
         val screenPieces = screen.parts.map { TimedPiece(it.file, it.firstVideoUs) }
         val mime = RecorderCodecs.mime(RecorderSettings.codec(values[RecorderSettings.CODEC_KEY]).let { if (it in RecorderCodecs.available) it else RecorderSettings.HEVC })
         val output = File(folder, COMPOSED)
-        val first = ScreenComposer(
-            screenPieces, game.parts.map { TimedPiece(it.file, it.firstVideoUs) }, { game.timeOn(screen, it) }, mime, output, progress,
-        ).run()
+        val sessions = games.map { game -> ScreenComposer.GameFrames(game.parts.map { TimedPiece(it.file, it.firstVideoUs) }) { game.timeOn(screen, it) } }
+        val first = ScreenComposer(screenPieces, sessions, mime, output, progress).run()
         return if (first != null) listOf(TimedPiece(output, first)) else screenPieces
     }
 

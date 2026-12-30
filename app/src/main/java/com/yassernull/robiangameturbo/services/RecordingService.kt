@@ -126,8 +126,8 @@ class RecordingService : Service() {
                 screen = null
                 foreground(notifications.saving(0f), withMic = false, projection = screenRecorder != null)
                 if (id != null) {
-                    val host = RecorderHost.entries.getOrNull(intent.getIntExtra(EXTRA_HOST, 0)) ?: RecorderHost.VIRTUAL
-                    RecordingFiles.addJob(this, id, game, host)
+                    val parts = intent.getStringArrayExtra(EXTRA_PARTS).orEmpty().mapNotNull(::part)
+                    RecordingFiles.addJob(this, id, game, parts)
                     // The screen's files close first; then it is saved like any recording.
                     if (screenRecorder != null) {
                         work.execute {
@@ -136,7 +136,7 @@ class RecordingService : Service() {
                             main.post { if (recordingId == null) foreground(notifications.saving(0f), withMic = false) }
                         }
                     }
-                    enqueue(id, game, host)
+                    enqueue(id, game, parts)
                 } else {
                     screenRecorder?.let {
                         work.execute {
@@ -156,7 +156,7 @@ class RecordingService : Service() {
                 // Started as a foreground service: it has to show itself before it may stop.
                 showAsIs()
                 val pending = RecordingFiles.jobs(this).filter { it.id != recordingId && it.id !in queued }
-                for (job in pending) enqueue(job.id, job.game, job.host)
+                for (job in pending) enqueue(job.id, job.game, job.parts)
                 if (recordingId == null && jobs.get() == 0) stopWhenIdle()
             }
             RecordingNotifications.PAUSE -> RecorderControl.togglePause(this)
@@ -252,24 +252,20 @@ class RecordingService : Service() {
         mic = null
     }
 
-    private fun enqueue(id: String, game: String?, host: RecorderHost) {
+    private fun enqueue(id: String, game: String?, parts: List<RecorderControl.EnginePart>) {
         if (!queued.add(id)) return
         jobs.incrementAndGet()
-        work.execute { finishRecording(id, game, host) }
+        work.execute { finishRecording(id, game, parts) }
     }
 
-    private fun finishRecording(id: String, game: String?, host: RecorderHost) {
+    private fun finishRecording(id: String, game: String?, parts: List<RecorderControl.EnginePart>) {
         val folder = RecordingFiles.recording(this, id)
         var saved: Uri? = null
         try {
-            // The screen's part, then the engine's where it recorded the game: copied from the module's game.
+            // The screen's part, then each session of a game's engine, into the recording's folder.
             val screenReady = RecordingFiles.awaitDone(RecordingFiles.screen(this, id))
-            val gameReady = when {
-                host == RecorderHost.MODULE && game != null -> RecordingFiles.fetchFromGame(this, game, id)
-                File(folder, RecordingFiles.META).isFile -> RecordingFiles.awaitDone(folder)
-                else -> true
-            }
-            if (!screenReady || !gameReady) Log.w(TAG, "Recording $id was not closed in time; what it wrote is saved")
+            val gamesReady = parts.map { RecordingFiles.collect(this, id, it) }.all { it }
+            if (!screenReady || !gamesReady) Log.w(TAG, "Recording $id was not closed in time; what it wrote is saved")
             val values = RecorderConfig.values(this)
             var shown = -1
             saved = RecordingFinisher.finish(this, folder, game, values, allowTree = true) { done ->
@@ -329,8 +325,8 @@ class RecordingService : Service() {
         private const val EXTRA_ANSWER = "answer"
         private const val EXTRA_ID = "id"
         private const val EXTRA_GAME = "game"
-        private const val EXTRA_HOST = "host"
         private const val EXTRA_MIC = "mic"
+        private const val EXTRA_PARTS = "parts"
 
         @Volatile private var current: RecordingService? = null
         @Volatile private var micMuted = false
@@ -371,17 +367,27 @@ class RecordingService : Service() {
             current?.screen?.setGameMuted(muted)
         }
 
-        /** The recording stopped: it is saved. */
-        fun stopped(context: Context, game: String?, id: String, host: RecorderHost) = send(context, Intent(context, RecordingService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_ID, id).putExtra(EXTRA_GAME, game).putExtra(EXTRA_HOST, host.ordinal))
-
-        /** Saves the recordings whose saving was cut off. Call it while the app is in the foreground. */
-        fun resumePending(context: Context) {
-            if (RecordingFiles.jobs(context).isNotEmpty()) send(context, Intent(context, RecordingService::class.java).setAction(ACTION_RESUME))
-        }
+        /** The recording stopped: it is saved, with the engine's [parts] of it. */
+        fun stopped(context: Context, game: String?, id: String, parts: List<RecorderControl.EnginePart>) = send(
+            context,
+            Intent(context, RecordingService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_ID, id).putExtra(EXTRA_GAME, game)
+                .putExtra(EXTRA_PARTS, parts.map { "${it.game} ${it.host.name} ${it.session}" }.toTypedArray()),
+        )
 
         /** A game's engine records its sound from now: the screen's sound leaves out [uid]. */
         fun leaveOutOfScreenSound(uid: Int) {
             current?.let { service -> service.leftOut += uid; service.screen?.leaveOut(uid) }
+        }
+
+        private fun part(line: String): RecorderControl.EnginePart? {
+            val fields = line.split(' ')
+            val host = RecorderHost.entries.firstOrNull { it.name == fields.getOrNull(1) } ?: return null
+            return RecorderControl.EnginePart(fields.getOrNull(0) ?: return null, fields.getOrNull(2) ?: return null, host)
+        }
+
+        /** Saves the recordings whose saving was cut off. Call it while the app is in the foreground. */
+        fun resumePending(context: Context) {
+            if (RecordingFiles.jobs(context).isNotEmpty()) send(context, Intent(context, RecordingService::class.java).setAction(ACTION_RESUME))
         }
 
         /** The microphone of the running recording is silent, or heard again. */

@@ -36,14 +36,13 @@ import kotlin.math.abs
  * a block unlike all of them has something over the game. With no game frame shortly before (the
  * game is behind another app, or closed), the screen's frame is used as it is.
  *
- * [gameTime] puts a time of the engine's clock on the screen's, or null for one that falls in a
- * pause of the screen's. Returns the time of the first frame written, or null when it could not be
- * made (the two do not have the same shape: the screen's recording is used as it is then).
+ * [games] are the engine's sessions, one for each time a game came in front, each with its own
+ * clock. Returns the time of the first frame written, or null when it could not be made (the
+ * screen's recording is used as it is then).
  */
 internal class ScreenComposer(
     private val screen: List<TimedPiece>,
-    private val game: List<TimedPiece>,
-    private val gameTime: (Long) -> Long?,
+    private val games: List<GameFrames>,
     private val mime: String,
     private val output: File,
     private val progress: (Long) -> Unit,
@@ -81,9 +80,14 @@ internal class ScreenComposer(
     private var firstUs = -1L
     private var lastUs = -1L
 
+    /** A session of a game's engine: its files, and [time], which puts a time of its clock on the screen's, or null for one in a pause of the screen's. */
+    class GameFrames(val pieces: List<TimedPiece>, val time: (Long) -> Long?)
+
     fun run(): Long? {
         val screenSize = size(screen.firstOrNull()?.file) ?: return null
-        val gameSize = size(game.firstOrNull()?.file) ?: return null
+        // The sessions are the same game's size or another's: the ring takes the largest.
+        val sizes = games.mapNotNull { size(it.pieces.firstOrNull()?.file) }
+        val gameSize = sizes.maxByOrNull { it.first.toLong() * it.second } ?: return null
         width = screenSize.first
         height = screenSize.second
         gameWidth = gameSize.first
@@ -99,14 +103,23 @@ internal class ScreenComposer(
         maskHeight = (height + BLOCK - 1) / BLOCK
         callbacks.start()
         var screenSource: Source? = null
-        var gameSource: Source? = null
+        val gameSources = ArrayList<Source>()
         return try {
             setupEgl()
             screenSource = Source(screen) { it }
-            gameSource = Source(game, gameTime)
+            for (session in games) gameSources += Source(session.pieces, session.time)
             while (true) {
                 val nextScreen = screenSource.peek()
-                val nextGame = gameSource.peek()
+                // The game's frame due first, of whichever session.
+                var gameSource: Source? = null
+                var nextGame: Long? = null
+                for (source in gameSources) {
+                    val at = source.peek() ?: continue
+                    if (nextGame == null || at < nextGame) {
+                        nextGame = at
+                        gameSource = source
+                    }
+                }
                 if (nextScreen == null && nextGame == null) break
                 if (nextScreen != null && (nextGame == null || nextScreen <= nextGame)) {
                     screenSource.take()
@@ -114,7 +127,7 @@ internal class ScreenComposer(
                     screenUs = nextScreen
                     findTheGame()
                     compose(nextScreen)
-                } else if (nextGame != null) {
+                } else if (nextGame != null && gameSource != null) {
                     gameSource.take()
                     newest = (newest + 1) % RING
                     draw(copyProgram, ringTargets[newest], gameWidth, gameHeight, gameSource.transform, GLES11Ext.GL_TEXTURE_EXTERNAL_OES to gameSource.oes)
@@ -131,7 +144,7 @@ internal class ScreenComposer(
             null
         } finally {
             screenSource?.release()
-            gameSource?.release()
+            gameSources.forEach(Source::release)
             callbacks.quitSafely()
             release()
         }
