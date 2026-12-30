@@ -62,6 +62,7 @@ const char* mapped(const char* path, std::string& storage, const char* operation
 std::mutex failureMutex;
 std::set<std::string> failedPaths;
 int missingReported = 0;
+std::set<std::string> failedSizes;
 void reportFailure(const char* operation, const char* path, const char* resolved, int error,
                    bool writing = false) {
     if (!path) return;
@@ -246,6 +247,44 @@ int sandboxStatvfs(const char* path, struct statvfs* result) {
     return rc;
 }
 
+// A file that opens but cannot be given its size: a download fails there and the
+// game only says it could not write. The path comes from the descriptor.
+int (*originalFtruncate)(int, off_t) = nullptr;
+int (*originalFtruncate64)(int, off64_t) = nullptr;
+int (*originalFallocate)(int, int, off_t, off_t) = nullptr;
+int (*originalFallocate64)(int, int, off64_t, off64_t) = nullptr;
+
+int checkedSize(const char* operation, int fd, int result) {
+    if (result == 0) return result;
+    const int error = errno;
+    char link[32], path[PATH_MAX];
+    snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
+    const ssize_t length = readlink(link, path, sizeof(path) - 1);
+    path[length > 0 ? length : 0] = '\0';
+    bool first;
+    {
+        std::lock_guard<std::mutex> lock(failureMutex);
+        first = failedSizes.size() < 64 && failedSizes.insert(std::string(operation) + path).second;
+    }
+    if (first)
+        __android_log_print(ANDROID_LOG_WARN, "VirtualPathFailure", "%s %s failed: %s (errno %d)",
+                            operation, path, strerror(error), error);
+    errno = error;
+    return result;
+}
+int sandboxFtruncate(int fd, off_t length) {
+    return checkedSize("ftruncate", fd, originalFtruncate(fd, length));
+}
+int sandboxFtruncate64(int fd, off64_t length) {
+    return checkedSize("ftruncate64", fd, originalFtruncate64(fd, length));
+}
+int sandboxFallocate(int fd, int mode, off_t offset, off_t length) {
+    return checkedSize("fallocate", fd, originalFallocate(fd, mode, offset, length));
+}
+int sandboxFallocate64(int fd, int mode, off64_t offset, off64_t length) {
+    return checkedSize("fallocate64", fd, originalFallocate64(fd, mode, offset, length));
+}
+
 template<class Function>
 void hook(void* libc, const char* name, void* replacement, Function& original,
           std::set<void*>& hooked) {
@@ -279,6 +318,11 @@ void installHooks() {
     hook(libc, "unlink", reinterpret_cast<void*>(sandboxUnlink), originalUnlink, hooked);
     hook(libc, "statfs", reinterpret_cast<void*>(sandboxStatfs), originalStatfs, hooked);
     hook(libc, "statvfs", reinterpret_cast<void*>(sandboxStatvfs), originalStatvfs, hooked);
+    // On 64-bit each pair is one function, which |hooked| takes only once.
+    hook(libc, "ftruncate", reinterpret_cast<void*>(sandboxFtruncate), originalFtruncate, hooked);
+    hook(libc, "ftruncate64", reinterpret_cast<void*>(sandboxFtruncate64), originalFtruncate64, hooked);
+    hook(libc, "fallocate", reinterpret_cast<void*>(sandboxFallocate), originalFallocate, hooked);
+    hook(libc, "fallocate64", reinterpret_cast<void*>(sandboxFallocate64), originalFallocate64, hooked);
     dlclose(libc);
 }
 }
