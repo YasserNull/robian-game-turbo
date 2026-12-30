@@ -67,11 +67,7 @@ fun recorderSettings(
     }
     Column(Modifier.fillMaxWidth()) {
         settingNote(stringResource(R.string.recorder_note))
-        modeSettings(values, enabled) { key, value ->
-            onSettingChange(key, value)
-            // Android takes the screen's sound only for an app that may use the microphone.
-            if (value == RecorderSettings.SCREEN_MODE && RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY]) != RecorderSettings.MUTE) onMicrophone?.invoke()
-        }
+        whatIsRecorded(values, enabled, onSettingChange)
         captureSettings(values, codec, codecs, screenWidth, screenHeight, enabled, onSettingChange, askText, ::saveSize)
         blendingSettings(values, enabled, onSettingChange, askText)
         soundSettings(values, enabled) { key, value ->
@@ -110,24 +106,14 @@ fun recorderSettings(
 }
 
 @Composable
-private fun modeSettings(values: Map<String, String>, enabled: Boolean, onSettingChange: (String, String) -> Unit) {
-    val screen = RecorderSettings.screenMode(values)
-    choiceRow(
-        title = stringResource(R.string.recorder_mode),
-        options = RecorderSettings.modeOptions,
-        selected = if (screen) RecorderSettings.SCREEN_MODE else RecorderSettings.GAME_MODE,
+private fun whatIsRecorded(values: Map<String, String>, enabled: Boolean, onSettingChange: (String, String) -> Unit) {
+    settingNote(stringResource(R.string.recorder_how_note))
+    switchRow(
+        title = stringResource(R.string.recorder_show_touches),
+        checked = RecorderSettings.showTouches(values),
         enabled = enabled,
-        note = stringResource(if (screen) R.string.recorder_mode_screen_note else R.string.recorder_mode_game_note),
-    ) { onSettingChange(RecorderSettings.MODE_KEY, it) }
-    if (!screen) settingNote(stringResource(R.string.recorder_mode_game_outside))
-    if (screen) {
-        switchRow(
-            title = stringResource(R.string.recorder_show_touches),
-            checked = RecorderSettings.showTouches(values),
-            enabled = enabled,
-            note = stringResource(R.string.recorder_show_touches_note),
-        ) { onSettingChange(RecorderSettings.SHOW_TOUCHES_KEY, it.toString()) }
-    }
+        note = stringResource(R.string.recorder_show_touches_note),
+    ) { onSettingChange(RecorderSettings.SHOW_TOUCHES_KEY, it.toString()) }
 }
 
 @Composable

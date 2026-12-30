@@ -712,7 +712,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         cancelPicture()
         panel?.let { dismissPanel() }
         writePendingChanges()
-        owner.game?.let { RecorderControl.gone(this, it) }
+        owner.game?.let { RecorderControl.gone(it) }
         outsideGame = false
         handler.removeCallbacks(recordingWatch)
         handler.removeCallbacks(singleTap)

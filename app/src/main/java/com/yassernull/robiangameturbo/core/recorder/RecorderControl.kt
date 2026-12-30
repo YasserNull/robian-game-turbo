@@ -27,16 +27,19 @@ import kotlinx.coroutines.launch
  * Quick Settings tile, the recording's notification and the floating icon. The recorder's settings
  * are the app's (RecorderConfig).
  *
- * In front of a game of the virtual environment or the module, with every game frame chosen, the
- * engine records: the recording's id (the time it was asked for, in ms) goes into the game's
+ * The whole screen is always recorded, after Android asks, at its own rate. In front of a game of
+ * the virtual environment or the module, the engine records the game too, with every frame it
+ * shows or generates: the recording's id (the time it was asked for, in ms) goes into the game's
  * profile as [RecorderSettings.SESSION_KEY], and an empty value stops it. The engine starts only an
- * id a few seconds old at most, so a profile left with one does not start a recording again.
- * Anywhere else (no game, a patched game, or the whole screen chosen) the app records the whole
- * screen, after Android asks.
+ * id a few seconds old at most, so a profile left with one does not start a recording again. The
+ * two are put together once the recording is saved (RecordingFinisher).
  */
 object RecorderControl {
-    /** The recording running now; [game] is the one in front when it started, if any. */
-    class Running(val game: String?, val id: String, val startedAt: Long, val host: RecorderHost, val audio: String, val screen: Boolean, val timer: Boolean) {
+    /**
+     * The recording running now; [game] is the one in front when it started, if any, and [engine]
+     * says its engine records it too.
+     */
+    class Running(val game: String?, val id: String, val startedAt: Long, val host: RecorderHost, val audio: String, val engine: Boolean, val timer: Boolean) {
         val withMic: Boolean get() = audio == RecorderSettings.MIC || audio == RecorderSettings.BOTH
         val withGame: Boolean get() = audio == RecorderSettings.INTERNAL || audio == RecorderSettings.BOTH
     }
@@ -104,10 +107,8 @@ object RecorderControl {
         Thread { runCatching { RecorderConfig.sync(app, game) } }.start()
     }
 
-    /** The game is closed: a recording of its frames stops with it. */
-    fun gone(context: Context, game: String) {
-        val current = running
-        if (current?.game == game && !current.screen) stop(context)
+    /** The game is closed: the screen goes on being recorded, as the game's engine stops by itself. */
+    fun gone(game: String) {
         if (shownGame == game) {
             shownGame = null
             gameInFront = false
@@ -115,9 +116,8 @@ object RecorderControl {
     }
 
     /**
-     * Starts a recording, or stops the one running: the game's frames when a game of the virtual
-     * environment or the module is in front and they are chosen, the whole screen otherwise. [ask]
-     * shows Android's question for the whole screen; the Quick Settings tile closes its panel with it.
+     * Starts a recording, or stops the one running. [ask] shows Android's question for the screen;
+     * the Quick Settings tile closes its panel with it.
      */
     fun toggle(context: Context, ask: (Intent) -> Unit = { ScreenCaptureActivity.open(context, it) }) {
         if (busy) stop(context) else start(context, ask)
@@ -126,18 +126,11 @@ object RecorderControl {
     fun start(context: Context, ask: (Intent) -> Unit = { ScreenCaptureActivity.open(context, it) }) {
         if (busy) return
         val app = context.applicationContext ?: context
-        val values = RecorderConfig.values(app)
         val game = shownGame?.takeIf { gameInFront }
-        val host = if (game != null) shownHost else RecorderHost.VIRTUAL
-        val engine = game != null && host != RecorderHost.PATCHED && !RecorderSettings.screenMode(values)
-        if (engine) {
-            countdownThen(app, values) { begin(app, values, game, host, screen = false) }
-        } else {
-            screenAsk = ScreenAsk(game, host)
-            asking = true
-            refreshTile(app)
-            ask(ScreenCaptureActivity.intent(app))
-        }
+        screenAsk = ScreenAsk(game, if (game != null) shownHost else RecorderHost.VIRTUAL)
+        asking = true
+        refreshTile(app)
+        ask(ScreenCaptureActivity.intent(app))
     }
 
     /** Android said yes to recording the whole screen: the recording service takes it now, and records after the countdown. */
@@ -148,7 +141,7 @@ object RecorderControl {
         val app = context.applicationContext ?: context
         val values = RecorderConfig.values(app)
         RecordingFiles.screenAllowed(app, values, result, answer)
-        countdownThen(app, values) { begin(app, values, wanted.game, wanted.host, screen = true) }
+        countdownThen(app, values) { begin(app, values, wanted.game, wanted.host) }
     }
 
     /** Android said no, or could not ask: nothing starts. */
@@ -171,20 +164,22 @@ object RecorderControl {
         }
     }
 
-    private fun begin(context: Context, values: Map<String, String>, game: String?, host: RecorderHost, screen: Boolean) {
+    private fun begin(context: Context, values: Map<String, String>, game: String?, host: RecorderHost) {
         val id = System.currentTimeMillis().toString()
-        if (!screen && game != null) {
+        // A patched game's engine reads its own data, which the app cannot write.
+        val engine = game != null && host != RecorderHost.PATCHED
+        if (engine && game != null) {
             // The game's profile has the settings of now, then the session that starts the engine.
             RecorderConfig.sync(context, game, values)
             writeAppConfig(context, game, mapOf(RecorderSettings.SESSION_KEY to id, RecorderSettings.PAUSED_KEY to "false", RecorderSettings.MUTE_GAME_KEY to "false"))
         }
-        // The whole screen's files are the app's, wherever the game in front runs.
-        val filesHost = if (screen) RecorderHost.VIRTUAL else host
-        running = Running(game, id, SystemClock.elapsedRealtime(), filesHost, RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY]), screen, RecorderSettings.timer(values))
+        // Where the engine's files are: the module's game keeps them in its own data. The screen's are the app's.
+        val filesHost = if (engine) host else RecorderHost.VIRTUAL
+        running = Running(game, id, SystemClock.elapsedRealtime(), filesHost, RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY]), engine, RecorderSettings.timer(values))
         elapsedMs = 0
         clearControls()
         refreshTile(context)
-        RecordingFiles.started(context, game, id, screen, values)
+        RecordingFiles.started(context, game, id, engine, values)
         if (RecorderSettings.stopOnScreenOff(values)) watchScreenOff(context)
         val limit = RecorderSettings.limitMinutes(values[RecorderSettings.LIMIT_MINUTES_KEY]) * 60_000L
         val limitBytes = RecorderSettings.limitMb(values[RecorderSettings.LIMIT_MB_KEY]) * 1024L * 1024L
@@ -192,10 +187,10 @@ object RecorderControl {
             while (isActive && running?.id == id) {
                 delay(1_000)
                 elapsedMs = recordedMsNow()
-                // The engine stopped by itself: a size limit, a full disk, an encoder that failed. The
-                // whole screen's size is watched here.
-                val tooLarge = screen && limitBytes > 0 && RecordingFiles.recordedBytes(context, id) >= limitBytes
-                if ((limit > 0 && elapsedMs >= limit) || tooLarge || RecordingFiles.ended(context, filesHost, id)) stop(context)
+                // The screen's recording ended by itself (a full disk, an encoder that failed); the size
+                // is watched here, the engine's files with it where they are the app's.
+                val tooLarge = limitBytes > 0 && RecordingFiles.recordedBytes(context, id) >= limitBytes
+                if ((limit > 0 && elapsedMs >= limit) || tooLarge || RecordingFiles.ended(context, id)) stop(context)
             }
         }
     }
@@ -215,7 +210,7 @@ object RecorderControl {
         unwatchScreenOff(context)
         refreshTile(context.applicationContext ?: context)
         if (stopped != null) {
-            if (!stopped.screen && stopped.game != null) {
+            if (stopped.engine && stopped.game != null) {
                 writeAppConfig(context, stopped.game, mapOf(RecorderSettings.SESSION_KEY to "", RecorderSettings.PAUSED_KEY to "false", RecorderSettings.MUTE_GAME_KEY to "false"))
             }
             RecordingFiles.stopped(context, stopped.game, stopped.id, stopped.host)
@@ -245,7 +240,7 @@ object RecorderControl {
 
     /** The recording ended by Android (its own Stop for the screen): it is saved as with Stop. */
     fun stopFromSystem(context: Context) {
-        scope.launch { if (running?.screen == true) stop(context) }
+        scope.launch { if (running != null) stop(context) }
     }
 
     /** The whole screen could not be recorded after all: nothing was recorded, so nothing is saved. */
@@ -266,7 +261,7 @@ object RecorderControl {
     /** Android let the whole screen be recorded: the time runs from now. */
     fun screenStarted() {
         val current = running ?: return
-        running = Running(current.game, current.id, SystemClock.elapsedRealtime(), current.host, current.audio, current.screen, current.timer)
+        running = Running(current.game, current.id, SystemClock.elapsedRealtime(), current.host, current.audio, current.engine, current.timer)
         elapsedMs = 0
     }
 
@@ -284,7 +279,8 @@ object RecorderControl {
         }
         paused = !paused
         elapsedMs = recordedMs(current.startedAt)
-        if (current.screen) RecordingFiles.setScreenPaused(paused) else current.game?.let { writeAppConfig(context, it, mapOf(RecorderSettings.PAUSED_KEY to paused.toString())) }
+        RecordingFiles.setScreenPaused(paused)
+        if (current.engine) current.game?.let { writeAppConfig(context, it, mapOf(RecorderSettings.PAUSED_KEY to paused.toString())) }
         RecordingFiles.controlsChanged()
     }
 
@@ -300,7 +296,8 @@ object RecorderControl {
     fun toggleGameMute(context: Context) {
         val current = running ?: return
         gameMuted = !gameMuted
-        if (current.screen) RecordingFiles.setScreenGameMuted(gameMuted) else current.game?.let { writeAppConfig(context, it, mapOf(RecorderSettings.MUTE_GAME_KEY to gameMuted.toString())) }
+        RecordingFiles.setScreenGameMuted(gameMuted)
+        if (current.engine) current.game?.let { writeAppConfig(context, it, mapOf(RecorderSettings.MUTE_GAME_KEY to gameMuted.toString())) }
         RecordingFiles.controlsChanged()
     }
 

@@ -209,7 +209,7 @@ void configure(const Settings& read) {
     settings.hasSession = true;
     if (settings == gSettings) return;
     gSettings = settings;
-    const bool engineRecords = settings.enabled && !settings.screen;
+    const bool engineRecords = settings.enabled;
     gWanted.store(engineRecords, std::memory_order_relaxed);
     // In place before the game opens its sound, so its streams are seen from the start.
     if (engineRecords && settings.internalAudio) installAudioTaps();

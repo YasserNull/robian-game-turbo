@@ -22,8 +22,6 @@ private fun optionRes(option: String): Int? = when (option) {
     "SGSR Quality" -> R.string.option_sgsr_quality
     // The screen recorder's (core/recorder/RecorderSettings.kt).
     "all" -> R.string.option_all
-    "game_frames" -> R.string.option_game_frames
-    "screen" -> R.string.option_screen
     "landscape" -> R.string.option_landscape
     "top_left" -> R.string.option_top_left
     "top_right" -> R.string.option_top_right

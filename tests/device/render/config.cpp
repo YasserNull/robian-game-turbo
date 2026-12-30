@@ -121,7 +121,6 @@ const std::vector<Setting>& settings() {
          0,
          [] { return robian::recorder::settings().codec; },
          {{"avc", 1}, {"av1", 2}, {"hevc", 0}, {"vp9", 0}}},
-        {"VIRTUAL_RECORDER_MODE", 0, [] { return robian::recorder::settings().screen; }, {{"screen", 1}, {"game_frames", 0}}},
         {"VIRTUAL_RECORDER_KEYFRAME", 1, [] { return robian::recorder::settings().keyframeSeconds; }, {{"5", 5}, {"0", 1}, {"99", 10}}},
         {"VIRTUAL_RECORDER_QUALITY",
          1.6,

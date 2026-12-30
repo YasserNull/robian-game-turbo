@@ -482,11 +482,6 @@
     <string name="recorder_notification_paused">Recording paused</string>
     <string name="recorder_notification_saving_note">It keeps going if you close the app.</string>
     <string name="recorder_stop_short">Stop</string>
-    <string name="recorder_mode">What to record</string>
-    <string name="option_game_frames">Every game frame</string>
-    <string name="option_screen">Whole screen</string>
-    <string name="recorder_mode_game_note">Every frame the engine shows or generates, above the screen\'s rate too. Only the game: the floating menu and other apps are not in it. A game reads this when it starts: restart a running game after choosing it.</string>
-    <string name="recorder_mode_screen_note">Everything on the screen, the floating menu and other apps too, at the screen\'s own rate. Android asks before each recording.</string>
     <string name="recorder_orientation">Orientation</string>
     <string name="recorder_orientation_note">Turns the saved video to stand the way you pick. Auto keeps it as recorded.</string>
     <string name="option_landscape">Landscape</string>
@@ -520,5 +515,5 @@
     <string name="recorder_screen_label">Screen recording</string>
     <string name="recorder_notification_starting">Recording starts in a moment</string>
     <string name="recorder_tile_recording">Recording</string>
-    <string name="recorder_mode_game_outside">Outside a game, and in a patched game, the whole screen is recorded.</string>
+    <string name="recorder_how_note">The whole phone is recorded, the floating menu, the status bar and other apps too, at the screen\'s own rate. In a game of the virtual environment or the module, the game itself keeps every frame it shows or generates, above the screen\'s rate too, and after the recording it is put into the phone\'s picture. In a patched game only the screen is recorded. Android asks before each recording.</string>
 </resources>

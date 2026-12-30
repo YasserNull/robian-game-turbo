@@ -19,6 +19,27 @@ internal class RecordingMeta(private val values: Map<String, String>, val parts:
     /** The parts hold the game's sound. */
     val audio: Boolean get() = values["audio"] == "1"
 
+    /**
+     * A time of this recording's clock (since its start, its pauses left out) on [other]'s: both
+     * count from their own start on CLOCK_MONOTONIC. Null for a time in a pause of [other]'s, or
+     * before its start.
+     */
+    fun timeOn(other: RecordingMeta, timeUs: Long): Long? {
+        if (timeUs < 0) return null
+        // The pauses are in µs since the start, on the clock that runs through them.
+        var real = timeUs
+        for (pause in pauses) {
+            if (pause.first <= real) real += pause.last + 1 - pause.first else break
+        }
+        val sinceStart = real + (startNs - other.startNs) / 1000
+        if (sinceStart < 0) return null
+        var paused = 0L
+        for (pause in other.pauses) {
+            if (sinceStart > pause.last) paused += pause.last + 1 - pause.first else if (sinceStart >= pause.first) return null
+        }
+        return sinceStart - paused
+    }
+
     companion object {
         fun read(folder: File): RecordingMeta {
             val values = HashMap<String, String>()

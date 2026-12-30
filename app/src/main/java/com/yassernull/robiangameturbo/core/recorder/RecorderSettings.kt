@@ -1,35 +1,28 @@
 package com.yassernull.robiangameturbo.core.recorder
 
 /**
- * The screen recorder's settings, saved in the game's profile like every other setting.
+ * The screen recorder's settings: the app's (RecorderConfig), copied into the game profiles for
+ * what the engine reads.
  *
- * The engine records inside the game: every frame it shows or generates goes to a hardware
- * encoder, at the time it is due on the display, so the file keeps the frames the screen had no
- * refresh for. After a recording the app blends them down to [OUTPUT_FPS_KEY] (frame blending)
+ * The app records the whole screen, at the display's rate. In a game the engine records too:
+ * every frame it shows or generates goes to a hardware encoder, at the time it is due on the
+ * display, so its file keeps the frames the screen had no refresh for. After a recording the app
+ * puts the game's frames into the screen's, blends them down to [OUTPUT_FPS_KEY] (frame blending)
  * and saves the video.
  *
- * Read by the engine (engine/screen/config.cpp): [KEY], [SESSION_KEY], [MODE_KEY], [CAPTURE_FPS_KEY],
+ * Read by the engine (engine/screen/config.cpp): [KEY], [SESSION_KEY], [CAPTURE_FPS_KEY],
  * [RESOLUTION_KEY], [CODEC_KEY], [QUALITY_KEY], [BITRATE_KEY], [BITRATE_MODE_KEY], [KEYFRAME_KEY], [ENCODE_LIMIT_KEY],
  * [AUDIO_KEY], [PAUSED_KEY], [MUTE_GAME_KEY], [LIMIT_MB_KEY] and [LIMIT_MINUTES_KEY]. The rest is the app's, for the blending and
  * the saved file.
  */
 object RecorderSettings {
-    /** On: the game's frames pass through frame generation's output, where they are recorded. Needs a restart. */
+    /** On: the game's frames pass through frame generation's output, where they are recorded. Read when a game starts. */
     const val KEY = "VIRTUAL_RECORDER"
 
-    /** The recording running now: its id, or empty. Written by the menu and the tile, not shown. */
+    /** The recording running now: its id, or empty. Written when a recording starts and stops, not shown. */
     const val SESSION_KEY = "VIRTUAL_RECORDER_SESSION"
 
     const val CAPTURE_FPS_KEY = "VIRTUAL_RECORDER_CAPTURE_FPS"
-    /**
-     * What is recorded: [GAME_MODE], every frame the engine shows or generates, in the game only; or
-     * [SCREEN_MODE], the whole screen as Android shows it (the floating menu and other apps too), at
-     * the display's rate. The engine records nothing in [SCREEN_MODE].
-     */
-    const val MODE_KEY = "VIRTUAL_RECORDER_MODE"
-    const val GAME_MODE = "game_frames"
-    const val SCREEN_MODE = "screen"
-    val modeOptions = listOf(GAME_MODE, SCREEN_MODE)
 
     const val RESOLUTION_KEY = "VIRTUAL_RECORDER_RESOLUTION"
     const val CODEC_KEY = "VIRTUAL_RECORDER_CODEC"
@@ -174,8 +167,6 @@ object RecorderSettings {
 
     fun enabled(values: Map<String, String>): Boolean = values[KEY]?.trim().toBoolean()
 
-    fun screenMode(values: Map<String, String>): Boolean = values[MODE_KEY]?.trim() == SCREEN_MODE
-
     /** 0 for every frame, otherwise the most frames a second recorded. */
     fun captureFps(value: String?): Int = positive(value, MAX_CAPTURE_FPS) ?: 0
 
@@ -253,8 +244,8 @@ object RecorderSettings {
 
     fun stopOnScreenOff(values: Map<String, String>): Boolean = values[STOP_SCREEN_OFF_KEY]?.trim()?.toBooleanStrictOrNull() ?: true
 
-    /** Without a choice: the whole screen goes on recording, the game's frames wait for the game. */
-    fun leaveGame(values: Map<String, String>): String = values[LEAVE_GAME_KEY]?.trim()?.takeIf { it in leaveGameOptions } ?: if (screenMode(values)) CONTINUE else PAUSE
+    /** Without a choice the recording goes on: the whole phone is recorded. */
+    fun leaveGame(values: Map<String, String>): String = values[LEAVE_GAME_KEY]?.trim()?.takeIf { it in leaveGameOptions } ?: CONTINUE
 
     fun orientation(value: String?): String = value?.trim()?.takeIf { it in orientationOptions } ?: AUTO
 

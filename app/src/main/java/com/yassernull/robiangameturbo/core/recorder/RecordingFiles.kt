@@ -13,15 +13,16 @@ enum class RecorderHost { VIRTUAL, MODULE, PATCHED }
 
 /**
  * Where a recording is left: a folder for each, named by its id, in "recordings" beside the folder
- * of the game profiles, in the app's own files (the engine's in the virtual environment, the whole
- * screen's). The module's game keeps it in files/robian/recordings of its own data, and the app
- * copies it as root (engine/recorder/README.md). It holds the video in parts (video-000.mp4, ...),
- * "meta" and, once the engine closed it, "done".
+ * of the game profiles, in the app's own files. The engine's part is in it (the module's game keeps
+ * it in files/robian/recordings of its own data, and the app copies it as root,
+ * engine/recorder/README.md): the video in parts (video-000.mp4, ...), "meta" and, once the engine
+ * closed it, "done". The screen's is laid out the same way in [SCREEN], a folder inside.
  */
 object RecordingFiles {
     const val FOLDER = "recordings"
     const val DONE = "done"
     const val META = "meta"
+    const val SCREEN = "screen"
 
     private const val TAG = "RecordingFiles"
     private const val DONE_WAIT_MS = 20_000L
@@ -30,6 +31,9 @@ object RecordingFiles {
     fun folder(context: Context): File = File(context.filesDir, FOLDER)
 
     fun recording(context: Context, id: String): File = File(folder(context), id)
+
+    /** Where the screen's part of the recording [id] is. */
+    fun screen(context: Context, id: String): File = File(recording(context, id), SCREEN)
 
     /** A recording that stopped and is not saved yet; [game] is null for the screen with no game in front. */
     class Job(val id: String, val game: String?, val host: RecorderHost)
@@ -57,17 +61,16 @@ object RecordingFiles {
         }
     }.sortedBy { it.id }
 
-    /** The engine closed the recording [id] by itself. Only seen where its files are this process's. */
-    fun ended(context: Context, host: RecorderHost, id: String): Boolean = host != RecorderHost.MODULE && File(recording(context, id), DONE).isFile
+    /** The screen's recording [id] was closed by itself. */
+    fun ended(context: Context, id: String): Boolean = File(screen(context, id), DONE).isFile
 
     /**
-     * A recording started: the service records the microphone and the camera when [values] ask for
-     * them, and shows the recording; for the whole screen, the screen handed over in [screenAllowed].
+     * A recording started: the service records the screen handed over in [screenAllowed], the
+     * microphone and the camera when [values] ask for them, and shows the recording. With [engine]
+     * the game's sound is the engine's, so the screen takes none.
      */
-    fun started(context: Context, game: String?, id: String, screen: Boolean, values: Map<String, String>) {
-        val withMic = withMic(values)
-        if (screen) RecordingService.startedScreen(context, game, id, withMic) else RecordingService.started(context, game, id, withMic)
-    }
+    fun started(context: Context, game: String?, id: String, engine: Boolean, values: Map<String, String>) =
+        RecordingService.startedScreen(context, game, id, withMic(values), engine)
 
     /** Android let the whole screen be recorded: the service takes it now, before the countdown. */
     fun screenAllowed(context: Context, values: Map<String, String>, result: Int, answer: Intent) = RecordingService.prepareScreen(context, withMic(values), result, answer)
@@ -83,7 +86,7 @@ object RecordingFiles {
     }
 
     /** The bytes the recording [id] wrote so far, where its files are this process's. */
-    fun recordedBytes(context: Context, id: String): Long = recording(context, id).listFiles().orEmpty().sumOf { it.length() }
+    fun recordedBytes(context: Context, id: String): Long = recording(context, id).walkTopDown().filter(File::isFile).sumOf { it.length() }
 
     fun setScreenPaused(paused: Boolean) = RecordingService.setScreenPaused(paused)
 

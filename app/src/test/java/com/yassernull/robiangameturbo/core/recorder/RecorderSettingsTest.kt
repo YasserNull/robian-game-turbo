@@ -90,9 +90,8 @@ class RecorderSettingsTest {
         assertEquals(5, RecorderSettings.keyframeSeconds("5"))
         assertEquals(10, RecorderSettings.keyframeSeconds("99"))
         assertEquals(1, RecorderSettings.keyframeSeconds("x"))
-        // Leaving the game: the whole screen goes on, the game's frames wait for the game.
-        assertEquals(RecorderSettings.PAUSE, RecorderSettings.leaveGame(emptyMap()))
-        assertEquals(RecorderSettings.CONTINUE, RecorderSettings.leaveGame(mapOf(RecorderSettings.MODE_KEY to RecorderSettings.SCREEN_MODE)))
+        // Leaving the game: the whole phone goes on being recorded.
+        assertEquals(RecorderSettings.CONTINUE, RecorderSettings.leaveGame(emptyMap()))
         assertEquals(RecorderSettings.STOP, RecorderSettings.leaveGame(mapOf(RecorderSettings.LEAVE_GAME_KEY to "stop")))
         assertTrue(RecorderSettings.stopOnScreenOff(emptyMap()))
         assertTrue(RecorderSettings.micNoise(emptyMap()))

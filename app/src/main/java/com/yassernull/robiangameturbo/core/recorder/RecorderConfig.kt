@@ -20,7 +20,7 @@ object RecorderConfig {
 
     /** The settings the engine reads from a game's profile; the session and the controls are written while recording. */
     val ENGINE_KEYS = listOf(
-        RecorderSettings.MODE_KEY, RecorderSettings.CAPTURE_FPS_KEY, RecorderSettings.RESOLUTION_KEY, RecorderSettings.CODEC_KEY,
+        RecorderSettings.CAPTURE_FPS_KEY, RecorderSettings.RESOLUTION_KEY, RecorderSettings.CODEC_KEY,
         RecorderSettings.QUALITY_KEY, RecorderSettings.BITRATE_KEY, RecorderSettings.BITRATE_MODE_KEY, RecorderSettings.KEYFRAME_KEY,
         RecorderSettings.ENCODE_LIMIT_KEY, RecorderSettings.AUDIO_KEY, RecorderSettings.LIMIT_MINUTES_KEY, RecorderSettings.LIMIT_MB_KEY,
     )
@@ -64,9 +64,9 @@ object RecorderConfig {
         if (changes.isNotEmpty()) writeAppConfig(context, game, changes)
     }
 
-    // The engine's copy: the game's frames go through the presenter only when they are what is recorded.
+    // The engine's copy: a game's frames go through the presenter from its start, ready to be recorded.
     private fun engineValues(values: Map<String, String>): Map<String, String?> = buildMap {
-        put(RecorderSettings.KEY, (!RecorderSettings.screenMode(values)).toString())
+        put(RecorderSettings.KEY, "true")
         for (key in ENGINE_KEYS) put(key, values[key])
     }
 

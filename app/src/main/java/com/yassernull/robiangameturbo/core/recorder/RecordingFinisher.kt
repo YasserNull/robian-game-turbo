@@ -23,23 +23,31 @@ internal object RecordingFinisher {
     private const val BLENDED = "blended.mp4"
     private const val WITH_CAMERA = "with_camera.mp4"
 
-    /** The saved video, or null when nothing could be saved. [progress] goes from 0 to 1. */
+    /**
+     * The saved video, or null when nothing could be saved. [progress] goes from 0 to 1. The screen's
+     * recording is the master: its clock is the video's, the game's sound the engine's where it
+     * recorded the game. Without the screen's, the engine's alone.
+     */
     fun finish(context: Context, folder: File, game: String?, values: Map<String, String>, allowTree: Boolean, progress: (Float) -> Unit): Uri? {
-        val meta = RecordingMeta.read(folder)
+        val engine = RecordingMeta.read(folder)
+        val screen = RecordingMeta.read(File(folder, RecordingFiles.SCREEN))
+        val meta = if (screen.parts.isNotEmpty()) screen else engine
         if (meta.parts.isEmpty()) {
             Log.w(TAG, "Recording ${folder.name} has no readable part")
             folder.deleteRecursively()
             return null
         }
+        val gameFrames = engine.takeIf { meta === screen && it.parts.isNotEmpty() }
         val lengthUs = length(meta).coerceAtLeast(1L)
         // The sound first, then the picture, then both into the saved file: a share of the work each.
         val step = { from: Float, to: Float -> { timeUs: Long -> progress(from + (to - from) * (timeUs.toFloat() / lengthUs).coerceIn(0f, 1f)) } }
         val name = name(context, game, meta.startWallMs, RecorderSettings.fileName(values[RecorderSettings.FILE_NAME_KEY]))
         val tree = if (allowTree) values[RecorderSettings.FOLDER_KEY].orEmpty() else ""
         return try {
-            val sound = sound(folder, meta, values)
+            val sound = sound(folder, meta, gameFrames, values)
             progress(.2f)
-            val video = camera(folder, meta, values, video(folder, meta, values, step(.2f, .7f)), step(.7f, .8f))
+            val recorded = meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }
+            val video = camera(folder, meta, values, video(folder, recorded, values, step(.2f, .7f)), step(.7f, .8f))
             val tracks = buildList {
                 add(TrackPieces("video/", video))
                 if (sound != null) for (ordinal in 0 until audioTracks(sound)) add(TrackPieces("audio/", listOf(TimedPiece(sound, 0L)), ordinal))
@@ -47,9 +55,10 @@ internal object RecordingFinisher {
             val rotation = rotation(meta.parts.first().file, values)
             val saved = save(context, tree, name, tracks, rotation, step(.8f, if (RecorderSettings.keepOriginal(values)) .9f else 1f))
             if (saved != null && RecorderSettings.keepOriginal(values)) {
+                // The frames as they came, before blending, with the same sound.
                 val original = buildList {
-                    add(TrackPieces("video/", meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }))
-                    if (meta.audio) add(TrackPieces("audio/", meta.parts.map { TimedPiece(it.file, it.firstAudioUs) }))
+                    add(TrackPieces("video/", recorded))
+                    if (sound != null) for (ordinal in 0 until audioTracks(sound)) add(TrackPieces("audio/", listOf(TimedPiece(sound, 0L)), ordinal))
                 }
                 save(context, tree, context.getString(R.string.recorder_original_name, name), original, rotation, step(.9f, 1f))
             }
@@ -65,15 +74,20 @@ internal object RecordingFinisher {
     /** The recording could not be saved before: it is not tried again by itself. */
     fun failedBefore(folder: File): Boolean = File(folder, FAILED).isFile
 
-    private fun sound(folder: File, meta: RecordingMeta, values: Map<String, String>): File? {
+    // The game's sound is the engine's where it recorded the game ([gameFrames]), on the screen's clock.
+    private fun sound(folder: File, meta: RecordingMeta, gameFrames: RecordingMeta?, values: Map<String, String>): File? {
         val audio = RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY])
         if (audio == RecorderSettings.MUTE) return null
         val rate = RecorderSettings.sampleRate(values[RecorderSettings.SAMPLE_RATE_KEY])
         val channels = RecorderSettings.channels(values[RecorderSettings.CHANNELS_KEY])
         val sources = ArrayList<TimelineSound>()
-        if (audio != RecorderSettings.MIC && meta.audio) {
+        if (audio != RecorderSettings.MIC) {
             val volume = RecorderSettings.volume(values[RecorderSettings.GAME_VOLUME_KEY]) / 100f
-            sources += TimelineSound(meta.parts.map { TimedPiece(it.file, it.firstAudioUs) }, rate, channels, volume)
+            if (meta.audio) sources += TimelineSound(meta.parts.map { TimedPiece(it.file, it.firstAudioUs) }, rate, channels, volume)
+            if (gameFrames != null && gameFrames.audio) {
+                val pieces = gameFrames.parts.mapNotNull { part -> gameFrames.timeOn(meta, part.firstAudioUs)?.let { TimedPiece(part.file, it) } }
+                if (pieces.isNotEmpty()) sources += TimelineSound(pieces, rate, channels, volume)
+            }
         }
         val mic = File(folder, MicRecorder.FILE)
         val micStart = File(folder, MicRecorder.START_FILE).takeIf(File::isFile)?.readText()?.trim()?.toLongOrNull()
@@ -88,12 +102,11 @@ internal object RecordingFinisher {
         return output.takeIf { writeSound(it, sources, separate, rate, channels, bitrate) }
     }
 
-    private fun video(folder: File, meta: RecordingMeta, values: Map<String, String>, progress: (Long) -> Unit): List<TimedPiece> {
-        val recorded = meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }
+    private fun video(folder: File, recorded: List<TimedPiece>, values: Map<String, String>, progress: (Long) -> Unit): List<TimedPiece> {
         if (!RecorderSettings.blend(values)) return recorded
         val fps = RecorderSettings.outputFps(values[RecorderSettings.OUTPUT_FPS_KEY])
         val shutter = RecorderSettings.shutter(values[RecorderSettings.SHUTTER_KEY]) / 100f
-        val (width, height) = size(meta.parts.first().file)
+        val (width, height) = size(recorded.first().file)
         val asked = RecorderSettings.bitrateMbps(values[RecorderSettings.OUTPUT_BITRATE_KEY])
         val bitrate = if (asked > 0) asked * 1_000_000 else (width.toLong() * height * fps * 0.12).toLong().coerceIn(4_000_000L, 100_000_000L).toInt()
         val mime = RecorderCodecs.mime(RecorderSettings.codec(values[RecorderSettings.CODEC_KEY]).let { if (it in RecorderCodecs.available) it else RecorderSettings.HEVC })
