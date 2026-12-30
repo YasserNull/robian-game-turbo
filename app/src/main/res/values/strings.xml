@@ -471,4 +471,5 @@
     <string name="recorder_counter_time" translatable="false">● %1$s</string>
     <string name="recorder_quality">Quality</string>
     <string name="recorder_quality_note">The bitrate follows the size and the frame rate. Custom sets it yourself.</string>
+    <string name="recorder_keyframe">Key frame every</string>
 </resources>

@@ -148,6 +148,8 @@ static void readRecorderSetting(robian::recorder::Settings& recorder, const std:
         recorder.bitrateMbps = positiveSetting(value, 1000);
     else if (key == "VIRTUAL_RECORDER_BITRATE_MODE")
         recorder.constantBitrate = value == "cbr";
+    else if (key == "VIRTUAL_RECORDER_KEYFRAME")
+        recorder.keyframeSeconds = std::clamp(std::atoi(value.c_str()), 1, 10);
     else if (key == "VIRTUAL_RECORDER_ENCODE_LIMIT")
         recorder.encodeLimit = positiveSetting(value, 1000);
     else if (key == "VIRTUAL_RECORDER_AUDIO")

@@ -20,6 +20,7 @@ struct VideoSettings {
     int bitrateMbps = 0;
     float quality = 1.6f;  // as Settings::quality
     bool constantBitrate = false;
+    int keyframeSeconds = 1;
     int captureFps = 0;
     int encodeLimit = 0;
 };

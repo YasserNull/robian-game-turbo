@@ -147,6 +147,7 @@ void startLocked(const Settings& settings) {
     video.bitrateMbps = settings.bitrateMbps;
     video.quality = settings.quality;
     video.constantBitrate = settings.constantBitrate;
+    video.keyframeSeconds = settings.keyframeSeconds;
     video.captureFps = settings.captureFps;
     video.encodeLimit = settings.encodeLimit;
     recording->video = std::make_unique<Video>(video, *recording->mp4, recording->startNs, ++gSerial);

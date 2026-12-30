@@ -24,6 +24,7 @@ struct Settings {
     int bitrateMbps = 0;       // with quality 0 (Custom): megabits a second; 0 there: chosen from the size and the rate
     float quality = 1.6f;      // VIRTUAL_RECORDER_QUALITY: a share of the bitrate the size and the rate call for; 0: Custom
     bool constantBitrate = false;
+    int keyframeSeconds = 1;   // VIRTUAL_RECORDER_KEYFRAME: seconds between key frames
     int encodeLimit = 0;       // frames a second the encoder takes, 0 when not known
     bool internalAudio = true; // the game's own sound in the file
     int limitMinutes = 0, limitMb = 0;  // 0: none
@@ -34,7 +35,7 @@ struct Settings {
         return enabled == other.enabled && session == other.session && captureFps == other.captureFps &&
                resolution == other.resolution && codec == other.codec && bitrateMbps == other.bitrateMbps &&
                quality == other.quality &&
-               constantBitrate == other.constantBitrate && encodeLimit == other.encodeLimit &&
+               constantBitrate == other.constantBitrate && keyframeSeconds == other.keyframeSeconds && encodeLimit == other.encodeLimit &&
                internalAudio == other.internalAudio && limitMinutes == other.limitMinutes && limitMb == other.limitMb &&
                folder == other.folder;
     }

@@ -372,7 +372,7 @@ bool Video::setupEncoder() {
         m.setInt32(format, "bitrate", int32_t(std::min<int64_t>(bitrate, INT32_MAX)));
         m.setInt32(format, "bitrate-mode", settings_.constantBitrate ? 2 : 1);
         m.setInt32(format, "frame-rate", attempt < 2 ? nominal : 60);
-        m.setInt32(format, "i-frame-interval", 1);
+        m.setInt32(format, "i-frame-interval", std::clamp(settings_.keyframeSeconds, 1, 10));
         if (attempt == 0) {
             m.setInt32(format, "operating-rate", nominal);
             m.setInt32(format, "priority", 0);

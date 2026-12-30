@@ -172,6 +172,14 @@ private fun captureSettings(
         selected = RecorderSettings.bitrateMode(values[RecorderSettings.BITRATE_MODE_KEY]),
         enabled = enabled,
     ) { onSettingChange(RecorderSettings.BITRATE_MODE_KEY, it) }
+    val keyframe = RecorderSettings.keyframeSeconds(values[RecorderSettings.KEYFRAME_KEY]).toString()
+    choiceRow(
+        title = stringResource(R.string.recorder_keyframe),
+        options = RecorderSettings.keyframeOptions,
+        selected = keyframe.takeIf { it in RecorderSettings.keyframeOptions } ?: RecorderSettings.keyframeOptions.first(),
+        enabled = enabled,
+        labels = RecorderSettings.keyframeOptions.map { stringResource(R.string.recorder_seconds, it.toInt()) },
+    ) { onSettingChange(RecorderSettings.KEYFRAME_KEY, it) }
 }
 
 @Composable

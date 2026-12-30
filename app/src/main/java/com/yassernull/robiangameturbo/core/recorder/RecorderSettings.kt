@@ -9,7 +9,7 @@ package com.yassernull.robiangameturbo.core.recorder
  * and saves the video.
  *
  * Read by the engine (engine/screen/config.cpp): [KEY], [SESSION_KEY], [CAPTURE_FPS_KEY],
- * [RESOLUTION_KEY], [CODEC_KEY], [QUALITY_KEY], [BITRATE_KEY], [BITRATE_MODE_KEY], [ENCODE_LIMIT_KEY],
+ * [RESOLUTION_KEY], [CODEC_KEY], [QUALITY_KEY], [BITRATE_KEY], [BITRATE_MODE_KEY], [KEYFRAME_KEY], [ENCODE_LIMIT_KEY],
  * [AUDIO_KEY], [LIMIT_MB_KEY] and [LIMIT_MINUTES_KEY]. The rest is the app's, for the blending and
  * the saved file.
  */
@@ -28,6 +28,10 @@ object RecorderSettings {
     const val QUALITY_KEY = "VIRTUAL_RECORDER_QUALITY"
     const val BITRATE_KEY = "VIRTUAL_RECORDER_BITRATE"
     const val BITRATE_MODE_KEY = "VIRTUAL_RECORDER_BITRATE_MODE"
+
+    /** Seconds between key frames: fewer make a smaller file, more make it easier to cut. */
+    const val KEYFRAME_KEY = "VIRTUAL_RECORDER_KEYFRAME"
+    val keyframeOptions = listOf("1", "2", "5", "10")
 
     /** The most frames a second the encoder takes at the recorded size: written by the app from the codec's figures. */
     const val ENCODE_LIMIT_KEY = "VIRTUAL_RECORDER_ENCODE_LIMIT"
@@ -132,6 +136,8 @@ object RecorderSettings {
     fun bitrateMbps(value: String?): Int = positive(value, MAX_BITRATE_MBPS) ?: 0
 
     fun quality(value: String?): String = value?.trim()?.takeIf { it in qualityOptions } ?: HIGH
+
+    fun keyframeSeconds(value: String?): Int = value?.trim()?.toIntOrNull()?.coerceIn(1, 10) ?: 1
 
     fun bitrateMode(value: String?): String = value?.trim()?.takeIf { it in bitrateModeOptions } ?: VBR
 

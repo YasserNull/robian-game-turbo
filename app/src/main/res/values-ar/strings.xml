@@ -436,4 +436,5 @@
     <string name="recorder_notification_failed">ما قدر يحفظ التسجيل</string>
     <string name="recorder_quality">الجودة</string>
     <string name="recorder_quality_note">البت ريت يتبع الدقة ومعدل الإطارات. مخصص تحدده بنفسك.</string>
+    <string name="recorder_keyframe">إطار مفتاحي كل</string>
 </resources>
