@@ -50,4 +50,22 @@ public class IPhoneSubInfoProxy extends ClassInvocationStub {
             return null;
         }
     }
+
+    // Android gives the SIM's identifiers to system apps only and throws at the rest. Play
+    // services reads them on a real phone, and its main process crashed on the refusal.
+    @ProxyMethod("getIccSerialNumber")
+    public static class GetIccSerialNumber extends getLine1NumberForSubscriber {
+    }
+
+    @ProxyMethod("getIccSerialNumberForSubscriber")
+    public static class GetIccSerialNumberForSubscriber extends getLine1NumberForSubscriber {
+    }
+
+    @ProxyMethod("getSubscriberId")
+    public static class GetSubscriberId extends getLine1NumberForSubscriber {
+    }
+
+    @ProxyMethod("getSubscriberIdForSubscriber")
+    public static class GetSubscriberIdForSubscriber extends getLine1NumberForSubscriber {
+    }
 }
