@@ -24,8 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.yassernull.robiangameturbo.R
+import com.yassernull.robiangameturbo.core.recorder.RecorderControl
+import com.yassernull.robiangameturbo.ui.activities.settings.recordLabel
 import com.yassernull.robiangameturbo.ui.components.CAN_BLUR
 import com.yassernull.robiangameturbo.ui.components.LocalBlurBackdrop
 import com.yassernull.robiangameturbo.ui.components.backgroundTaps
@@ -134,6 +139,8 @@ fun gameHome(
     /** Null where this phone cannot patch games. */
     onPatchGame: (() -> Unit)?,
     onAppSettings: () -> Unit,
+    /** Starts recording the screen, or stops the recording running. */
+    onRecord: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     var scroll by remember { mutableFloatStateOf(0f) }
@@ -264,8 +271,8 @@ fun gameHome(
                     )
                 }
             }
-            // App settings in the bottom corner that reading starts from, and Patch a game
-            // after it: on the left in English, on the right in Arabic. As close to the
+            // App settings in the bottom corner that reading starts from, the screen recorder
+            // and Patch a game after it: on the left in English, on the right in Arabic. As close to the
             // corner as Add is to the top one: 8dp from the side and from the bottom, clear
             // of the side system bars only.
             Row(
@@ -287,6 +294,15 @@ fun gameHome(
                         Icons.Default.Settings,
                         contentDescription = stringResource(R.string.home_app_settings),
                         modifier = Modifier.pressTurn(appSettingsPress),
+                    )
+                }
+                // Red while a recording runs, with Stop in place of Record.
+                val recording = RecorderControl.busy
+                blurButton(onClick = onRecord, enabled = launching == null, size = CORNER_BUTTON_SIZE) {
+                    Icon(
+                        if (recording) Icons.Default.Stop else Icons.Default.FiberManualRecord,
+                        contentDescription = recordLabel(),
+                        tint = if (recording) colors.error else LocalContentColor.current,
                     )
                 }
                 if (onPatchGame != null) {

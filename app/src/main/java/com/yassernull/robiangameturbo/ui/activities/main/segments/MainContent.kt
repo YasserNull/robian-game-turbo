@@ -39,6 +39,7 @@ import com.yassernull.robiangameturbo.core.preferences.writeAppConfig
 import com.yassernull.robiangameturbo.core.preferences.writeCpuModelConfig
 import com.yassernull.robiangameturbo.core.preferences.writeDeviceModuleConfig
 import com.yassernull.robiangameturbo.core.recorder.RecorderConfig
+import com.yassernull.robiangameturbo.core.recorder.RecorderControl
 import com.yassernull.robiangameturbo.core.virtual.VirtualAppLauncher
 import com.yassernull.robiangameturbo.core.virtual.VirtualApps
 import com.yassernull.robiangameturbo.data.models.customDevicePropKeys
@@ -59,6 +60,7 @@ import com.yassernull.robiangameturbo.ui.activities.main.sections.logsSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.screenSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.touchSettings
 import com.yassernull.robiangameturbo.ui.activities.patchGame.PatchGameActivity
+import com.yassernull.robiangameturbo.ui.activities.settings.askNotifications
 import com.yassernull.robiangameturbo.ui.components.filterProfilesSettings
 import com.yassernull.robiangameturbo.ui.components.ramSettings
 import com.yassernull.robiangameturbo.ui.components.rememberProfileVersion
@@ -141,6 +143,8 @@ internal fun mainContent(
                 .onFailure { apkError = it.message ?: it.javaClass.simpleName }
         }
     }
+    // The recording's controls and its saving show in notifications.
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val apps = installedApps.orEmpty()
     val gpuConfigOptions = remember { loadGpuConfigOptions(context) }
     val activeApp = apps.firstOrNull { it.packageName == activePackage && it.packageName in selected }
@@ -312,6 +316,10 @@ internal fun mainContent(
                 // The library that signs games needs Android 8.
                 onPatchGame = if (Build.VERSION.SDK_INT >= 26) ({ context.startActivity(Intent(context, PatchGameActivity::class.java)) }) else null,
                 onAppSettings = onSettings,
+                onRecord = {
+                    if (!RecorderControl.busy) askNotifications(context) { notificationPermission.launch(it) }
+                    RecorderControl.toggle(context)
+                },
             )
         } else {
             // Without a selected game the game settings are shown grayed and cannot be
