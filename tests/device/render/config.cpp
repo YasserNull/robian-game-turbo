@@ -143,6 +143,8 @@ const std::vector<Setting>& settings() {
          0,
          [] { return robian::recorder::settings().limitMinutes; },
          {{"10", 10}, {"0", 0}}},
+        {"VIRTUAL_RECORDER_PAUSED", 0, [] { return robian::recorder::settings().paused; }, {{"true", 1}, {"false", 0}}},
+        {"VIRTUAL_RECORDER_MUTE_GAME", 0, [] { return robian::recorder::settings().muteGame; }, {{"true", 1}, {"no", 0}}},
         {"VIRTUAL_RECORDER_LIMIT_MB", 0, [] { return robian::recorder::settings().limitMb; }, {{"500", 500}, {"-1", 0}}},
         // Kept as they were when the key is gone: the blur's own tuning.
         {"VIRTUAL_MOTION_BLUR_DEBUG", NAN, [] { return settings().debug; }, {{"true", 1}, {"false", 0}}},

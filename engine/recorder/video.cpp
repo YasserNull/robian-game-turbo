@@ -1,5 +1,6 @@
 // The recording's picture (video.h).
 #include "video.h"
+#include "timeline.h"
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
@@ -201,8 +202,8 @@ GLuint compile(GLenum type, const char* source) {
 
 }  // namespace
 
-Video::Video(const VideoSettings& settings, Mp4& mp4, int64_t startNs, uint64_t serial)
-    : settings_(settings), mp4_(mp4), startNs_(startNs), serial_(serial) {}
+Video::Video(const VideoSettings& settings, Mp4& mp4, std::shared_ptr<const Timeline> timeline, uint64_t serial)
+    : settings_(settings), mp4_(mp4), timeline_(std::move(timeline)), serial_(serial) {}
 
 Video::~Video() {
     finish();
@@ -257,6 +258,7 @@ void Video::capture(EGLDisplay display, EGLSurface surface, EGLContext context, 
         failed_ = true;
         return;
     }
+    if (timeline_->pausedAt(dueNs)) return;
     if (!allocated_.load() && !allocate(width, height)) return;
     if (settings_.captureFps > 0) {
         const int64_t period = 1000000000LL / settings_.captureFps;
@@ -332,7 +334,7 @@ void Video::capture(EGLDisplay display, EGLSurface surface, EGLContext context, 
     if (scissor) glEnable(GL_SCISSOR_TEST);
     (void)surface;
     slot.acquireFence = fenceNow(display);
-    slot.ptsNs = std::max<int64_t>(0, dueNs - startNs_);
+    slot.ptsNs = std::max<int64_t>(0, timeline_->at(dueNs));
     slot.state = Queued;
     {
         std::lock_guard<std::mutex> lock(lock_);

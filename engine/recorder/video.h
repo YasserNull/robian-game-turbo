@@ -9,6 +9,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -25,11 +26,14 @@ struct VideoSettings {
     int encodeLimit = 0;
 };
 
+class Timeline;
+
 class Video {
 public:
-    // |startNs|: the recording's start (CLOCK_MONOTONIC), time zero of its
-    // samples. |serial| tells this recording's buffers from earlier ones.
-    Video(const VideoSettings& settings, Mp4& mp4, int64_t startNs, uint64_t serial);
+    // |timeline|: the recording's clock, which frames are placed on and which
+    // takes none while paused; it outlives the Video. |serial| tells this
+    // recording's buffers from earlier ones.
+    Video(const VideoSettings& settings, Mp4& mp4, std::shared_ptr<const Timeline> timeline, uint64_t serial);
     ~Video();
 
     // Presenter thread; see recorder.h captureGles.
@@ -73,7 +77,7 @@ private:
 
     const VideoSettings settings_;
     Mp4& mp4_;
-    const int64_t startNs_;
+    const std::shared_ptr<const Timeline> timeline_;
     const uint64_t serial_;
     Slot slots_[kSlots];
     std::atomic<bool> allocated_{false}, accepting_{true}, stopping_{false}, failed_{false}, drained_{false};

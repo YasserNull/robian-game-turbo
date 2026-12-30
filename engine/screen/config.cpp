@@ -156,6 +156,10 @@ static void readRecorderSetting(robian::recorder::Settings& recorder, const std:
         recorder.internalAudio = value != "mic" && value != "mute";
     else if (key == "VIRTUAL_RECORDER_LIMIT_MINUTES")
         recorder.limitMinutes = positiveSetting(value, 24 * 60);
+    else if (key == "VIRTUAL_RECORDER_PAUSED")
+        recorder.paused = value == "true";
+    else if (key == "VIRTUAL_RECORDER_MUTE_GAME")
+        recorder.muteGame = value == "true";
     else if (key == "VIRTUAL_RECORDER_LIMIT_MB")
         recorder.limitMb = positiveSetting(value, 1024 * 1024);
 }

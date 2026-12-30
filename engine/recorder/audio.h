@@ -24,14 +24,19 @@ struct StreamFormat {
     SampleType type = SampleI16;
 };
 
+class Timeline;
+
 class Audio {
 public:
-    Audio(Mp4& mp4, int64_t startNs);
+    // |timeline|: the recording's clock, which outlives the Audio.
+    Audio(Mp4& mp4, std::shared_ptr<const Timeline> timeline);
     ~Audio();
     // False when the AAC encoder could not start: the recording has no sound.
     bool start();
     // Any thread: |frames| frames of |stream| handed to Android now.
     void add(const void* stream, const void* data, int frames, const StreamFormat& format);
+    // The game's sound is left out from now on (silence in its place), or taken again.
+    void setMuted(bool muted) { muted_ = muted; }
     // Encodes what is mixed and ends the stream. Blocks.
     void finish();
 
@@ -53,13 +58,13 @@ private:
     static constexpr int64_t kLatencyNs = 200000000;  // what a stream may still add to the past
 
     Mp4& mp4_;
-    const int64_t startNs_;
+    const std::shared_ptr<const Timeline> timeline_;
     MediaCodec* codec_ = nullptr;
     std::mutex lock_;
     std::vector<float> ring_;           // stereo, under lock_
     int64_t base_ = 0;                  // the first mix frame not encoded yet, under lock_
     std::map<const void*, Position> streams_;  // under lock_
-    std::atomic<bool> stopping_{false}, ended_{false};
+    std::atomic<bool> stopping_{false}, ended_{false}, muted_{false};
     std::thread thread_;
     std::mutex waitLock_;
     std::condition_variable wake_;

@@ -2,6 +2,7 @@
 #include "recorder.h"
 #include "audio.h"
 #include "mp4.h"
+#include "timeline.h"
 #include "video.h"
 #include <android/log.h>
 #include <errno.h>
@@ -35,6 +36,7 @@ struct Recording {
     std::string id, folder;  // folder ends with '/'
     Settings settings;
     int64_t startNs = 0;
+    std::shared_ptr<Timeline> timeline;  // shared with the sound, which the taps may hold a moment longer
     std::unique_ptr<Mp4> mp4;
     std::unique_ptr<Video> video;
     std::shared_ptr<Audio> audio;  // null without the game's sound
@@ -92,6 +94,11 @@ void finish(const std::shared_ptr<Recording>& recording, const char* reason) {
                       recording->video->framesDropped(), recording->video->framesEncoded(),
                       recording->video->blendedTo(), recording->mp4->parts(), reason);
         appendMeta(recording->folder, lines);
+        // The paused stretches, in microseconds since the start: the app cuts them from the microphone.
+        std::string pauses;
+        for (const auto& pause : recording->timeline->pauses(clockNs(CLOCK_MONOTONIC)))
+            pauses += "pause=" + std::to_string(pause.first / 1000) + " " + std::to_string(pause.second / 1000) + "\n";
+        if (!pauses.empty()) appendMeta(recording->folder, pauses);
         const int done = open((recording->folder + "done").c_str(), O_CREAT | O_WRONLY | O_CLOEXEC, 0644);
         if (done >= 0) close(done);
         RECORDER_LOG(ANDROID_LOG_INFO, "Recording %s ended (%s): %" PRIu64 " frames taken, %" PRIu64 " left out",
@@ -122,13 +129,16 @@ void startLocked(const Settings& settings) {
     recording->folder = settings.folder + "/" + settings.session + "/";
     recording->settings = settings;
     recording->startNs = clockNs(CLOCK_MONOTONIC);
+    recording->timeline = std::make_shared<Timeline>(recording->startNs);
+    if (settings.paused) recording->timeline->setPaused(true, recording->startNs);
     if (!makeFolders(recording->folder)) {
         RECORDER_LOG(ANDROID_LOG_ERROR, "Cannot make %s", recording->folder.c_str());
         return;
     }
     recording->mp4 = std::make_unique<Mp4>(recording->folder, settings.internalAudio);
     if (settings.internalAudio) {
-        recording->audio = std::make_shared<Audio>(*recording->mp4, recording->startNs);
+        recording->audio = std::make_shared<Audio>(*recording->mp4, recording->timeline);
+        recording->audio->setMuted(settings.muteGame);
         if (!recording->audio->start()) {
             recording->audio.reset();
             recording->mp4->withoutAudio();
@@ -150,7 +160,7 @@ void startLocked(const Settings& settings) {
     video.keyframeSeconds = settings.keyframeSeconds;
     video.captureFps = settings.captureFps;
     video.encodeLimit = settings.encodeLimit;
-    recording->video = std::make_unique<Video>(video, *recording->mp4, recording->startNs, ++gSerial);
+    recording->video = std::make_unique<Video>(video, *recording->mp4, recording->timeline, ++gSerial);
     std::atomic_store(&gRecording, recording);
     setAudio(recording->audio);
     RECORDER_LOG(ANDROID_LOG_INFO, "Recording %s into %s", settings.session.c_str(), recording->folder.c_str());
@@ -204,6 +214,10 @@ void configure(const Settings& read) {
     if (settings.enabled && settings.internalAudio) installAudioTaps();
     std::shared_ptr<Recording> running = std::atomic_load(&gRecording);
     if (running && running->id != settings.session) stopLocked("stopped");
+    if (running && running->id == settings.session) {
+        running->timeline->setPaused(settings.paused, clockNs(CLOCK_MONOTONIC));
+        if (running->audio) running->audio->setMuted(settings.muteGame);
+    }
     if (settings.session.empty() || gSeen.count(settings.session)) return;
     if (!fresh(settings.session)) {
         gSeen.insert(settings.session);

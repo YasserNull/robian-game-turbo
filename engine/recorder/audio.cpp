@@ -1,5 +1,6 @@
 // The game's own sound for the recording (audio.h).
 #include "audio.h"
+#include "timeline.h"
 #include "../hook.h"
 #include <android/log.h>
 #include <dlfcn.h>
@@ -338,7 +339,7 @@ void installOpenSl() {
 
 // ---- The mix and its encoder -----------------------------------------------
 
-Audio::Audio(Mp4& mp4, int64_t startNs) : mp4_(mp4), startNs_(startNs), ring_(size_t(kRing) * 2, 0.f) {}
+Audio::Audio(Mp4& mp4, std::shared_ptr<const Timeline> timeline) : mp4_(mp4), timeline_(std::move(timeline)), ring_(size_t(kRing) * 2, 0.f) {}
 
 Audio::~Audio() { finish(); }
 
@@ -373,10 +374,15 @@ void Audio::add(const void* stream, const void* data, int frames, const StreamFo
     }
     if (ended_.load(std::memory_order_relaxed) || format.rate <= 0 || format.channels <= 0) return;
     const int64_t now = monotonicNs();
+    // Muted or paused: nothing is mixed, and the stream is placed anew when it is taken again.
+    if (muted_.load(std::memory_order_relaxed) || timeline_->pausedAt(now)) {
+        streams_.erase(stream);
+        return;
+    }
     Position& at = streams_[stream];
     // Placed when it is handed over: Android plays it a little later, the same
     // for every stream. A stream that paused or drifted starts again from now.
-    const int64_t nowFrame = (now - startNs_) * kRate / 1000000000LL;
+    const int64_t nowFrame = timeline_->at(now) * kRate / 1000000000LL;
     if (at.next < 0 || std::llabs(at.next - nowFrame) > kRate / 5) {
         at.next = std::max<int64_t>(nowFrame, base_);
         at.phase = 0.0;
@@ -476,12 +482,12 @@ void Audio::loop() {
             std::unique_lock<std::mutex> lock(waitLock_);
             wake_.wait_for(lock, std::chrono::milliseconds(10), [&] { return stopping_.load(); });
         }
-        const int64_t upTo = (monotonicNs() - kLatencyNs - startNs_) * kRate / 1000000000LL;
+        const int64_t upTo = (timeline_->at(monotonicNs()) - kLatencyNs) * kRate / 1000000000LL;
         encode(upTo, false);
         drain(0);
     }
     // The rest of the mix, up to now, then the end of the stream.
-    const int64_t upTo = (monotonicNs() - startNs_) * kRate / 1000000000LL;
+    const int64_t upTo = timeline_->at(monotonicNs()) * kRate / 1000000000LL;
     for (int tries = 0; tries < 50 && !encode(upTo, true); ++tries) drain(10000);
     const Media& m = media();
     for (int tries = 0; tries < 50; ++tries) {

@@ -28,6 +28,10 @@ struct Settings {
     int encodeLimit = 0;       // frames a second the encoder takes, 0 when not known
     bool internalAudio = true; // the game's own sound in the file
     int limitMinutes = 0, limitMb = 0;  // 0: none
+    // The running recording, as the app's controls set it: nothing is taken
+    // while it is paused (VIRTUAL_RECORDER_PAUSED), and the game's sound is
+    // left out while it is muted (VIRTUAL_RECORDER_MUTE_GAME).
+    bool paused = false, muteGame = false;
     // Where recordings go: "recordings" beside the folder of the game
     // profiles, or the game's own data in the module (screen/config.cpp).
     std::string folder;
@@ -37,6 +41,7 @@ struct Settings {
                quality == other.quality &&
                constantBitrate == other.constantBitrate && keyframeSeconds == other.keyframeSeconds && encodeLimit == other.encodeLimit &&
                internalAudio == other.internalAudio && limitMinutes == other.limitMinutes && limitMb == other.limitMb &&
+               paused == other.paused && muteGame == other.muteGame &&
                folder == other.folder;
     }
     bool operator!=(const Settings& other) const { return !(*this == other); }

@@ -10,7 +10,7 @@ package com.yassernull.robiangameturbo.core.recorder
  *
  * Read by the engine (engine/screen/config.cpp): [KEY], [SESSION_KEY], [CAPTURE_FPS_KEY],
  * [RESOLUTION_KEY], [CODEC_KEY], [QUALITY_KEY], [BITRATE_KEY], [BITRATE_MODE_KEY], [KEYFRAME_KEY], [ENCODE_LIMIT_KEY],
- * [AUDIO_KEY], [LIMIT_MB_KEY] and [LIMIT_MINUTES_KEY]. The rest is the app's, for the blending and
+ * [AUDIO_KEY], [PAUSED_KEY], [MUTE_GAME_KEY], [LIMIT_MB_KEY] and [LIMIT_MINUTES_KEY]. The rest is the app's, for the blending and
  * the saved file.
  */
 object RecorderSettings {
@@ -32,6 +32,12 @@ object RecorderSettings {
     /** Seconds between key frames: fewer make a smaller file, more make it easier to cut. */
     const val KEYFRAME_KEY = "VIRTUAL_RECORDER_KEYFRAME"
     val keyframeOptions = listOf("1", "2", "5", "10")
+
+    /** The running recording is paused: nothing is recorded until it is false again. Written by the controls, not shown. */
+    const val PAUSED_KEY = "VIRTUAL_RECORDER_PAUSED"
+
+    /** The game's sound is left out of the running recording. Written by the controls, not shown. */
+    const val MUTE_GAME_KEY = "VIRTUAL_RECORDER_MUTE_GAME"
 
     /** The most frames a second the encoder takes at the recorded size: written by the app from the codec's figures. */
     const val ENCODE_LIMIT_KEY = "VIRTUAL_RECORDER_ENCODE_LIMIT"
