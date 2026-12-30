@@ -1,0 +1,166 @@
+package com.yassernull.robiangameturbo.core.recorder
+
+import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.net.Uri
+import android.util.Log
+import com.yassernull.robiangameturbo.R
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Turns a recording's folder into the saved video, as its game's settings ask: the frames blended
+ * to the output rate (or kept as they came), the sound mixed from the game and the microphone,
+ * and the original file beside it when it is kept. The folder goes once the video is saved.
+ */
+internal object RecordingFinisher {
+    private const val TAG = "RecorderFinish"
+    private const val FAILED = "failed"
+    private const val SOUND = "sound.m4a"
+    private const val BLENDED = "blended.mp4"
+
+    /** The saved video, or null when nothing could be saved. [progress] goes from 0 to 1. */
+    fun finish(context: Context, folder: File, game: String, values: Map<String, String>, allowTree: Boolean, progress: (Float) -> Unit): Uri? {
+        val meta = RecordingMeta.read(folder)
+        if (meta.parts.isEmpty()) {
+            Log.w(TAG, "Recording ${folder.name} has no readable part")
+            folder.deleteRecursively()
+            return null
+        }
+        val lengthUs = length(meta).coerceAtLeast(1L)
+        // The sound first, then the picture, then both into the saved file: a share of the work each.
+        val step = { from: Float, to: Float -> { timeUs: Long -> progress(from + (to - from) * (timeUs.toFloat() / lengthUs).coerceIn(0f, 1f)) } }
+        val name = name(context, game, meta.startWallMs)
+        val tree = if (allowTree) values[RecorderSettings.FOLDER_KEY].orEmpty() else ""
+        return try {
+            val sound = sound(folder, meta, values)
+            progress(.2f)
+            val video = video(folder, meta, values, step(.2f, .8f))
+            val tracks = buildList {
+                add(TrackPieces("video/", video))
+                if (sound != null) for (ordinal in 0 until audioTracks(sound)) add(TrackPieces("audio/", listOf(TimedPiece(sound, 0L)), ordinal))
+            }
+            val saved = save(context, tree, name, tracks, step(.8f, if (RecorderSettings.keepOriginal(values)) .9f else 1f))
+            if (saved != null && RecorderSettings.keepOriginal(values)) {
+                val original = buildList {
+                    add(TrackPieces("video/", meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }))
+                    if (meta.audio) add(TrackPieces("audio/", meta.parts.map { TimedPiece(it.file, it.firstAudioUs) }))
+                }
+                save(context, tree, context.getString(R.string.recorder_original_name, name), original, step(.9f, 1f))
+            }
+            if (saved != null) folder.deleteRecursively() else File(folder, FAILED).createNewFile()
+            saved
+        } catch (error: Exception) {
+            Log.w(TAG, "Recording ${folder.name} could not be saved", error)
+            runCatching { File(folder, FAILED).createNewFile() }
+            null
+        }
+    }
+
+    /** The recording could not be saved before: it is not tried again by itself. */
+    fun failedBefore(folder: File): Boolean = File(folder, FAILED).isFile
+
+    private fun sound(folder: File, meta: RecordingMeta, values: Map<String, String>): File? {
+        val audio = RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY])
+        if (audio == RecorderSettings.MUTE) return null
+        val rate = RecorderSettings.sampleRate(values[RecorderSettings.SAMPLE_RATE_KEY])
+        val channels = RecorderSettings.channels(values[RecorderSettings.CHANNELS_KEY])
+        val sources = ArrayList<TimelineSound>()
+        if (audio != RecorderSettings.MIC && meta.audio) {
+            val volume = RecorderSettings.volume(values[RecorderSettings.GAME_VOLUME_KEY]) / 100f
+            sources += TimelineSound(meta.parts.map { TimedPiece(it.file, it.firstAudioUs) }, rate, channels, volume)
+        }
+        val mic = File(folder, MicRecorder.FILE)
+        val micStart = File(folder, MicRecorder.START_FILE).takeIf(File::isFile)?.readText()?.trim()?.toLongOrNull()
+        if (audio != RecorderSettings.INTERNAL && mic.isFile && micStart != null) {
+            val volume = RecorderSettings.volume(values[RecorderSettings.MIC_VOLUME_KEY]) / 100f
+            sources += TimelineSound(listOf(TimedPiece(mic, (micStart - meta.startNs) / 1000)), rate, channels, volume)
+        }
+        if (sources.isEmpty()) return null
+        val separate = sources.size > 1 && RecorderSettings.audioTracks(values[RecorderSettings.AUDIO_TRACKS_KEY]) == RecorderSettings.SEPARATE
+        val output = File(folder, SOUND)
+        val bitrate = RecorderSettings.audioBitrateKbps(values[RecorderSettings.AUDIO_BITRATE_KEY]) * 1000
+        return output.takeIf { writeSound(it, sources, separate, rate, channels, bitrate) }
+    }
+
+    private fun video(folder: File, meta: RecordingMeta, values: Map<String, String>, progress: (Long) -> Unit): List<TimedPiece> {
+        val recorded = meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }
+        if (!RecorderSettings.blend(values)) return recorded
+        val fps = RecorderSettings.outputFps(values[RecorderSettings.OUTPUT_FPS_KEY])
+        val shutter = RecorderSettings.shutter(values[RecorderSettings.SHUTTER_KEY]) / 100f
+        val (width, height) = size(meta.parts.first().file)
+        val asked = RecorderSettings.bitrateMbps(values[RecorderSettings.OUTPUT_BITRATE_KEY])
+        val bitrate = if (asked > 0) asked * 1_000_000 else (width.toLong() * height * fps * 0.12).toLong().coerceIn(4_000_000L, 100_000_000L).toInt()
+        val mime = RecorderCodecs.mime(RecorderSettings.codec(values[RecorderSettings.CODEC_KEY]).let { if (it in RecorderCodecs.available) it else RecorderSettings.HEVC })
+        val blended = File(folder, BLENDED)
+        val first = FrameBlender(recorded, fps, shutter, mime, bitrate, blended, progress).run()
+        // Not blended (no encoder for it, a frame it could not read): the frames as they came.
+        return if (first != null) listOf(TimedPiece(blended, first)) else recorded
+    }
+
+    private fun save(context: Context, tree: String, name: String, tracks: List<TrackPieces>, progress: (Long) -> Unit): Uri? {
+        val output = RecordingOutput.create(context, tree, name)
+        val written = runCatching { mergeTracks(output.descriptor.fileDescriptor, tracks, progress) }
+            .onFailure { Log.w(TAG, "Cannot write $name", it) }
+            .getOrDefault(false)
+        if (!written) {
+            output.discard()
+            return null
+        }
+        output.publish()
+        return output.uri
+    }
+
+    private fun audioTracks(file: File): Int = runCatching {
+        MediaExtractor().run {
+            try {
+                setDataSource(file.path)
+                (0 until trackCount).count { getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+            } finally {
+                release()
+            }
+        }
+    }.getOrDefault(0)
+
+    private fun size(file: File): Pair<Int, Int> = MediaExtractor().run {
+        try {
+            setDataSource(file.path)
+            val format = (0 until trackCount).map { getTrackFormat(it) }.first { it.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+            format.getInteger(MediaFormat.KEY_WIDTH) to format.getInteger(MediaFormat.KEY_HEIGHT)
+        } finally {
+            release()
+        }
+    }
+
+    // How long the recording is, for the progress: the last part's start and its last key frame.
+    private fun length(meta: RecordingMeta): Long {
+        val last = meta.parts.last()
+        val inPart = runCatching {
+            MediaExtractor().run {
+                try {
+                    setDataSource(last.file.path)
+                    val track = (0 until trackCount).first { getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+                    selectTrack(track)
+                    val first = sampleTime
+                    seekTo(Long.MAX_VALUE, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                    sampleTime - first
+                } finally {
+                    release()
+                }
+            }
+        }.getOrDefault(30_000_000L)
+        return last.firstVideoUs.coerceAtLeast(0) + inPart.coerceAtLeast(0)
+    }
+
+    // The game's name and when the recording started: "Game 2026-12-30 10.15.03".
+    private fun name(context: Context, game: String, startMs: Long): String {
+        val label = runCatching {
+            val info = context.packageManager.getApplicationInfo(game, 0)
+            context.packageManager.getApplicationLabel(info).toString()
+        }.getOrDefault(game)
+        return label + " " + SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date(startMs))
+    }
+}

@@ -31,10 +31,14 @@ import kotlinx.coroutines.launch
  */
 object RecorderControl {
     /** The recording running now. */
-    class Running(val game: String, val id: String, val startedAt: Long)
+    class Running(val game: String, val id: String, val startedAt: Long, val host: RecorderHost)
 
     /** The game the menu is shown for; the Quick Settings tile records it. */
     var shownGame by mutableStateOf<String?>(null)
+        private set
+
+    /** Where the game the menu is shown for runs. */
+    var shownHost by mutableStateOf(RecorderHost.VIRTUAL)
         private set
 
     var running by mutableStateOf<Running?>(null)
@@ -52,9 +56,10 @@ object RecorderControl {
     private var job: Job? = null
 
     /** The menu is shown for [game]: a recording asked for before (the game was closed while it ran) is cleared. */
-    fun shown(context: Context, game: String) {
-        if (shownGame == game) return
+    fun shown(context: Context, game: String, host: RecorderHost) {
+        if (shownGame == game && shownHost == host) return
         shownGame = game
+        shownHost = host
         if (running?.game != game && !readAppConfig(context, game).getProperty(RecorderSettings.SESSION_KEY).isNullOrEmpty()) {
             writeAppConfig(context, game, mapOf(RecorderSettings.SESSION_KEY to ""))
         }
@@ -66,11 +71,11 @@ object RecorderControl {
         if (shownGame == game) shownGame = null
     }
 
-    fun toggle(context: Context, game: String) {
-        if (running != null || countdown > 0) stop(context) else start(context, game)
+    fun toggle(context: Context, game: String, host: RecorderHost) {
+        if (running != null || countdown > 0) stop(context) else start(context, game, host)
     }
 
-    fun start(context: Context, game: String) {
+    fun start(context: Context, game: String, host: RecorderHost) {
         if (running != null || countdown > 0) return
         val values = readAppConfig(context, game).let { p -> p.stringPropertyNames().associateWith { p.getProperty(it) } }
         if (!RecorderSettings.enabled(values)) return
@@ -84,15 +89,15 @@ object RecorderControl {
             val id = System.currentTimeMillis().toString()
             writeAppConfig(context, game, mapOf(RecorderSettings.SESSION_KEY to id))
             val started = SystemClock.elapsedRealtime()
-            running = Running(game, id, started)
+            running = Running(game, id, started, host)
             elapsedMs = 0
-            RecordingFiles.started(context, game, id)
+            RecordingFiles.started(context, game, id, host)
             val limit = RecorderSettings.limitMinutes(values[RecorderSettings.LIMIT_MINUTES_KEY]) * 60_000L
             while (isActive && running?.id == id) {
                 delay(1_000)
                 elapsedMs = SystemClock.elapsedRealtime() - started
                 // The engine stopped by itself: a size limit, a full disk, an encoder that failed.
-                if ((limit > 0 && elapsedMs >= limit) || RecordingFiles.ended(context, game, id)) {
+                if ((limit > 0 && elapsedMs >= limit) || RecordingFiles.ended(context, host, id)) {
                     stop(context)
                 }
             }
@@ -108,7 +113,7 @@ object RecorderControl {
         elapsedMs = 0
         if (stopped != null) {
             writeAppConfig(context, stopped.game, mapOf(RecorderSettings.SESSION_KEY to ""))
-            RecordingFiles.stopped(context, stopped.game, stopped.id)
+            RecordingFiles.stopped(context, stopped.game, stopped.id, stopped.host)
         }
     }
 }

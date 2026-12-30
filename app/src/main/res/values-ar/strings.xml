@@ -428,4 +428,10 @@
     <string name="recorder_start">ابدأ التسجيل</string>
     <string name="recorder_stop">أوقف التسجيل · %1$s</string>
     <string name="recorder_starting">يبدأ بعد %1$d</string>
+    <string name="recorder_original_name">%1$s الأصلي</string>
+    <string name="recorder_notification_channel">التسجيلات</string>
+    <string name="recorder_notification_recording">يسجل اللعبة</string>
+    <string name="recorder_notification_saving">يحفظ التسجيل</string>
+    <string name="recorder_notification_saved">انحفظ التسجيل</string>
+    <string name="recorder_notification_failed">ما قدر يحفظ التسجيل</string>
 </resources>

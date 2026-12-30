@@ -1,0 +1,44 @@
+package com.yassernull.robiangameturbo.core.recorder
+
+import java.io.File
+import java.util.Locale
+
+/**
+ * What the engine wrote about a recording (engine/recorder/recorder.cpp): lines of key=value, and
+ * a "part=N videoUs audioUs" line for each closed part, its first samples on the recording's clock.
+ */
+internal class RecordingMeta(private val values: Map<String, String>, val parts: List<Part>) {
+    class Part(val file: File, val firstVideoUs: Long, val firstAudioUs: Long)
+
+    /** CLOCK_MONOTONIC of the recording's time zero, in ns. */
+    val startNs: Long get() = values["start_ns"]?.toLongOrNull() ?: 0L
+
+    val startWallMs: Long get() = values["start_wall_ms"]?.toLongOrNull() ?: System.currentTimeMillis()
+
+    /** The parts hold the game's sound. */
+    val audio: Boolean get() = values["audio"] == "1"
+
+    companion object {
+        fun read(folder: File): RecordingMeta {
+            val values = HashMap<String, String>()
+            val parts = ArrayList<Part>()
+            File(folder, RecordingFiles.META).takeIf(File::isFile)?.readLines().orEmpty().forEach { line ->
+                val split = line.indexOf('=')
+                if (split <= 0) return@forEach
+                val key = line.substring(0, split)
+                val value = line.substring(split + 1)
+                if (key == "part") {
+                    val fields = value.trim().split(' ')
+                    val index = fields.getOrNull(0)?.toIntOrNull() ?: return@forEach
+                    val file = File(folder, String.format(Locale.ROOT, "video-%03d.mp4", index))
+                    if (file.isFile && file.length() > 0) {
+                        parts += Part(file, fields.getOrNull(1)?.toLongOrNull() ?: -1L, fields.getOrNull(2)?.toLongOrNull() ?: -1L)
+                    }
+                } else {
+                    values[key] = value
+                }
+            }
+            return RecordingMeta(values, parts.sortedBy { it.file.name })
+        }
+    }
+}

@@ -40,6 +40,7 @@ import com.yassernull.robiangameturbo.core.managers.readGpuName
 import com.yassernull.robiangameturbo.core.preferences.readCpuInfo
 import com.yassernull.robiangameturbo.core.preferences.writeCpuModelConfig
 import com.yassernull.robiangameturbo.core.recorder.RecorderControl
+import com.yassernull.robiangameturbo.core.recorder.RecorderHost
 import com.yassernull.robiangameturbo.ui.components.FrameStats
 import com.yassernull.robiangameturbo.ui.components.floatingCounterText
 import com.yassernull.robiangameturbo.ui.menu.CHART_SAMPLES
@@ -124,12 +125,12 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         }
         counter = CounterWindow(this, window, type, owner.windowToken)
-        owner.game?.let { RecorderControl.shown(this, it) }
+        owner.game?.let { RecorderControl.shown(this, it, recorderHost()) }
     }
 
     /** The game is still shown: its icon and its counters follow. */
     fun refresh(now: Long) {
-        owner.game?.let { RecorderControl.shown(this, it) }
+        owner.game?.let { RecorderControl.shown(this, it, recorderHost()) }
         showBubble()
         syncCounters(now)
     }
@@ -576,11 +577,17 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         // The settings changed a moment ago are written first: the recording reads them from the file.
         override fun toggleRecording() {
             writePendingChanges()
-            game?.let { RecorderControl.toggle(this@FloatingControls, it) }
+            game?.let { RecorderControl.toggle(this@FloatingControls, it, recorderHost()) }
         }
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private fun recorderHost(): RecorderHost = when {
+        owner.patched -> RecorderHost.PATCHED
+        owner.virtualMode -> RecorderHost.VIRTUAL
+        else -> RecorderHost.MODULE
+    }
 
     /**
      * The game went behind another app but still runs: the icon, the menu and the
