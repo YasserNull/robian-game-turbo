@@ -403,7 +403,7 @@
     <string name="recorder_note">Records every frame the engine shows or generates, even those the screen has no refresh for. Turn it on before the game starts.</string>
     <string name="recorder_capture">Capture</string>
     <string name="recorder_capture_fps">Capture frame rate</string>
-    <string name="recorder_capture_fps_note">All frames keeps every frame that is shown or generated.</string>
+    <string name="recorder_capture_fps_note">Max keeps every frame that is shown or generated.</string>
     <string name="recorder_resolution">Resolution</string>
     <string name="recorder_resolution_custom" formatted="false">Short side in pixels, or a share such as 70%</string>
     <string name="recorder_codec">Codec</string>
@@ -469,4 +469,6 @@
     <string name="recorder_notification_saved">Recording saved</string>
     <string name="recorder_notification_failed">The recording could not be saved</string>
     <string name="recorder_counter_time" translatable="false">● %1$s</string>
+    <string name="recorder_quality">Quality</string>
+    <string name="recorder_quality_note">The bitrate follows the size and the frame rate. Custom sets it yourself.</string>
 </resources>

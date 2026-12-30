@@ -350,8 +350,11 @@ bool Video::setupEncoder() {
                                    30, 480);
     const double bitsPerPixel = settings_.codec == 1 ? 0.10 : 0.07;
     const int64_t automatic = int64_t(double(width) * height * nominal * bitsPerPixel);
-    const int64_t bitrate = settings_.bitrateMbps > 0 ? int64_t(settings_.bitrateMbps) * 1000000
-                                                      : std::clamp<int64_t>(automatic, 8000000, 400000000);
+    const bool custom = settings_.quality <= 0.f;
+    const int64_t bitrate =
+        custom && settings_.bitrateMbps > 0
+            ? int64_t(settings_.bitrateMbps) * 1000000
+            : std::clamp<int64_t>(int64_t(double(automatic) * (custom ? 1.f : settings_.quality)), 4000000, 500000000);
     const char* mime = mimeOf(settings_.codec);
     // The rate the encoder is clocked for first; plainer formats after, for
     // encoders that refuse an operating rate above their figures.

@@ -145,6 +145,7 @@ void startLocked(const Settings& settings) {
     video.resolution = settings.resolution;
     video.codec = settings.codec;
     video.bitrateMbps = settings.bitrateMbps;
+    video.quality = settings.quality;
     video.constantBitrate = settings.constantBitrate;
     video.captureFps = settings.captureFps;
     video.encodeLimit = settings.encodeLimit;

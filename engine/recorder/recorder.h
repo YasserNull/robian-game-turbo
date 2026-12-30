@@ -21,7 +21,8 @@ struct Settings {
     int captureFps = 0;        // 0: every frame
     int resolution = 0;        // short side in pixels; 0: the game's; negative: a percentage of it
     int codec = CodecHevc;
-    int bitrateMbps = 0;       // 0: chosen from the size and the rate
+    int bitrateMbps = 0;       // with quality 0 (Custom): megabits a second; 0 there: chosen from the size and the rate
+    float quality = 1.6f;      // VIRTUAL_RECORDER_QUALITY: a share of the bitrate the size and the rate call for; 0: Custom
     bool constantBitrate = false;
     int encodeLimit = 0;       // frames a second the encoder takes, 0 when not known
     bool internalAudio = true; // the game's own sound in the file
@@ -32,6 +33,7 @@ struct Settings {
     bool operator==(const Settings& other) const {
         return enabled == other.enabled && session == other.session && captureFps == other.captureFps &&
                resolution == other.resolution && codec == other.codec && bitrateMbps == other.bitrateMbps &&
+               quality == other.quality &&
                constantBitrate == other.constantBitrate && encodeLimit == other.encodeLimit &&
                internalAudio == other.internalAudio && limitMinutes == other.limitMinutes && limitMb == other.limitMb &&
                folder == other.folder;

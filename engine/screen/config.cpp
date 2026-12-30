@@ -138,6 +138,12 @@ static void readRecorderSetting(robian::recorder::Settings& recorder, const std:
         recorder.codec = value == "avc"   ? robian::recorder::CodecAvc
                          : value == "av1" ? robian::recorder::CodecAv1
                                           : robian::recorder::CodecHevc;
+    else if (key == "VIRTUAL_RECORDER_QUALITY")
+        recorder.quality = value == "Low"      ? .5f
+                           : value == "Medium" ? 1.f
+                           : value == "Ultra"  ? 2.5f
+                           : value == "Custom" ? 0.f
+                                               : 1.6f;
     else if (key == "VIRTUAL_RECORDER_BITRATE")
         recorder.bitrateMbps = positiveSetting(value, 1000);
     else if (key == "VIRTUAL_RECORDER_BITRATE_MODE")

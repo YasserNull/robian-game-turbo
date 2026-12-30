@@ -377,7 +377,7 @@
     <string name="recorder_note">يسجل كل إطار يعرضه المحرك أو يولده، حتى اللي ما لها تحديث على الشاشة. شغّله قبل ما تبدأ اللعبة.</string>
     <string name="recorder_capture">الالتقاط</string>
     <string name="recorder_capture_fps">معدل الالتقاط</string>
-    <string name="recorder_capture_fps_note">كل الإطارات يحتفظ بكل إطار يُعرض أو يتولد.</string>
+    <string name="recorder_capture_fps_note">الأقصى يحتفظ بكل إطار يُعرض أو يتولد.</string>
     <string name="recorder_resolution">الدقة</string>
     <string name="recorder_resolution_custom" formatted="false">الضلع القصير بالبكسل، أو نسبة مثل 70%</string>
     <string name="recorder_codec">الترميز</string>
@@ -434,4 +434,6 @@
     <string name="recorder_notification_saving">يحفظ التسجيل</string>
     <string name="recorder_notification_saved">انحفظ التسجيل</string>
     <string name="recorder_notification_failed">ما قدر يحفظ التسجيل</string>
+    <string name="recorder_quality">الجودة</string>
+    <string name="recorder_quality_note">البت ريت يتبع الدقة ومعدل الإطارات. مخصص تحدده بنفسك.</string>
 </resources>

@@ -9,7 +9,7 @@ package com.yassernull.robiangameturbo.core.recorder
  * and saves the video.
  *
  * Read by the engine (engine/screen/config.cpp): [KEY], [SESSION_KEY], [CAPTURE_FPS_KEY],
- * [RESOLUTION_KEY], [CODEC_KEY], [BITRATE_KEY], [BITRATE_MODE_KEY], [ENCODE_LIMIT_KEY],
+ * [RESOLUTION_KEY], [CODEC_KEY], [QUALITY_KEY], [BITRATE_KEY], [BITRATE_MODE_KEY], [ENCODE_LIMIT_KEY],
  * [AUDIO_KEY], [LIMIT_MB_KEY] and [LIMIT_MINUTES_KEY]. The rest is the app's, for the blending and
  * the saved file.
  */
@@ -23,6 +23,9 @@ object RecorderSettings {
     const val CAPTURE_FPS_KEY = "VIRTUAL_RECORDER_CAPTURE_FPS"
     const val RESOLUTION_KEY = "VIRTUAL_RECORDER_RESOLUTION"
     const val CODEC_KEY = "VIRTUAL_RECORDER_CODEC"
+
+    /** A share of the bitrate the size and the rate call for, or Custom for [BITRATE_KEY]. */
+    const val QUALITY_KEY = "VIRTUAL_RECORDER_QUALITY"
     const val BITRATE_KEY = "VIRTUAL_RECORDER_BITRATE"
     const val BITRATE_MODE_KEY = "VIRTUAL_RECORDER_BITRATE_MODE"
 
@@ -54,7 +57,8 @@ object RecorderSettings {
     const val AUTO = "auto"
     const val GAME = "game"
 
-    val captureFpsOptions = listOf(ALL, "60", "90", "120", "144", "240")
+    /** The capture rate slider's stops; past the last one it is [ALL], every frame. */
+    val captureFpsSteps = listOf(30, 45, 60, 90, 120, 144, 165, 180, 240, 300, 360, 480)
     val resolutionOptions = listOf(GAME, "1440", "1080", "720", "480")
 
     const val HEVC = "hevc"
@@ -65,9 +69,18 @@ object RecorderSettings {
     const val VBR = "vbr"
     const val CBR = "cbr"
     val bitrateModeOptions = listOf(VBR, CBR)
-    val bitrateOptions = listOf(AUTO, "20", "50", "100", "200")
+    val bitrateOptions = listOf("5", "10", "15", "20", "30", "40", "50", "60", "80", "100", "150", "200", "300", "400")
 
-    val outputFpsOptions = listOf("24", "30", "50", "60", "90", "120")
+    // Words the app already shows for presets (ui/components/OptionLabel.kt).
+    const val LOW = "Low"
+    const val MEDIUM = "Medium"
+    const val HIGH = "High"
+    const val ULTRA = "Ultra"
+    const val CUSTOM = "Custom"
+    val qualityOptions = listOf(LOW, MEDIUM, HIGH, ULTRA, CUSTOM)
+
+    /** The output rate slider's stops. */
+    val outputFpsSteps = listOf(24, 25, 30, 48, 50, 60, 72, 90, 100, 120, 144, 165, 240)
     const val DEFAULT_OUTPUT_FPS = 60
     const val MIN_SHUTTER = 10
     const val DEFAULT_SHUTTER = 100
@@ -117,6 +130,8 @@ object RecorderSettings {
 
     /** 0 for automatic, otherwise megabits a second. */
     fun bitrateMbps(value: String?): Int = positive(value, MAX_BITRATE_MBPS) ?: 0
+
+    fun quality(value: String?): String = value?.trim()?.takeIf { it in qualityOptions } ?: HIGH
 
     fun bitrateMode(value: String?): String = value?.trim()?.takeIf { it in bitrateModeOptions } ?: VBR
 

@@ -18,6 +18,7 @@ struct VideoSettings {
     int resolution = 0;  // as Settings::resolution
     int codec = 0;
     int bitrateMbps = 0;
+    float quality = 1.6f;  // as Settings::quality
     bool constantBitrate = false;
     int captureFps = 0;
     int encodeLimit = 0;

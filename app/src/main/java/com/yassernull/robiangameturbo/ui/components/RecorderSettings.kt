@@ -110,17 +110,14 @@ private fun captureSettings(
     saveSize: (String, String?) -> Unit,
 ) {
     heading(stringResource(R.string.recorder_capture))
-    val captureTitle = stringResource(R.string.recorder_capture_fps)
-    dropdownWithCustom(
-        title = captureTitle,
-        stored = values[RecorderSettings.CAPTURE_FPS_KEY],
-        fallback = RecorderSettings.ALL,
-        options = RecorderSettings.captureFpsOptions,
+    rateSlider(
+        title = stringResource(R.string.recorder_capture_fps),
+        stops = RecorderSettings.captureFpsSteps,
+        stored = RecorderSettings.captureFps(values[RecorderSettings.CAPTURE_FPS_KEY]),
+        withMax = true,
         enabled = enabled,
-        askText = askText,
-        onSave = { onSettingChange(RecorderSettings.CAPTURE_FPS_KEY, it) },
-    )
-    settingNote(stringResource(R.string.recorder_capture_fps_note))
+        note = stringResource(R.string.recorder_capture_fps_note),
+    ) { onSettingChange(RecorderSettings.CAPTURE_FPS_KEY, if (it == 0) RecorderSettings.ALL else it.toString()) }
     val resolutionTitle = stringResource(R.string.recorder_resolution)
     val resolutionHint = stringResource(R.string.recorder_resolution_custom)
     dropdownWithCustom(
@@ -150,15 +147,25 @@ private fun captureSettings(
     val (width, height) = RecorderCodecs.recordedSize(RecorderSettings.resolution(values[RecorderSettings.RESOLUTION_KEY]), screenWidth, screenHeight)
     val limit = remember(codec, width, height) { RecorderCodecs.frameRateLimit(codec, width, height) }
     settingNote(if (limit > 0) stringResource(R.string.recorder_encoder_limit, limit, width, height) else stringResource(R.string.recorder_encoder_unknown))
-    dropdownWithCustom(
-        title = stringResource(R.string.recorder_bitrate),
-        stored = values[RecorderSettings.BITRATE_KEY],
-        fallback = RecorderSettings.AUTO,
-        options = RecorderSettings.bitrateOptions,
+    val quality = RecorderSettings.quality(values[RecorderSettings.QUALITY_KEY])
+    choiceRow(
+        title = stringResource(R.string.recorder_quality),
+        options = RecorderSettings.qualityOptions,
+        selected = quality,
         enabled = enabled,
-        askText = askText,
-        onSave = { onSettingChange(RecorderSettings.BITRATE_KEY, it) },
-    )
+        note = stringResource(R.string.recorder_quality_note),
+    ) { onSettingChange(RecorderSettings.QUALITY_KEY, it) }
+    if (quality == RecorderSettings.CUSTOM) {
+        dropdownWithCustom(
+            title = stringResource(R.string.recorder_bitrate),
+            stored = values[RecorderSettings.BITRATE_KEY],
+            fallback = RecorderSettings.bitrateOptions[RecorderSettings.bitrateOptions.size / 2],
+            options = RecorderSettings.bitrateOptions,
+            enabled = enabled,
+            askText = askText,
+            onSave = { onSettingChange(RecorderSettings.BITRATE_KEY, it) },
+        )
+    }
     choiceRow(
         title = stringResource(R.string.recorder_bitrate_mode),
         options = RecorderSettings.bitrateModeOptions,
@@ -184,15 +191,13 @@ private fun blendingSettings(
     ) { onSettingChange(RecorderSettings.BLEND_KEY, it.toString()) }
     AnimatedVisibility(visible = blend) {
         Column(Modifier.fillMaxWidth()) {
-            dropdownWithCustom(
+            rateSlider(
                 title = stringResource(R.string.recorder_output_fps),
-                stored = values[RecorderSettings.OUTPUT_FPS_KEY],
-                fallback = RecorderSettings.DEFAULT_OUTPUT_FPS.toString(),
-                options = RecorderSettings.outputFpsOptions,
+                stops = RecorderSettings.outputFpsSteps,
+                stored = RecorderSettings.outputFps(values[RecorderSettings.OUTPUT_FPS_KEY]),
+                withMax = false,
                 enabled = enabled,
-                askText = askText,
-                onSave = { onSettingChange(RecorderSettings.OUTPUT_FPS_KEY, it) },
-            )
+            ) { onSettingChange(RecorderSettings.OUTPUT_FPS_KEY, it.toString()) }
             percentSlider(
                 title = stringResource(R.string.recorder_shutter),
                 stored = RecorderSettings.shutter(values[RecorderSettings.SHUTTER_KEY]),
@@ -204,7 +209,7 @@ private fun blendingSettings(
                 title = stringResource(R.string.recorder_output_bitrate),
                 stored = values[RecorderSettings.OUTPUT_BITRATE_KEY],
                 fallback = RecorderSettings.AUTO,
-                options = RecorderSettings.bitrateOptions,
+                options = listOf(RecorderSettings.AUTO) + RecorderSettings.bitrateOptions,
                 enabled = enabled,
                 askText = askText,
                 onSave = { onSettingChange(RecorderSettings.OUTPUT_BITRATE_KEY, it) },
@@ -345,6 +350,38 @@ private fun dropdownWithCustom(
         onCustomOptionClick = { askText(askTitle, if (custom) value else "") { typed -> if (typed.isNotBlank()) onSave(typed.trim()) } },
         onSelect = onSave,
     )
+}
+
+/**
+ * A frame rate picked from [stops], saved when it is let go. With [withMax] the last stop is Max,
+ * saved as 0. A rate typed in elsewhere shows at the stop nearest to it.
+ */
+@Composable
+private fun rateSlider(title: String, stops: List<Int>, stored: Int, withMax: Boolean, enabled: Boolean, note: String = "", onSave: (Int) -> Unit) {
+    val positions = if (withMax) stops + 0 else stops
+    fun indexOf(rate: Int): Int =
+        if (rate <= 0) positions.lastIndex else stops.indices.minBy { kotlin.math.abs(stops[it] - rate) }
+    var shown by remember(stored) { mutableFloatStateOf(indexOf(stored).toFloat()) }
+    val rate = positions[shown.roundToInt().coerceIn(0, positions.lastIndex)]
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(
+                if (rate == 0) optionLabel("Max") else stringResource(R.string.unit_fps, rate),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            value = shown,
+            onValueChange = { shown = it.roundToInt().toFloat() },
+            onValueChangeFinished = { if (rate != stored) onSave(rate) },
+            valueRange = 0f..positions.lastIndex.toFloat(),
+            steps = (positions.size - 2).coerceAtLeast(0),
+            enabled = enabled,
+        )
+        if (note.isNotEmpty()) settingNote(note)
+    }
 }
 
 /** A slider in whole percents, saved when it is let go. */
