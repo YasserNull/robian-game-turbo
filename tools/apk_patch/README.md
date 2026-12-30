@@ -50,6 +50,9 @@ is on screen. The game's `Application` is not started there (Android 9 and later
 On its first start the game asks once to draw over other apps. If that is refused,
 the menu is a window of the game's activity instead.
 
+While the app is installed and records, the icon also controls its recording, as in the
+app; a game patched before that needs patching again.
+
 Greyed out, as nothing in a patched game can do them: device and CPU identity, DPI,
 touch sensitivity, and what needs root. The engine is compiled from the current
 sources each run.
