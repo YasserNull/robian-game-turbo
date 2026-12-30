@@ -46,7 +46,6 @@ object RecorderControl {
         val id: String,
         val startedAt: Long,
         val audio: String,
-        val timer: Boolean,
         val parts: MutableList<EnginePart> = mutableListOf(),
         val live: MutableSet<String> = mutableSetOf(),
     ) {
@@ -195,7 +194,7 @@ object RecorderControl {
     private fun begin(context: Context, values: Map<String, String>, game: String?, host: RecorderHost) {
         val id = System.currentTimeMillis().toString()
         // A patched game's engine reads its own data, which the app cannot write.
-        val recording = Running(game, id, SystemClock.elapsedRealtime(), RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY]), RecorderSettings.timer(values))
+        val recording = Running(game, id, SystemClock.elapsedRealtime(), RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY]))
         running = recording
         elapsedMs = 0
         clearControls()
@@ -298,7 +297,7 @@ object RecorderControl {
     /** Android let the whole screen be recorded: the time runs from now. */
     fun screenStarted() {
         val current = running ?: return
-        running = Running(current.game, current.id, SystemClock.elapsedRealtime(), current.audio, current.timer, current.parts, current.live)
+        running = Running(current.game, current.id, SystemClock.elapsedRealtime(), current.audio, current.parts, current.live)
         elapsedMs = 0
     }
 

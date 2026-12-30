@@ -105,7 +105,6 @@ object RecorderSettings {
     const val LIMIT_MINUTES_KEY = "VIRTUAL_RECORDER_LIMIT_MINUTES"
     const val LIMIT_MB_KEY = "VIRTUAL_RECORDER_LIMIT_MB"
     const val COUNTDOWN_KEY = "VIRTUAL_RECORDER_COUNTDOWN"
-    const val TIMER_KEY = "VIRTUAL_RECORDER_TIMER"
 
     const val ALL = "all"
     const val AUTO = "auto"
@@ -258,8 +257,6 @@ object RecorderSettings {
     fun limitMb(value: String?): Int = positive(value, 1024 * 1024) ?: 0
 
     fun countdownSeconds(value: String?): Int = value?.trim()?.toIntOrNull()?.coerceIn(0, 30) ?: 0
-
-    fun timer(values: Map<String, String>): Boolean = values[TIMER_KEY]?.trim()?.toBooleanStrictOrNull() ?: true
 
     private fun positive(value: String?, highest: Int): Int? {
         val text = value?.trim().orEmpty()

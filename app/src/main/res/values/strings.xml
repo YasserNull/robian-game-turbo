@@ -435,7 +435,6 @@
     <string name="recorder_limit_mb">Stop at a size of (MB)</string>
     <string name="recorder_controls">Controls</string>
     <string name="recorder_countdown">Countdown</string>
-    <string name="recorder_timer">Recording time on the floating counter</string>
     <string name="recorder_seconds">%1$d s</string>
     <string name="option_all">All frames</string>
     <string name="option_auto">Auto</string>
@@ -515,4 +514,5 @@
     <string name="recorder_notification_starting">Recording starts in a moment</string>
     <string name="recorder_tile_recording">Recording</string>
     <string name="recorder_how_note">The whole phone is recorded, the floating menu, the status bar and other apps too, at the screen\'s own rate. In a game of the virtual environment or the module, the game itself keeps every frame it shows or generates, above the screen\'s rate too, and after the recording it is put into the phone\'s picture. In a patched game only the screen is recorded. Android asks before each recording.</string>
+    <string name="overlay_recording">Recording time</string>
 </resources>

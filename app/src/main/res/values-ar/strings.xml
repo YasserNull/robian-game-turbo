@@ -409,7 +409,6 @@
     <string name="recorder_limit_mb">الإيقاف عند حجم (ميغابايت)</string>
     <string name="recorder_controls">التحكّم</string>
     <string name="recorder_countdown">العدّ التنازلي</string>
-    <string name="recorder_timer">وقت التسجيل</string>
     <string name="recorder_seconds">%1$d ث</string>
     <string name="option_all">كل الإطارات</string>
     <string name="option_auto">تلقائي</string>
@@ -479,4 +478,5 @@
     <string name="recorder_notification_starting">يبدأ التسجيل بعد لحظات</string>
     <string name="recorder_tile_recording">جارٍ التسجيل</string>
     <string name="recorder_how_note">يُسجَّل الهاتف كله بمعدّل الشاشة، بما في ذلك شريط الحالة والقائمة العائمة والتطبيقات الأخرى وصوت الهاتف. أما الألعاب في البيئة الافتراضية أو عبر وحدة الروت، فتُسجَّل بكل إطار تعرضه أو تولّده حتى فوق معدّل الشاشة، ثم تُدمج في صورة الهاتف بعد التسجيل. في اللعبة المصحَّحة تُسجَّل الشاشة فقط. يطلب Android إذنك قبل كل تسجيل.</string>
+    <string name="overlay_recording">وقت التسجيل</string>
 </resources>

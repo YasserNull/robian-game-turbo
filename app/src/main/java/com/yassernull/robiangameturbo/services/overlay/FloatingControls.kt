@@ -14,7 +14,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.text.TextUtils
 import android.text.format.DateUtils
 import android.util.DisplayMetrics
 import android.view.Gravity
@@ -195,27 +194,22 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         val frameGeneration = values["VIRTUAL_FRAMEGEN_X2"].toBoolean()
         val items = OverlayItems.shown(values).filter { it != OverlayItem.GENERATED || frameGeneration }
         val menuOpen = panel != null
-        if (menuOpen || items.any { !it.fromEngine }) readStats(now, withPing = menuOpen || OverlayItem.PING in items)
+        if (menuOpen || items.any { !it.fromEngine && it != OverlayItem.RECORDING }) readStats(now, withPing = menuOpen || OverlayItem.PING in items)
         val graph = OverlayItems.graph(values)
         if (menuOpen || graph || items.any { it.fromEngine }) menu.frames = readFrameReports(configFile())
         if (graph && now - graphSampledAt >= GRAPH_INTERVAL_MS) {
             graphSampledAt = now
             frameRates = (frameRates + menu.frames.native).takeLast(CounterGraph.SAMPLES)
         }
-        // The recording's time, on a line of its own above the counters.
-        val timer = RecorderControl.running?.takeIf { !owner.patched && it.timer }?.let {
+        // The recording's time, where it is one of the counters, while one runs.
+        val timer = RecorderControl.running?.takeIf { !owner.patched && OverlayItem.RECORDING in items }?.let {
             getString(if (RecorderControl.paused) R.string.recorder_counter_paused else R.string.recorder_counter_time, DateUtils.formatElapsedTime(RecorderControl.elapsedMs / 1000))
         }
-        if (items.isEmpty() && !graph && timer == null) {
+        if (items.none { it != OverlayItem.RECORDING } && !graph && timer == null) {
             counter.hide()
             return
         }
-        val counters = floatingCounterText(this, items, menu.frames, menu.stats, OverlayItems.colored(values))
-        val text = when {
-            timer == null -> counters
-            items.isEmpty() -> timer
-            else -> TextUtils.concat(timer, "\n", counters)
-        }
+        val text = floatingCounterText(this, items, menu.frames, menu.stats, OverlayItems.colored(values), timer)
         counter.show(text, OverlayItems.cornerDp(values), OverlayItems.blur(values), frameRates.takeIf { graph })
     }
 

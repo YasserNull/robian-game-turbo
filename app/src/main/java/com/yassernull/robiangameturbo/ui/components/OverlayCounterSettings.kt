@@ -38,6 +38,7 @@ internal val OverlayItem.title: Int
         OverlayItem.DEVICE_TEMPERATURE -> R.string.overlay_device_temperature
         OverlayItem.RAM -> R.string.overlay_ram
         OverlayItem.PING -> R.string.overlay_ping
+        OverlayItem.RECORDING -> R.string.overlay_recording
     }
 
 /** [onChange] gets the profile keys to save. */

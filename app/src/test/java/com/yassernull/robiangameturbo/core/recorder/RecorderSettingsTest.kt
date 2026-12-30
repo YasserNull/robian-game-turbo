@@ -67,7 +67,6 @@ class RecorderSettingsTest {
         assertTrue(RecorderSettings.enabled(mapOf(RecorderSettings.KEY to "true")))
         assertTrue(RecorderSettings.blend(emptyMap()))
         assertFalse(RecorderSettings.blend(mapOf(RecorderSettings.BLEND_KEY to "false")))
-        assertTrue(RecorderSettings.timer(emptyMap()))
         assertFalse(RecorderSettings.keepOriginal(emptyMap()))
     }
 

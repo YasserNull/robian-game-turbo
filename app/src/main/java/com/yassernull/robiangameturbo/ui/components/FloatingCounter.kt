@@ -17,12 +17,13 @@ internal data class FrameStats(val native: Int = 0, val generated: Int = 0, val 
  * tell. With [colored], each line is green, yellow or red for how heavy its
  * figure is.
  */
-internal fun floatingCounterText(context: Context, items: List<OverlayItem>, frames: FrameStats, stats: DeviceStats, colored: Boolean = false): CharSequence {
+internal fun floatingCounterText(context: Context, items: List<OverlayItem>, frames: FrameStats, stats: DeviceStats, colored: Boolean = false, recording: String? = null): CharSequence {
     val text = SpannableStringBuilder()
-    items.forEachIndexed { index, item ->
+    // The recording's time has a line only while a recording runs.
+    items.filter { it != OverlayItem.RECORDING || recording != null }.forEachIndexed { index, item ->
         if (index > 0) text.append('\n')
         val start = text.length
-        text.append(counterLine(context, item, frames, stats))
+        text.append(if (item == OverlayItem.RECORDING) recording.orEmpty() else counterLine(context, item, frames, stats))
         val level = if (colored) CounterLevels.of(item, frames, stats) else null
         level?.let { text.setSpan(ForegroundColorSpan(it.color), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
     }
@@ -40,5 +41,6 @@ private fun counterLine(context: Context, item: OverlayItem, frames: FrameStats,
         OverlayItem.DEVICE_TEMPERATURE -> context.getString(R.string.floating_device, temperature(stats.deviceTemperature))
         OverlayItem.RAM -> context.getString(R.string.floating_ram, stats.memoryGib?.let { (used, total) -> context.getString(R.string.memory_gib, used, total) } ?: "-")
         OverlayItem.PING -> context.getString(R.string.floating_ping, stats.ping?.let { context.getString(R.string.unit_ms, it.toString()) } ?: "-")
+        OverlayItem.RECORDING -> ""
     }
 }

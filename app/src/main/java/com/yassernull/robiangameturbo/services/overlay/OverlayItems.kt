@@ -22,6 +22,9 @@ enum class OverlayItem(val id: String, val key: String, val default: Boolean, va
     DEVICE_TEMPERATURE("device", "VIRTUAL_OVERLAY_DEVICE_TEMPERATURE", false, false),
     RAM("ram", "VIRTUAL_OVERLAY_RAM", false, false),
     PING("ping", "VIRTUAL_OVERLAY_PING", false, false),
+
+    // The running recording's time; nothing while none runs.
+    RECORDING("recording", "VIRTUAL_OVERLAY_RECORDING", false, false),
 }
 
 object OverlayItems {

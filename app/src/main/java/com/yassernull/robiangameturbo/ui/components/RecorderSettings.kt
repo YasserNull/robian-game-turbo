@@ -85,11 +85,6 @@ fun recorderSettings(
             enabled = enabled,
             labels = RecorderSettings.countdownOptions.map { if (it == "0") optionLabel("none") else stringResource(R.string.recorder_seconds, it.toInt()) },
         ) { onSettingChange(RecorderSettings.COUNTDOWN_KEY, it) }
-        switchRow(
-            title = stringResource(R.string.recorder_timer),
-            checked = RecorderSettings.timer(values),
-            enabled = enabled,
-        ) { onSettingChange(RecorderSettings.TIMER_KEY, it.toString()) }
         choiceRow(
             title = stringResource(R.string.recorder_leave_game),
             options = RecorderSettings.leaveGameOptions,
