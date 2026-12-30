@@ -18,6 +18,12 @@ internal interface FloatingControlsOwner {
 
     /** The engine is in the game's own APK. */
     val patched: Boolean
+
+    /**
+     * The game runs untouched on a separate screen (Shizuku) and the engine in the app, on its finished
+     * picture: what needs code inside the game has no effect.
+     */
+    val displayMode: Boolean get() = false
     fun translated(context: Context): Context
     fun sessionLog(): String
 

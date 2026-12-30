@@ -622,6 +622,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             private set
         override val virtualMode: Boolean get() = owner.virtualMode
         override val patched: Boolean get() = owner.patched
+        override val displayMode: Boolean get() = owner.displayMode
         override val gameFiles: GameFiles? get() = runCatching { owner.gameFiles() }.getOrNull()
 
         fun open() {
@@ -705,7 +706,8 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
 
     private fun recorderHost(): RecorderHost = when {
         owner.patched -> RecorderHost.PATCHED
-        owner.virtualMode -> RecorderHost.VIRTUAL
+        // A separate screen's engine runs in the app, as the virtual environment's games do.
+        owner.virtualMode || owner.displayMode -> RecorderHost.VIRTUAL
         else -> RecorderHost.MODULE
     }
 

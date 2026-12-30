@@ -131,6 +131,9 @@ internal interface GameMenuHost {
     /** The game carries the engine itself: nothing outside its own process can be changed. */
     val patched: Boolean
 
+    /** The game is on a separate screen: settings that need code inside it are grayed (FloatingControlsOwner.displayMode). */
+    val displayMode: Boolean get() = false
+
     /** The game's switches and logs (a patched or module game), null in the virtual environment. */
     val gameFiles: GameFiles?
 
