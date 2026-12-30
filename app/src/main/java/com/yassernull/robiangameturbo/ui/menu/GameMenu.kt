@@ -379,11 +379,12 @@ internal class MenuActions(
 private fun ColumnScope.menuSection(tab: MenuTab, menu: MenuActions) {
     when (tab) {
         MenuTab.OVERVIEW -> overviewSection(menu)
-        MenuTab.DEVICE -> deviceSection(menu)
+        // The device the game is told of and the memory it sees are answered inside it.
+        MenuTab.DEVICE -> needsGameCode(menu.host.displayMode) { deviceSection(menu) }
         MenuTab.CPU -> cpuSettings(menu.host.values, remember { loadCpuTuningOptions() }, menu.host.rooted, menu::save)
-        MenuTab.RAM -> ramSettings(menu.host.values, onSettingChange = menu::save)
-        MenuTab.FRAMES -> framesSettings(menu.host.values, enabled = true, menu::save)
-        MenuTab.GRAPHICS -> graphicsSettings(menu.host.values, enabled = true, menu::save)
+        MenuTab.RAM -> needsGameCode(menu.host.displayMode) { ramSettings(menu.host.values, onSettingChange = menu::save) }
+        MenuTab.FRAMES -> if (menu.host.displayMode) displayFramesSection(menu) else framesSettings(menu.host.values, enabled = true, menu::save)
+        MenuTab.GRAPHICS -> if (menu.host.displayMode) displayGraphicsSection(menu) else graphicsSettings(menu.host.values, enabled = true, menu::save)
         MenuTab.FILTERS -> filterProfilesSettings(menu.host.values, menu::save, menu::askText)
         MenuTab.SCREEN -> screenSection(menu)
         MenuTab.HUD -> hudSection(menu)

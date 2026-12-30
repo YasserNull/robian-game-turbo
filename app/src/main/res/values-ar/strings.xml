@@ -498,4 +498,6 @@
     <string name="display_error_android">الشاشة المنفصلة تحتاج أندرويد 14 أو أحدث</string>
     <string name="display_error_screen">لم ينشئ أندرويد الشاشة المنفصلة</string>
     <string name="display_error_frames">تعذر بدء توليد الإطارات للشاشة المنفصلة</string>
+    <string name="display_needs_game_code">لا أثر له على الشاشة المنفصلة: اللعبة تعمل هناك دون تعديل، وهذا يحتاج إلى عمل داخلها.</string>
+    <string name="display_game_fps_note">على الشاشة المنفصلة هذا هو معدل الشاشة نفسها، ويُضبط عند فتح اللعبة: يُقرَّب إلى أعلى قاسم لمعدل الجوال، ويعمل فقط مع الألعاب التي تنتظر الشاشة.</string>
 </resources>
