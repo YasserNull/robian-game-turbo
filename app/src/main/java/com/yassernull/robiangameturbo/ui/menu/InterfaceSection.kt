@@ -24,6 +24,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.ui.components.ColorWheelView
 import com.yassernull.robiangameturbo.ui.components.choiceRow
+import com.yassernull.robiangameturbo.ui.components.stepSlider
 import com.yassernull.robiangameturbo.ui.theme.ThemeSetting
 
 @Composable
@@ -45,6 +46,23 @@ internal fun interfaceSection(menu: MenuActions) {
             Box(Modifier.weight(1f).padding(start = 12.dp)) { menuButton(title) { menu.ask(colorDialog(title, style)) } }
         }
     }
+    // For all games, like the theme.
+    heading(R.string.menu_icon_and_menu)
+    sizeSlider(R.string.menu_size, R.string.menu_size_note, MenuStyle.MENU_SIZE, R.string.unit_percent, style.menuSize, style::chooseMenuSize)
+    sizeSlider(R.string.menu_icon_size, R.string.menu_icon_size_note, MenuStyle.ICON_SIZE, R.string.unit_dp, style.iconSize, style::chooseIconSize)
+    sizeSlider(R.string.menu_icon_transparency, R.string.menu_icon_transparency_note, MenuStyle.ICON_TRANSPARENCY, R.string.unit_percent, style.iconTransparency, style::chooseIconTransparency)
+}
+
+@Composable
+private fun sizeSlider(title: Int, note: Int, setting: MenuStyle.SizeSetting, unit: Int, value: Int, choose: (Int) -> Unit) {
+    val values = setting.values
+    val labels = values.map { stringResource(unit, it) }
+    stepSlider(
+        title = stringResource(title),
+        description = stringResource(note),
+        options = labels,
+        selectedIndex = values.indexOf(value).coerceAtLeast(0),
+    ) { label -> values.getOrNull(labels.indexOf(label))?.let(choose) }
 }
 
 @Composable

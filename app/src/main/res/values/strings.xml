@@ -515,4 +515,11 @@
     <string name="recorder_tile_recording">Recording</string>
     <string name="recorder_how_note">The whole phone is recorded, the floating menu, the status bar and other apps too, at the screen\'s own rate. In a game of the virtual environment or the module, the game itself keeps every frame it shows or generates, above the screen\'s rate too, and after the recording it is put into the phone\'s picture. In a patched game only the screen is recorded. Android asks before each recording.</string>
     <string name="overlay_recording">Recording time</string>
+    <string name="menu_icon_and_menu">Icon and menu</string>
+    <string name="menu_size">Menu size</string>
+    <string name="menu_size_note">Makes everything in the menu bigger or smaller.</string>
+    <string name="menu_icon_size">Icon size</string>
+    <string name="menu_icon_size_note">The floating icon, in games and while recording.</string>
+    <string name="menu_icon_transparency">Icon transparency</string>
+    <string name="menu_icon_transparency_note">While the icon is left alone. It is fully shown when touched.</string>
 </resources>

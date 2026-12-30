@@ -479,4 +479,11 @@
     <string name="recorder_tile_recording">جارٍ التسجيل</string>
     <string name="recorder_how_note">يُسجَّل الهاتف كله بمعدّل الشاشة، بما في ذلك شريط الحالة والقائمة العائمة والتطبيقات الأخرى وصوت الهاتف. أما الألعاب في البيئة الافتراضية أو عبر وحدة الروت، فتُسجَّل بكل إطار تعرضه أو تولّده حتى فوق معدّل الشاشة، ثم تُدمج في صورة الهاتف بعد التسجيل. في اللعبة المصحَّحة تُسجَّل الشاشة فقط. يطلب Android إذنك قبل كل تسجيل.</string>
     <string name="overlay_recording">وقت التسجيل</string>
+    <string name="menu_icon_and_menu">الأيقونة والقائمة</string>
+    <string name="menu_size">حجم القائمة</string>
+    <string name="menu_size_note">يكبّر كل ما في القائمة أو يصغّره.</string>
+    <string name="menu_icon_size">حجم الأيقونة</string>
+    <string name="menu_icon_size_note">الأيقونة العائمة، في الألعاب وأثناء التسجيل.</string>
+    <string name="menu_icon_transparency">شفافية الأيقونة</string>
+    <string name="menu_icon_transparency_note">حين تُترك الأيقونة دون لمس، وتظهر كاملة عند لمسها.</string>
 </resources>
