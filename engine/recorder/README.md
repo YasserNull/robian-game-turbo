@@ -2,8 +2,9 @@
 
 The app's own recorder. Every recording has the whole phone, which the app records through
 Android's screen capture (`core/recorder/ScreenRecorder.kt`) at the display's rate, with the
-status bar, the floating menu and other apps in it. In front of a game of the virtual environment
-or the module, this folder records the game too: every frame the presenter shows, the generated
+status bar, the floating menu, other apps and the phone's sound in it. Each game of the virtual
+environment or the module that is in front while it runs, from the start or opened after, is
+recorded by this folder too, as a session of its own: every frame the presenter shows, the generated
 ones too, so 240 or 300 fps are all kept, above the display's rate. A patched game keeps its
 profile in its own data, so only its screen is recorded.
 
@@ -57,7 +58,9 @@ camera, recorded beside it on the phone's own clock.
   in the module, which the app copies out as root and deletes.
 - `meta` holds the start time, size, frame counts and one `part=` line per part;
   `done` appears once the files are closed. The screen's part is laid out the same
-  way in `screen/` inside the recording's folder.
+  way in `screen/` inside the recording's folder. A game's first session has the
+  recording's own id and is its folder; a later one has its own id, and once
+  closed it is moved (or copied from the module's game) into `game-<id>/` inside.
 
 ## In the app
 
@@ -69,8 +72,10 @@ leaving the game), `RecordingFinisher` (sound, `ScreenComposer`, `FrameBlender`,
 `PictureInPicture` for the front camera, `mergeTracks`, `RecordingOutput` to the chosen
 folder or Movies), run by `RecordingService`. The screen's recording is the master: its
 clock is the video's, and the engine's times are put on it from the two `start_ns`
-(CLOCK_MONOTONIC) and each one's pauses (`RecordingMeta.timeOn`). The game's sound is the
-engine's where it recorded the game, so the screen then takes no sound of its own. A recording starts from the app's settings, the home screen's
+(CLOCK_MONOTONIC) and each one's pauses (`RecordingMeta.timeOn`). A game's sound is its
+engine's; the screen takes the phone's sound with those games left out (the app's own uid,
+which the virtual environment's games play as, and each module game once its engine
+records it: Android takes that on a new capture, which goes on in the same track). A recording starts from the app's settings, the home screen's
 button, the Quick Settings tile (`ScreenRecorderTileService`, always active, with the app
 open or not) and stops from them or the notification. `RecordingService` keeps the
 recording's notification with its controls and its time (a live update on Android 16),
@@ -86,8 +91,10 @@ held against the game's last four frames in blocks of 8 pixels: the frame the sc
 shows is among them, a little earlier. A block like one of them shows the game, and the
 game's newest frame is used there, at its full rate; a block like none of them has
 something over the game, and the screen's frame is used there, a block more around it.
-With no game frame in the last 100 ms (the game is behind another app, or closed), or a
-game of another shape than the screen, the screen's frame is used as it is.
+With no game frame in the last 100 ms (the game is behind another app, or closed), the
+screen's frame is used as it is. A game in another shape than the screen's is looked for
+fitted to its width or height, at either end or the middle, and the place most like it is
+used; it is looked for again every 30 screen frames and when another game's frames come.
 
 `FrameBlender` makes each output frame the average of the frames shown in its
 shutter window, weighted by how long each was on screen, in linear light where
