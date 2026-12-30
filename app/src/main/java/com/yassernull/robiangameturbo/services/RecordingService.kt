@@ -84,10 +84,9 @@ class RecordingService : Service() {
                 val withMic = intent.getBooleanExtra(EXTRA_MIC, false)
                 val answer = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(EXTRA_ANSWER, Intent::class.java) else @Suppress("DEPRECATION") intent.getParcelableExtra(EXTRA_ANSWER)
                 if (id == null || game == null || answer == null || RecorderControl.running?.id != id) {
-                    if (recordingId == null && jobs.get() == 0) {
-                        foreground(notifications.saving(0f), withMic = false)
-                        stopWhenIdle()
-                    }
+                    // Started as a foreground service: it shows itself, whatever it does next.
+                    showAsIs()
+                    if (recordingId == null && jobs.get() == 0) stopWhenIdle()
                 } else {
                     recordingId = id
                     micMuted = false
@@ -138,7 +137,7 @@ class RecordingService : Service() {
             }
             ACTION_RESUME -> {
                 // Started as a foreground service: it has to show itself before it may stop.
-                if (recordingId == null) foreground(notifications.saving(0f), withMic = false)
+                showAsIs()
                 val pending = RecordingFiles.jobs(this).filter { it.id != recordingId && it.id !in queued }
                 for (job in pending) enqueue(job.id, job.game, job.host)
                 if (recordingId == null && jobs.get() == 0) stopWhenIdle()
@@ -162,6 +161,15 @@ class RecordingService : Service() {
         stopMic()
         work.shutdown()
         super.onDestroy()
+    }
+
+    // In the foreground as it is now: recording, or saving.
+    private fun showAsIs() {
+        if (recordingId != null) {
+            foreground(notifications.recording(RecorderControl.running, ::control), mic != null, projection = screen != null, withCamera = camera != null)
+        } else {
+            foreground(notifications.saving(0f), withMic = false)
+        }
     }
 
     private fun stopWhenIdle() {
