@@ -464,6 +464,12 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                         ? " | not found in the virtual user"
                         : " | " + resolveInfo.serviceInfo.name + " in " + resolveInfo.serviceInfo.processName), null);
             }
+            // Play services binds this while asked to add an account, then was seen never to
+            // answer: record where the asking thread ends up.
+            if (intent.getComponent() != null
+                    && intent.getComponent().getClassName().endsWith(".DefaultAuthDelegateService")) {
+                top.niunaijun.blackbox.core.GuestDiagnostics.recordThreadsLater(Thread.currentThread(), 8000);
+            }
             if (resolveInfo != null || AppSystemEnv.isOpenPackage(intent.getComponent())) {
                 Intent proxyIntent = BlackBoxCore.getBActivityManager().bindService(intent,
                         connection == null ? null : connection.asBinder(),
