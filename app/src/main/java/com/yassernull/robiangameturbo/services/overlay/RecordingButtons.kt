@@ -62,6 +62,8 @@ internal class RecordingButtons(
         val half = radius + button / 2
         val toward = diagonal(centerX, centerY, screenWidth, screenHeight)
         val root = FrameLayout(context).apply {
+            // Placed by their left margins: in Arabic a right-to-left layout would put them all at its right edge.
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             // A tap on the icon is the icon's; one between the buttons, or outside them, puts them away.
             setOnTouchListener { _, event ->
                 val onIcon = hypot(event.x - half.toDouble(), event.y - half.toDouble()) <= iconSize() / 2.0
@@ -102,7 +104,7 @@ internal class RecordingButtons(
                     hide()
                 }
             }
-            root.addView(item, FrameLayout.LayoutParams(button, button).apply {
+            root.addView(item, FrameLayout.LayoutParams(button, button, Gravity.LEFT or Gravity.TOP).apply {
                 leftMargin = (half + radius * cos(angle) - button / 2.0).toInt()
                 topMargin = (half + radius * sin(angle) - button / 2.0).toInt()
             })
