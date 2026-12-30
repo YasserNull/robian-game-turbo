@@ -99,6 +99,8 @@ import kotlinx.coroutines.delay
 /** The sections of a game's settings in the app (GameSettingsSection), in the same order, with the menu's own among them; the logs are last. */
 internal enum class MenuTab(val title: Int, val icon: ImageVector) {
     OVERVIEW(R.string.menu_overview, Icons.Default.MonitorHeart),
+    // Second, under the device overview: the recorder is used while playing.
+    RECORDER(R.string.section_recorder, Icons.Default.Videocam),
     DEVICE(R.string.section_device, Icons.Default.Smartphone),
     CPU(R.string.section_cpu, Icons.Default.Memory),
     RAM(R.string.section_ram, Icons.Default.Storage),
@@ -108,7 +110,6 @@ internal enum class MenuTab(val title: Int, val icon: ImageVector) {
     SCREEN(R.string.section_screen, Icons.Default.StayCurrentLandscape),
     HUD(R.string.section_hud, Icons.Default.Speed),
     TOUCH(R.string.section_touch, Icons.Default.TouchApp),
-    RECORDER(R.string.section_recorder, Icons.Default.Videocam),
     INTERFACE(R.string.menu_interface, Icons.Default.Dashboard),
     MORE(R.string.menu_more, Icons.Default.MoreHoriz),
     LOGS(R.string.settings_logs_debug, Icons.Default.Description),

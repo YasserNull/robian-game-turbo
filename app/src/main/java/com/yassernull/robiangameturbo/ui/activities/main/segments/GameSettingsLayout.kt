@@ -54,6 +54,8 @@ import com.yassernull.robiangameturbo.ui.components.screenPadding
 
 /** Grouped like the in-game menu, so a setting is found under the same name in both. */
 internal enum class GameSettingsSection(val title: Int, val icon: ImageVector) {
+    // First, as in the in-game menu (MenuOrderTest).
+    RECORDER(R.string.section_recorder, Icons.Default.Videocam),
     DEVICE(R.string.section_device, Icons.Default.Smartphone),
     CPU(R.string.section_cpu, Icons.Default.Memory),
     RAM(R.string.section_ram, Icons.Default.Storage),
@@ -63,7 +65,6 @@ internal enum class GameSettingsSection(val title: Int, val icon: ImageVector) {
     SCREEN(R.string.section_screen, Icons.Default.StayCurrentLandscape),
     HUD(R.string.section_hud, Icons.Default.Speed),
     TOUCH(R.string.section_touch, Icons.Default.TouchApp),
-    RECORDER(R.string.section_recorder, Icons.Default.Videocam),
     LOGS(R.string.settings_logs_debug, Icons.Default.Description),
 }
 
