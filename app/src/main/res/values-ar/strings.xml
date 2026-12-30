@@ -468,4 +468,9 @@
     <string name="recorder_mic_noise">تقليل الضوضاء</string>
     <string name="recorder_mic_echo">إلغاء الصدى</string>
     <string name="recorder_mic_echo_note">يمنع صوت اللعبة من السماعة يدخل المايك. من معالجة جوالك نفسه، وبعض الجوالات ما فيها.</string>
+    <string name="recorder_file_name">اسم الملف</string>
+    <string name="recorder_file_name_custom" formatted="false">كلماتك، مع {game} و {date} و {time}</string>
+    <string name="option_name_game_first">اللعبة، التاريخ والوقت</string>
+    <string name="option_name_date_first">التاريخ، الوقت واللعبة</string>
+    <string name="option_name_date_only">التاريخ والوقت</string>
 </resources>

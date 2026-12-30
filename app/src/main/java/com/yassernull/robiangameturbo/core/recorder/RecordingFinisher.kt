@@ -33,7 +33,7 @@ internal object RecordingFinisher {
         val lengthUs = length(meta).coerceAtLeast(1L)
         // The sound first, then the picture, then both into the saved file: a share of the work each.
         val step = { from: Float, to: Float -> { timeUs: Long -> progress(from + (to - from) * (timeUs.toFloat() / lengthUs).coerceIn(0f, 1f)) } }
-        val name = name(context, game, meta.startWallMs)
+        val name = name(context, game, meta.startWallMs, RecorderSettings.fileName(values[RecorderSettings.FILE_NAME_KEY]))
         val tree = if (allowTree) values[RecorderSettings.FOLDER_KEY].orEmpty() else ""
         return try {
             val sound = sound(folder, meta, values)
@@ -166,12 +166,14 @@ internal object RecordingFinisher {
         return last.firstVideoUs.coerceAtLeast(0) + inPart.coerceAtLeast(0)
     }
 
-    // The game's name and when the recording started: "Game 2026-12-30 10.15.03".
-    private fun name(context: Context, game: String, startMs: Long): String {
+    // As the settings name it, from the game's name and when the recording started: "Game 2026-12-30 10.15.03".
+    private fun name(context: Context, game: String, startMs: Long, pattern: String): String {
         val label = runCatching {
             val info = context.packageManager.getApplicationInfo(game, 0)
             context.packageManager.getApplicationLabel(info).toString()
         }.getOrDefault(game)
-        return label + " " + SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date(startMs))
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(startMs))
+        val time = SimpleDateFormat("HH.mm.ss", Locale.ROOT).format(Date(startMs))
+        return RecorderSettings.fileName(pattern, label, date, time)
     }
 }

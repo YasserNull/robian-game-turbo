@@ -73,6 +73,13 @@ object RecorderSettings {
     const val MIC_NOISE_KEY = "VIRTUAL_RECORDER_MIC_NOISE"
     const val MIC_ECHO_KEY = "VIRTUAL_RECORDER_MIC_ECHO"
 
+    /** The saved file's name: words of its own and {game}, {date} and {time}. */
+    const val FILE_NAME_KEY = "VIRTUAL_RECORDER_FILE_NAME"
+    const val NAME_GAME_FIRST = "{game} {date} {time}"
+    const val NAME_DATE_FIRST = "{date} {time} {game}"
+    const val NAME_DATE_ONLY = "{date} {time}"
+    val fileNameOptions = listOf(NAME_GAME_FIRST, NAME_DATE_FIRST, NAME_DATE_ONLY)
+
     /** The recording stops when the screen goes off. */
     const val STOP_SCREEN_OFF_KEY = "VIRTUAL_RECORDER_STOP_SCREEN_OFF"
 
@@ -217,6 +224,15 @@ object RecorderSettings {
     fun micNoise(values: Map<String, String>): Boolean = values[MIC_NOISE_KEY]?.trim()?.toBooleanStrictOrNull() ?: true
 
     fun micEcho(values: Map<String, String>): Boolean = values[MIC_ECHO_KEY]?.trim().toBoolean()
+
+    fun fileName(value: String?): String = value?.trim()?.takeIf { it.isNotEmpty() } ?: NAME_GAME_FIRST
+
+    /** [pattern] with its words filled in, and what a file name may not hold taken out. */
+    fun fileName(pattern: String, game: String, date: String, time: String): String {
+        val name = pattern.replace("{game}", game).replace("{date}", date).replace("{time}", time)
+            .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "").trim().take(120)
+        return name.ifEmpty { "$date $time" }
+    }
 
     fun stopOnScreenOff(values: Map<String, String>): Boolean = values[STOP_SCREEN_OFF_KEY]?.trim()?.toBooleanStrictOrNull() ?: true
 

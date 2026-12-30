@@ -504,4 +504,9 @@
     <string name="recorder_mic_noise">Reduce background noise</string>
     <string name="recorder_mic_echo">Cancel echo</string>
     <string name="recorder_mic_echo_note">Keeps the game\'s sound from the speaker out of the microphone. Your phone\'s own processing; some phones have none.</string>
+    <string name="recorder_file_name">File name</string>
+    <string name="recorder_file_name_custom" formatted="false">Your words, with {game}, {date} and {time}</string>
+    <string name="option_name_game_first">Game, date and time</string>
+    <string name="option_name_date_first">Date, time and game</string>
+    <string name="option_name_date_only">Date and time</string>
 </resources>

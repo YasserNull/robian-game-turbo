@@ -70,4 +70,33 @@ class RecorderSettingsTest {
         assertTrue(RecorderSettings.timer(emptyMap()))
         assertFalse(RecorderSettings.keepOriginal(emptyMap()))
     }
+
+    @Test
+    fun fileName() {
+        assertEquals("Game 2026-12-30 10.15.03", RecorderSettings.fileName(RecorderSettings.NAME_GAME_FIRST, "Game", "2026-12-30", "10.15.03"))
+        assertEquals("2026-12-30 10.15.03", RecorderSettings.fileName("{date} {time}", "Game", "2026-12-30", "10.15.03"))
+        // What a file name may not hold goes; a name left empty is the date and time.
+        assertEquals("ab Game", RecorderSettings.fileName("a/b: {game}", "Game", "d", "t"))
+        assertEquals("d t", RecorderSettings.fileName("///", "Game", "d", "t"))
+        assertEquals(RecorderSettings.NAME_GAME_FIRST, RecorderSettings.fileName(" "))
+    }
+
+    @Test
+    fun qualityAndControls() {
+        assertEquals(RecorderSettings.HIGH, RecorderSettings.quality(null))
+        assertEquals(1.6f, RecorderSettings.qualityFactor("nonsense"))
+        assertEquals(0f, RecorderSettings.qualityFactor(RecorderSettings.CUSTOM))
+        assertEquals(.5f, RecorderSettings.qualityFactor(RecorderSettings.LOW))
+        assertEquals(5, RecorderSettings.keyframeSeconds("5"))
+        assertEquals(10, RecorderSettings.keyframeSeconds("99"))
+        assertEquals(1, RecorderSettings.keyframeSeconds("x"))
+        // Leaving the game: the whole screen goes on, the game's frames wait for the game.
+        assertEquals(RecorderSettings.PAUSE, RecorderSettings.leaveGame(emptyMap()))
+        assertEquals(RecorderSettings.CONTINUE, RecorderSettings.leaveGame(mapOf(RecorderSettings.MODE_KEY to RecorderSettings.SCREEN_MODE)))
+        assertEquals(RecorderSettings.STOP, RecorderSettings.leaveGame(mapOf(RecorderSettings.LEAVE_GAME_KEY to "stop")))
+        assertTrue(RecorderSettings.stopOnScreenOff(emptyMap()))
+        assertTrue(RecorderSettings.micNoise(emptyMap()))
+        assertFalse(RecorderSettings.micEcho(emptyMap()))
+        assertEquals(RecorderSettings.AUTO, RecorderSettings.orientation("sideways"))
+    }
 }

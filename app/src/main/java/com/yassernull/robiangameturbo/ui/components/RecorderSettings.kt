@@ -379,6 +379,16 @@ private fun savingSettings(
     }
     if (onPickFolder == null) settingNote(stringResource(R.string.recorder_folder_in_settings))
     dropdownWithCustom(
+        title = stringResource(R.string.recorder_file_name),
+        stored = values[RecorderSettings.FILE_NAME_KEY],
+        fallback = RecorderSettings.NAME_GAME_FIRST,
+        options = RecorderSettings.fileNameOptions,
+        enabled = enabled,
+        askTitle = stringResource(R.string.recorder_file_name_custom),
+        askText = askText,
+        onSave = { onSettingChange(RecorderSettings.FILE_NAME_KEY, it) },
+    )
+    dropdownWithCustom(
         title = stringResource(R.string.recorder_limit_minutes),
         stored = values[RecorderSettings.LIMIT_MINUTES_KEY],
         fallback = LIMIT_MINUTES_OPTIONS.first(),
