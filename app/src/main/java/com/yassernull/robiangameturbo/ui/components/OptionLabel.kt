@@ -20,6 +20,26 @@ private fun optionRes(option: String): Int? = when (option) {
     "Ultra" -> R.string.option_ultra
     "Nearest" -> R.string.option_nearest
     "SGSR Quality" -> R.string.option_sgsr_quality
+    // The screen recorder's (core/recorder/RecorderSettings.kt).
+    "all" -> R.string.option_all
+    "auto" -> R.string.option_auto
+    "game" -> R.string.option_game
+    "none" -> R.string.option_none
+    "hevc" -> R.string.option_hevc
+    "avc" -> R.string.option_avc
+    "av1" -> R.string.option_av1
+    "vbr" -> R.string.option_vbr
+    "cbr" -> R.string.option_cbr
+    "internal" -> R.string.option_internal
+    "mic" -> R.string.option_mic
+    "both" -> R.string.option_both
+    "mute" -> R.string.option_mute
+    "mix" -> R.string.option_mix
+    "separate" -> R.string.option_separate
+    "stereo" -> R.string.option_stereo
+    "mono" -> R.string.option_mono
+    "44100" -> R.string.option_44100
+    "48000" -> R.string.option_48000
     else -> null
 }
 

@@ -38,6 +38,7 @@ import com.yassernull.robiangameturbo.core.preferences.readDeviceModuleProps
 import com.yassernull.robiangameturbo.core.preferences.writeAppConfig
 import com.yassernull.robiangameturbo.core.preferences.writeCpuModelConfig
 import com.yassernull.robiangameturbo.core.preferences.writeDeviceModuleConfig
+import com.yassernull.robiangameturbo.core.recorder.RecorderSettings
 import com.yassernull.robiangameturbo.core.virtual.VirtualAppLauncher
 import com.yassernull.robiangameturbo.core.virtual.VirtualApps
 import com.yassernull.robiangameturbo.data.models.customDevicePropKeys
@@ -60,6 +61,7 @@ import com.yassernull.robiangameturbo.ui.activities.main.sections.touchSettings
 import com.yassernull.robiangameturbo.ui.activities.patchGame.PatchGameActivity
 import com.yassernull.robiangameturbo.ui.components.filterProfilesSettings
 import com.yassernull.robiangameturbo.ui.components.ramSettings
+import com.yassernull.robiangameturbo.ui.components.recorderSettings
 import com.yassernull.robiangameturbo.ui.components.rememberProfileVersion
 import com.yassernull.robiangameturbo.ui.components.sessionLogs
 import com.yassernull.robiangameturbo.ui.dialogs.appIcon
@@ -139,6 +141,13 @@ internal fun mainContent(
                 }
                 .onFailure { apkError = it.message ?: it.javaClass.simpleName }
         }
+    }
+    // Where the screen recorder saves this game's videos: a folder the user picked, kept across restarts.
+    val recordingFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val access = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, access) }
+            .onSuccess { activePackage?.let { writeAppConfig(context, it, mapOf(RecorderSettings.FOLDER_KEY to uri.toString())) } }
     }
     val apps = installedApps.orEmpty()
     val gpuConfigOptions = remember { loadGpuConfigOptions(context) }
@@ -404,6 +413,18 @@ internal fun mainContent(
                         GameSettingsSection.HUD -> hudSettings(settingValues, enabled = activeApp != null) { key, value -> saveSetting(key, value) }
 
                         GameSettingsSection.TOUCH -> touchSettings(settingValues, enabled = activeApp != null) { key, value -> saveSetting(key, value) }
+
+                        GameSettingsSection.RECORDER -> recorderSettings(
+                            values = settingValues,
+                            enabled = activeApp != null,
+                            onSettingChange = { key, value -> saveSetting(key, value) },
+                            askText = { title, current, onDone ->
+                                renameTitle = title
+                                renameDraft = current
+                                onRenamed = onDone
+                            },
+                            onPickFolder = { recordingFolderPicker.launch(null) },
+                        )
 
                         // The session logs are below, outside the lock: the selected game's, or every game's with none.
                         GameSettingsSection.LOGS -> logsSettings(settingValues, shownApp?.packageName.orEmpty(), enabled = activeApp != null) { key, value -> saveSetting(key, value) }

@@ -37,6 +37,7 @@ import com.yassernull.robiangameturbo.ui.components.gamePartSwitches
 import com.yassernull.robiangameturbo.ui.components.hookSwitches
 import com.yassernull.robiangameturbo.ui.components.injectionNote
 import com.yassernull.robiangameturbo.ui.components.overlayCounterSettings
+import com.yassernull.robiangameturbo.ui.components.recorderSettings
 import com.yassernull.robiangameturbo.ui.components.recordingSwitches
 import com.yassernull.robiangameturbo.ui.components.repathLogButton
 import com.yassernull.robiangameturbo.ui.components.resolutionReduced
@@ -97,6 +98,14 @@ internal fun screenSection(menu: MenuActions) {
 /** What shows over the game, like the frame counter. */
 @Composable
 internal fun hudSection(menu: MenuActions) = overlayCounterSettings(menu.host.values) { menu.save(it) }
+
+/** The screen recorder's settings. A window of its own cannot open the folder picker: that is in the game's settings. */
+@Composable
+internal fun recorderSection(menu: MenuActions) = recorderSettings(
+    values = menu.host.values,
+    onSettingChange = { key, value -> menu.save(key, value) },
+    askText = { title, current, onDone -> menu.askText(title, current, onDone) },
+)
 
 @Composable
 internal fun deviceSection(menu: MenuActions) {

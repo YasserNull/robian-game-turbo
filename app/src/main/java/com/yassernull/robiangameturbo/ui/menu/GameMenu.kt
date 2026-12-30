@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.StayCurrentLandscape
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -107,6 +108,7 @@ internal enum class MenuTab(val title: Int, val icon: ImageVector) {
     SCREEN(R.string.section_screen, Icons.Default.StayCurrentLandscape),
     HUD(R.string.section_hud, Icons.Default.Speed),
     TOUCH(R.string.section_touch, Icons.Default.TouchApp),
+    RECORDER(R.string.section_recorder, Icons.Default.Videocam),
     INTERFACE(R.string.menu_interface, Icons.Default.Dashboard),
     MORE(R.string.menu_more, Icons.Default.MoreHoriz),
     LOGS(R.string.settings_logs_debug, Icons.Default.Description),
@@ -370,6 +372,7 @@ private fun ColumnScope.menuSection(tab: MenuTab, menu: MenuActions) {
         MenuTab.SCREEN -> screenSection(menu)
         MenuTab.HUD -> hudSection(menu)
         MenuTab.TOUCH -> touchSettings(menu.host.values, enabled = true, menu::save)
+        MenuTab.RECORDER -> recorderSection(menu)
         MenuTab.INTERFACE -> interfaceSection(menu)
         MenuTab.MORE -> moreSection(menu)
         MenuTab.LOGS -> logsSection(menu)

@@ -398,4 +398,65 @@
     <string name="resolution_custom_size">Custom · %1$d×%2$d</string>
     <string name="resolution_percent_size" translatable="false">%1$d%% · %2$d×%3$d</string>
     <string name="unit_ms_short" translatable="false">ms</string>
+    <string name="section_recorder">Recorder</string>
+    <string name="recorder_title">Screen recorder</string>
+    <string name="recorder_note">Records every frame the engine shows or generates, even those the screen has no refresh for. Turn it on before the game starts.</string>
+    <string name="recorder_capture">Capture</string>
+    <string name="recorder_capture_fps">Capture frame rate</string>
+    <string name="recorder_capture_fps_note">All frames keeps every frame that is shown or generated.</string>
+    <string name="recorder_resolution">Resolution</string>
+    <string name="recorder_resolution_custom" formatted="false">Short side in pixels, or a share such as 70%</string>
+    <string name="recorder_codec">Codec</string>
+    <string name="recorder_bitrate">Bitrate (Mbps)</string>
+    <string name="recorder_bitrate_mode">Bitrate mode</string>
+    <string name="recorder_encoder_limit">Your encoder takes up to %1$d frames a second at %2$d×%3$d. Faster frames are blended while recording, to that rate.</string>
+    <string name="recorder_encoder_unknown">Your encoder does not say how many frames a second it takes.</string>
+    <string name="recorder_blending">Frame blending</string>
+    <string name="recorder_blend">Blend after recording</string>
+    <string name="recorder_blend_note">Merges the recorded frames down to the output rate, so the motion of the frames above it stays in the video. Off saves them at the rate they were recorded.</string>
+    <string name="recorder_output_fps">Output frame rate</string>
+    <string name="recorder_shutter">Shutter</string>
+    <string name="recorder_shutter_note" formatted="false">100% merges every frame of a period evenly; less favors the newest frames, for less trailing.</string>
+    <string name="recorder_output_bitrate">Output bitrate (Mbps)</string>
+    <string name="recorder_keep_original">Keep the original file</string>
+    <string name="recorder_keep_original_note">The file with every recorded frame, next to the blended one. It is large.</string>
+    <string name="recorder_sound">Sound</string>
+    <string name="recorder_audio">Source</string>
+    <string name="recorder_audio_tracks">Two sources</string>
+    <string name="recorder_game_volume">Game volume</string>
+    <string name="recorder_mic_volume">Microphone volume</string>
+    <string name="recorder_audio_bitrate">Audio bitrate (kbps)</string>
+    <string name="recorder_sample_rate">Sample rate</string>
+    <string name="recorder_channels">Channels</string>
+    <string name="recorder_saving">Saving</string>
+    <string name="recorder_folder">Folder</string>
+    <string name="recorder_folder_choose">Choose a folder</string>
+    <string name="recorder_folder_reset">Use the default</string>
+    <string name="recorder_folder_in_settings">The folder is chosen in the game\'s settings.</string>
+    <string name="recorder_limit_minutes">Stop after (minutes)</string>
+    <string name="recorder_limit_mb">Stop at a size of (MB)</string>
+    <string name="recorder_controls">Controls</string>
+    <string name="recorder_countdown">Countdown</string>
+    <string name="recorder_timer">Recording time on the floating counter</string>
+    <string name="recorder_seconds">%1$d s</string>
+    <string name="option_all">All frames</string>
+    <string name="option_auto">Auto</string>
+    <string name="option_game">Game\'s</string>
+    <string name="option_none">None</string>
+    <string name="option_internal">Internal</string>
+    <string name="option_mic">Microphone</string>
+    <string name="option_both">Both</string>
+    <string name="option_mute">Mute</string>
+    <string name="option_mix">One track</string>
+    <string name="option_separate">Two tracks</string>
+    <string name="option_stereo">Stereo</string>
+    <string name="option_mono">Mono</string>
+    <string name="recorder_folder_default" translatable="false">Movies/Robian Game Turbo</string>
+    <string name="option_hevc" translatable="false">HEVC</string>
+    <string name="option_avc" translatable="false">H.264</string>
+    <string name="option_av1" translatable="false">AV1</string>
+    <string name="option_vbr" translatable="false">VBR</string>
+    <string name="option_cbr" translatable="false">CBR</string>
+    <string name="option_44100" translatable="false">44.1 kHz</string>
+    <string name="option_48000" translatable="false">48 kHz</string>
 </resources>
