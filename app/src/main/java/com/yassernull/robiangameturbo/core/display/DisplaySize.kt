@@ -60,3 +60,16 @@ internal fun viewOrientation(gameOrientation: Int): Int = when (gameOrientation)
     -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
     else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 }
+
+/**
+ * The rate to ask of the separate screen for the game's frame cap ([gameFps] as GAME_FPS stores it):
+ * a game that waits for the screen then draws at most that often. 0 keeps the phone's own rate:
+ * no cap, max, a bad value or one at or above [phoneMaxHz] (when known). Android rounds it up to a
+ * divisor of the phone's rate (VirtualDisplayConfig.Builder.setRequestedRefreshRate).
+ */
+internal fun screenRefreshRate(gameFps: String?, phoneMaxHz: Float): Float {
+    val fps = gameFps?.trim()?.toFloatOrNull() ?: return 0f
+    if (!fps.isFinite() || fps <= 0f) return 0f
+    if (phoneMaxHz > 0f && fps >= phoneMaxHz) return 0f
+    return fps
+}

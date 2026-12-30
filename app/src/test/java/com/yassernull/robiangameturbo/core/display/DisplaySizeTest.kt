@@ -63,4 +63,18 @@ class DisplaySizeTest {
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, viewOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED))
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, viewOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR))
     }
+
+    @Test
+    fun gameCapBecomesTheScreensRate() {
+        assertEquals(60f, screenRefreshRate("60", 120f), 0f)
+        assertEquals(30f, screenRefreshRate(" 30 ", 120f), 0f)
+        assertEquals(45f, screenRefreshRate("45", 0f), 0f)
+    }
+
+    @Test
+    fun noCapKeepsThePhonesRate() {
+        for (value in listOf(null, "", "0", "max", "Max", "Default", "-5", "NaN", "120", "144")) {
+            assertEquals(value.toString(), 0f, screenRefreshRate(value, 120f), 0f)
+        }
+    }
 }

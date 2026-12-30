@@ -35,6 +35,7 @@ import com.yassernull.robiangameturbo.core.display.GameDisplay
 import com.yassernull.robiangameturbo.core.display.ScreenSize
 import com.yassernull.robiangameturbo.core.display.TouchMapper
 import com.yassernull.robiangameturbo.core.display.TouchScale
+import com.yassernull.robiangameturbo.core.display.screenRefreshRate
 import com.yassernull.robiangameturbo.core.display.screenSize
 import com.yassernull.robiangameturbo.core.display.viewOrientation
 import com.yassernull.robiangameturbo.core.files.GameFiles
@@ -79,6 +80,7 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
     // Read on the main thread (touches); written on the worker.
     @Volatile private var touchScale = TouchScale(1f, 1f)
     @Volatile private var viewWidth = 0
+    @Volatile private var phoneMaxHz = 0f
 
     // The worker's own.
     private var screenId = -1
@@ -138,7 +140,8 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
             }
         })
         val phone = (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(Display.DEFAULT_DISPLAY)
-        NativeCore.setVirtualDisplayMaxRefreshRate(phone?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f)
+        phoneMaxHz = phone?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f
+        NativeCore.setVirtualDisplayMaxRefreshRate(phoneMaxHz)
         frameReport = DisplayFrameReport(this, game)
         applyProfile()
         followProfile()
@@ -237,7 +240,9 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
             val reader = NativeCore.startDisplayGame(output, size.width, size.height, upscaler, width, height)
                 ?: return fail(R.string.display_error_frames)
             if (screenId < 0) {
-                val id = service.createDisplay(reader, size.width, size.height, size.dpi, 0f, GameDisplay.runsAsRoot())
+                // The game's frame cap is the screen's own rate: nothing in the game can hold it back.
+                val rate = screenRefreshRate(profile.getProperty("GAME_FPS"), phoneMaxHz)
+                val id = service.createDisplay(reader, size.width, size.height, size.dpi, rate, GameDisplay.runsAsRoot())
                 if (id < 0) return fail(if (id == GameDisplayCodes.UNSUPPORTED) R.string.display_error_android else R.string.display_error_screen)
                 screenId = id
                 Log.i(TAG, "Screen $id for $game: ${service.describe()}")
