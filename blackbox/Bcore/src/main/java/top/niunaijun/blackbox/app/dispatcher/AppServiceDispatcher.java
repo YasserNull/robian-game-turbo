@@ -12,6 +12,7 @@ import java.util.Map;
 
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
+import top.niunaijun.blackbox.core.GuestDiagnostics;
 import top.niunaijun.blackbox.entity.ServiceRecord;
 import top.niunaijun.blackbox.entity.UnbindRecord;
 import top.niunaijun.blackbox.proxy.record.ProxyServiceRecord;
@@ -44,8 +45,10 @@ public class AppServiceDispatcher {
 
 
         Service service = getOrCreateService(serviceRecord);
-        if (service == null)
+        if (service == null) {
+            GuestDiagnostics.event("SERVICE_ONBIND", serviceInfo.name + " | could not be created", null);
             return null;
+        }
         intent.setExtrasClassLoader(service.getClassLoader());
 
         ServiceRecord record = findRecord(intent);
@@ -55,14 +58,18 @@ public class AppServiceDispatcher {
                 service.onRebind(intent);
                 record.setRebind(false);
             }
+            GuestDiagnostics.event("SERVICE_ONBIND", serviceInfo.name + " | already bound", null);
             return record.getBinder(intent);
         }
 
         try {
             IBinder iBinder = service.onBind(intent);
             record.addBinder(intent, iBinder);
+            GuestDiagnostics.event("SERVICE_ONBIND", serviceInfo.name
+                    + (iBinder == null ? " | returned no binder" : " | returned a binder"), null);
             return iBinder;
         } catch (Throwable e) {
+            GuestDiagnostics.event("SERVICE_ONBIND", serviceInfo.name + " | threw", e);
             e.printStackTrace();
         }
         return null;

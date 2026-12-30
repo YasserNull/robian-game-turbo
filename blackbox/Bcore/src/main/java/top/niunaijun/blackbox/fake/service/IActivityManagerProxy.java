@@ -455,6 +455,15 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             int userId = intent.getIntExtra("_B_|_UserId", -1);
             userId = userId == -1 ? BActivityThread.getUserId() : userId;
             ResolveInfo resolveInfo = BlackBoxCore.getBPackageManager().resolveService(intent, 0, resolvedType, userId);
+            // A bind that never connects leaves its caller waiting without an error.
+            // Record where each Google bind goes; SERVICE_ONBIND and SERVICE_CONNECTED
+            // are the two later steps.
+            boolean google = isGoogleService(intent);
+            if (google) {
+                top.niunaijun.blackbox.core.GuestDiagnostics.event("SERVICE_BIND", intent + (resolveInfo == null
+                        ? " | not found in the virtual user"
+                        : " | " + resolveInfo.serviceInfo.name + " in " + resolveInfo.serviceInfo.processName), null);
+            }
             if (resolveInfo != null || AppSystemEnv.isOpenPackage(intent.getComponent())) {
                 Intent proxyIntent = BlackBoxCore.getBActivityManager().bindService(intent,
                         connection == null ? null : connection.asBinder(),
@@ -487,7 +496,13 @@ public class IActivityManagerProxy extends ClassInvocationStub {
 
                 if (proxyIntent != null) {
                     args[2] = proxyIntent;
-                    return method.invoke(who, args);
+                    Object result = method.invoke(who, args);
+                    if (google) {
+                        top.niunaijun.blackbox.core.GuestDiagnostics.event("SERVICE_BIND_RESULT",
+                                result + " for " + intent.getAction() + " " + intent.getComponent()
+                                        + " through " + proxyIntent.getComponent(), null);
+                    }
+                    return result;
                 }
             }
             return method.invoke(who, args);
@@ -495,6 +510,13 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             Slog.e(TAG, "BindServiceCommon: Unexpected error", e);
             return method.invoke(who, args);
         }
+    }
+
+    private static boolean isGoogleService(Intent intent) {
+        String target = intent.getComponent() != null
+                ? intent.getComponent().getPackageName() : intent.getPackage();
+        return "com.google.android.gms".equals(target) || "com.android.vending".equals(target)
+                || "com.google.android.gsf".equals(target);
     }
 
     private static int getFlagsIndex(Object[] args) {

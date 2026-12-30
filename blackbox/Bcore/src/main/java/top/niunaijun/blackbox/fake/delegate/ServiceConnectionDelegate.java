@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import black.android.app.BRIServiceConnectionO;
+import top.niunaijun.blackbox.core.GuestDiagnostics;
 import top.niunaijun.blackbox.utils.compat.BuildCompat;
 
 
@@ -94,6 +95,11 @@ public class ServiceConnectionDelegate extends IServiceConnection.Stub {
     }
 
     public void connected(ComponentName name, IBinder service, boolean dead) throws RemoteException {
+        if (mComponentName != null && (mComponentName.getPackageName().startsWith("com.google.android.")
+                || mComponentName.getPackageName().equals("com.android.vending"))) {
+            GuestDiagnostics.event("SERVICE_CONNECTED", mComponentName.flattenToShortString()
+                    + (service == null ? " | no binder" : " | binder") + (dead ? " dead" : ""), null);
+        }
         if (BuildCompat.isOreo()) {
             BRIServiceConnectionO.get(mConn).connected(mComponentName, service, dead);
         } else {
