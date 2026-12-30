@@ -144,6 +144,9 @@ internal interface GameMenuHost {
     /** The menu takes the keyboard from the game while a text is edited. */
     fun setTyping(typing: Boolean)
     fun close()
+
+    /** Starts the screen recorder for the game, or stops it (core/recorder/RecorderControl). */
+    fun toggleRecording() {}
 }
 
 /** A question or text field shown over the menu; a window of its own could not open over a game. */

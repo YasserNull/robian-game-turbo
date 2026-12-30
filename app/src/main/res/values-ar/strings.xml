@@ -425,4 +425,7 @@
     <string name="option_separate">مسارين</string>
     <string name="option_stereo">ستيريو</string>
     <string name="option_mono">مونو</string>
+    <string name="recorder_start">ابدأ التسجيل</string>
+    <string name="recorder_stop">أوقف التسجيل · %1$s</string>
+    <string name="recorder_starting">يبدأ بعد %1$d</string>
 </resources>

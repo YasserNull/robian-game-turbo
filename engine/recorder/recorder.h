@@ -13,7 +13,11 @@ enum Codec { CodecHevc, CodecAvc, CodecAv1 };
 // What the profile says (VIRTUAL_RECORDER_*, read in screen/config.cpp).
 struct Settings {
     bool enabled = false;      // VIRTUAL_RECORDER: frames pass through the presenter
-    std::string session;       // VIRTUAL_RECORDER_SESSION: the recording running now, or empty
+    // VIRTUAL_RECORDER_SESSION: the recording asked for, or empty to stop it.
+    // Without the key (a profile read while the app rewrote it) the session
+    // stays as it was: only an empty value stops a recording.
+    std::string session;
+    bool hasSession = false;
     int captureFps = 0;        // 0: every frame
     int resolution = 0;        // short side in pixels; 0: the game's; negative: a percentage of it
     int codec = CodecHevc;

@@ -39,6 +39,7 @@ import com.yassernull.robiangameturbo.core.managers.RootLaunch
 import com.yassernull.robiangameturbo.core.managers.readGpuName
 import com.yassernull.robiangameturbo.core.preferences.readCpuInfo
 import com.yassernull.robiangameturbo.core.preferences.writeCpuModelConfig
+import com.yassernull.robiangameturbo.core.recorder.RecorderControl
 import com.yassernull.robiangameturbo.ui.components.FrameStats
 import com.yassernull.robiangameturbo.ui.components.floatingCounterText
 import com.yassernull.robiangameturbo.ui.menu.CHART_SAMPLES
@@ -123,10 +124,12 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         }
         counter = CounterWindow(this, window, type, owner.windowToken)
+        owner.game?.let { RecorderControl.shown(this, it) }
     }
 
     /** The game is still shown: its icon and its counters follow. */
     fun refresh(now: Long) {
+        owner.game?.let { RecorderControl.shown(this, it) }
         showBubble()
         syncCounters(now)
     }
@@ -569,6 +572,12 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         }
 
         override fun close() = dismissPanel()
+
+        // The settings changed a moment ago are written first: the recording reads them from the file.
+        override fun toggleRecording() {
+            writePendingChanges()
+            game?.let { RecorderControl.toggle(this@FloatingControls, it) }
+        }
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -594,6 +603,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         cancelPicture()
         panel?.let { dismissPanel() }
         writePendingChanges()
+        owner.game?.let { RecorderControl.gone(this, it) }
         // Last in the queue, after any settings still being applied.
         if (!owner.patched) inBackground { CpuTuning.restore(applicationContext) }
         background.shutdown()

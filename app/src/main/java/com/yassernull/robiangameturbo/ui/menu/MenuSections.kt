@@ -1,8 +1,17 @@
 // The settings of each section of the in-game menu
 package com.yassernull.robiangameturbo.ui.menu
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -15,10 +24,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.graphics.Msaa
 import com.yassernull.robiangameturbo.core.graphics.TextureQuality
 import com.yassernull.robiangameturbo.core.graphics.Upscaler
+import com.yassernull.robiangameturbo.core.recorder.RecorderControl
+import com.yassernull.robiangameturbo.core.recorder.RecorderSettings
 import com.yassernull.robiangameturbo.data.models.customDevicePropKeys
 import com.yassernull.robiangameturbo.data.models.loadGpuConfigOptions
 import com.yassernull.robiangameturbo.data.models.loadScreenOptions
@@ -99,13 +111,48 @@ internal fun screenSection(menu: MenuActions) {
 @Composable
 internal fun hudSection(menu: MenuActions) = overlayCounterSettings(menu.host.values) { menu.save(it) }
 
-/** The screen recorder's settings. A window of its own cannot open the folder picker: that is in the game's settings. */
+/**
+ * The screen recorder: its start or stop button while it is on, and its settings. A window of its
+ * own cannot open the folder picker: that is in the game's settings.
+ */
 @Composable
-internal fun recorderSection(menu: MenuActions) = recorderSettings(
-    values = menu.host.values,
-    onSettingChange = { key, value -> menu.save(key, value) },
-    askText = { title, current, onDone -> menu.askText(title, current, onDone) },
-)
+internal fun recorderSection(menu: MenuActions) {
+    if (RecorderSettings.enabled(menu.host.values)) {
+        val running = RecorderControl.running?.takeIf { it.game == menu.host.game }
+        if (running != null || RecorderControl.countdown > 0) stopRecordingButton(menu) else startRecordingButton(menu)
+    }
+    recorderSettings(
+        values = menu.host.values,
+        onSettingChange = { key, value -> menu.save(key, value) },
+        askText = { title, current, onDone -> menu.askText(title, current, onDone) },
+    )
+}
+
+@Composable
+private fun startRecordingButton(menu: MenuActions) = Button(
+    onClick = { menu.host.toggleRecording() },
+    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+) {
+    Icon(Icons.Default.FiberManualRecord, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+    Text(stringResource(R.string.recorder_start))
+}
+
+@Composable
+private fun stopRecordingButton(menu: MenuActions) = Button(
+    onClick = { menu.host.toggleRecording() },
+    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+) {
+    Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+    val countdown = RecorderControl.countdown
+    Text(
+        if (countdown > 0) {
+            stringResource(R.string.recorder_starting, countdown)
+        } else {
+            stringResource(R.string.recorder_stop, DateUtils.formatElapsedTime(RecorderControl.elapsedMs / 1000))
+        },
+    )
+}
 
 @Composable
 internal fun deviceSection(menu: MenuActions) {

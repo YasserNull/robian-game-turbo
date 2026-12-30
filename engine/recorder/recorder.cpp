@@ -17,8 +17,11 @@ Settings settings() {
 
 bool wanted() { return gWanted.load(std::memory_order_relaxed); }
 
-void configure(const Settings& settings) {
+void configure(const Settings& read) {
     std::lock_guard<std::mutex> lock(gLock);
+    Settings settings = read;
+    if (!settings.hasSession) settings.session = gSettings.session;
+    settings.hasSession = true;
     if (settings == gSettings) return;
     gSettings = settings;
     gWanted.store(settings.enabled, std::memory_order_relaxed);
