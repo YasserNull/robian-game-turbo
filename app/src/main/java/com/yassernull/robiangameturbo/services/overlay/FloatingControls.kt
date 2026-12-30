@@ -43,7 +43,6 @@ import com.yassernull.robiangameturbo.core.preferences.readCpuInfo
 import com.yassernull.robiangameturbo.core.preferences.writeCpuModelConfig
 import com.yassernull.robiangameturbo.core.recorder.RecorderControl
 import com.yassernull.robiangameturbo.core.recorder.RecorderHost
-import com.yassernull.robiangameturbo.core.recorder.RecorderSettings
 import com.yassernull.robiangameturbo.ui.components.FrameStats
 import com.yassernull.robiangameturbo.ui.components.floatingCounterText
 import com.yassernull.robiangameturbo.ui.menu.CHART_SAMPLES
@@ -205,7 +204,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             frameRates = (frameRates + menu.frames.native).takeLast(CounterGraph.SAMPLES)
         }
         // The recording's time, on a line of its own above the counters.
-        val timer = RecorderControl.running?.takeIf { it.game == owner.game && RecorderSettings.timer(values) }?.let {
+        val timer = RecorderControl.running?.takeIf { !owner.patched && it.timer }?.let {
             getString(if (RecorderControl.paused) R.string.recorder_counter_paused else R.string.recorder_counter_time, DateUtils.formatElapsedTime(RecorderControl.elapsedMs / 1000))
         }
         if (items.isEmpty() && !graph && timer == null) {
@@ -295,7 +294,8 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         }
     }
 
-    private fun recordingThisGame(): Boolean = owner.game != null && RecorderControl.running?.game == owner.game
+    // A recording of the app's runs, of this game or of the whole screen: a patched game's process has none.
+    private fun recordingThisGame(): Boolean = !owner.patched && RecorderControl.running != null
 
     // The first tap waits a moment for a second one: two open the menu, where the game is shown.
     private fun recordingTap() {

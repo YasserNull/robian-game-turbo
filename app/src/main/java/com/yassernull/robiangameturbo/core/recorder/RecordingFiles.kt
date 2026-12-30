@@ -1,28 +1,20 @@
 package com.yassernull.robiangameturbo.core.recorder
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Handler
-import android.os.Looper
+import android.content.Intent
 import android.os.Process
 import android.util.Log
-import android.widget.Toast
-import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.managers.RootShell
-import com.yassernull.robiangameturbo.core.preferences.readAppConfig
 import com.yassernull.robiangameturbo.services.RecordingService
-import com.yassernull.robiangameturbo.ui.activities.screenCapture.ScreenCaptureActivity
 import java.io.File
-import kotlin.concurrent.thread
 
-/** Where the game that runs the menu is: the app's process serves the first two, a patched game itself. */
+/** Where the game in front runs. The app records a patched game's screen only: its engine reads the game's own data. */
 enum class RecorderHost { VIRTUAL, MODULE, PATCHED }
 
 /**
- * Where the engine leaves a recording: a folder for each, named by its id, in "recordings" beside
- * the folder of the game profiles (the app's own files in the virtual environment, the game's in a
- * patched game). The module's game keeps it in files/robian/recordings of its own data, and the app
+ * Where a recording is left: a folder for each, named by its id, in "recordings" beside the folder
+ * of the game profiles, in the app's own files (the engine's in the virtual environment, the whole
+ * screen's). The module's game keeps it in files/robian/recordings of its own data, and the app
  * copies it as root (engine/recorder/README.md). It holds the video in parts (video-000.mp4, ...),
  * "meta" and, once the engine closed it, "done".
  */
@@ -35,21 +27,18 @@ object RecordingFiles {
     private const val DONE_WAIT_MS = 20_000L
     private const val JOBS = "recordings-to-save"
 
-    // A patched game's microphone, in its own process.
-    private var mic: MicRecorder? = null
-
     fun folder(context: Context): File = File(context.filesDir, FOLDER)
 
     fun recording(context: Context, id: String): File = File(folder(context), id)
 
-    /** A recording that stopped and is not saved yet. */
-    class Job(val id: String, val game: String, val host: RecorderHost)
+    /** A recording that stopped and is not saved yet; [game] is null for the screen with no game in front. */
+    class Job(val id: String, val game: String?, val host: RecorderHost)
 
     // One file for each, named by its id, until it is saved (or failed): what was cut off is found again.
     private fun jobsFolder(context: Context) = File(context.filesDir, JOBS)
 
-    fun addJob(context: Context, id: String, game: String, host: RecorderHost) {
-        runCatching { File(jobsFolder(context).apply { mkdirs() }, id).writeText("$game\n${host.name}\n") }
+    fun addJob(context: Context, id: String, game: String?, host: RecorderHost) {
+        runCatching { File(jobsFolder(context).apply { mkdirs() }, id).writeText("${game.orEmpty()}\n${host.name}\n") }
     }
 
     fun removeJob(context: Context, id: String) {
@@ -58,42 +47,37 @@ object RecordingFiles {
 
     fun jobs(context: Context): List<Job> = jobsFolder(context).listFiles().orEmpty().mapNotNull { file ->
         val lines = runCatching { file.readLines() }.getOrDefault(emptyList())
-        val game = lines.getOrNull(0)?.takeIf { it.matches(Regex("[A-Za-z0-9_.]+")) }
+        val game = lines.getOrNull(0)?.takeIf { it.isEmpty() || it.matches(Regex("[A-Za-z0-9_.]+")) }
         val host = RecorderHost.entries.firstOrNull { it.name == lines.getOrNull(1) }
         if (game == null || host == null || !file.name.matches(Regex("[0-9]+"))) {
             file.delete()
             null
         } else {
-            Job(file.name, game, host)
+            Job(file.name, game.ifEmpty { null }, host)
         }
     }.sortedBy { it.id }
 
     /** The engine closed the recording [id] by itself. Only seen where its files are this process's. */
     fun ended(context: Context, host: RecorderHost, id: String): Boolean = host != RecorderHost.MODULE && File(recording(context, id), DONE).isFile
 
-    /** A recording started: the microphone when the game's settings ask for it, and its notification. */
-    fun started(context: Context, game: String, id: String, host: RecorderHost, screen: Boolean) {
-        val values = values(context, game)
-        val audio = RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY])
-        val withMic = audio == RecorderSettings.MIC || audio == RecorderSettings.BOTH
-        if (screen) {
-            // Android asks first; the service starts once it is allowed.
-            ScreenCaptureActivity.open(context, game, id, withMic)
-            return
-        }
-        if (host != RecorderHost.PATCHED) {
-            RecordingService.started(context, game, id, withMic)
-            return
-        }
-        // A patched game shows the recording itself, where it may post notifications, and records the
-        // microphone itself, when it has the permission.
-        RecordingNotifications(context).show(RecordingNotifications.RECORDING, RecordingNotifications(context).recording(RecorderControl.running, null))
-        if (withMic && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            mic = MicRecorder(recording(context, id), RecorderSettings.micNoise(values), RecorderSettings.micEcho(values)).takeIf { it.start() }
-        }
+    /**
+     * A recording started: the service records the microphone and the camera when [values] ask for
+     * them, and shows the recording; for the whole screen, the screen handed over in [screenAllowed].
+     */
+    fun started(context: Context, game: String?, id: String, screen: Boolean, values: Map<String, String>) {
+        val withMic = withMic(values)
+        if (screen) RecordingService.startedScreen(context, game, id, withMic) else RecordingService.started(context, game, id, withMic)
     }
 
-    /** Android was not let record the screen: what was made for the recording goes. */
+    /** Android let the whole screen be recorded: the service takes it now, before the countdown. */
+    fun screenAllowed(context: Context, values: Map<String, String>, result: Int, answer: Intent) = RecordingService.prepareScreen(context, withMic(values), result, answer)
+
+    /** The countdown stopped before the screen's recording began: the screen goes back. */
+    fun screenDropped(context: Context) = RecordingService.dropScreen(context)
+
+    private fun withMic(values: Map<String, String>): Boolean = RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY]).let { it == RecorderSettings.MIC || it == RecorderSettings.BOTH }
+
+    /** Nothing was recorded: what was made for the recording goes. */
     fun cancelled(context: Context, id: String) {
         if (id.matches(Regex("[0-9]+"))) recording(context, id).deleteRecursively()
     }
@@ -106,52 +90,13 @@ object RecordingFiles {
     fun setScreenGameMuted(muted: Boolean) = RecordingService.setScreenGameMuted(muted)
 
     /** The microphone of the running recording is silent, or heard again. */
-    fun setMicMuted(host: RecorderHost, muted: Boolean) {
-        if (host == RecorderHost.PATCHED) mic?.muted = muted else RecordingService.setMicMuted(muted)
-    }
+    fun setMicMuted(muted: Boolean) = RecordingService.setMicMuted(muted)
 
     /** Pause or mute changed: the recording's notification follows. */
-    fun controlsChanged(host: RecorderHost) {
-        if (host != RecorderHost.PATCHED) RecordingService.refresh()
-    }
+    fun controlsChanged() = RecordingService.refresh()
 
     /** A recording stopped: it is saved, in the background. */
-    fun stopped(context: Context, game: String, id: String, host: RecorderHost) {
-        if (host != RecorderHost.PATCHED) {
-            RecordingService.stopped(context, game, id, host)
-            return
-        }
-        val recorder = mic
-        mic = null
-        val notifications = RecordingNotifications(context)
-        val shown = context.getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled() == true
-        notifications.show(RecordingNotifications.RECORDING, notifications.saving(0f))
-        thread(name = "RecorderFinish") {
-            recorder?.stop()
-            val folder = recording(context, id)
-            awaitDone(folder)
-            // The picked folder is the app's: a patched game saves to the default one.
-            var percent = -1
-            val saved = runCatching {
-                RecordingFinisher.finish(context, folder, game, values(context, game), allowTree = false) { done ->
-                    if ((done * 100).toInt() != percent) {
-                        percent = (done * 100).toInt()
-                        notifications.show(RecordingNotifications.RECORDING, notifications.saving(done))
-                    }
-                }
-            }.getOrNull()
-            runCatching { context.getSystemService(android.app.NotificationManager::class.java)?.cancel(RecordingNotifications.RECORDING) }
-            notifications.show(RecordingNotifications.RESULT + id.hashCode(), notifications.result(saved))
-            // Without notifications the result is said once, over the game.
-            if (!shown) {
-                Handler(Looper.getMainLooper()).post {
-                    runCatching {
-                        Toast.makeText(context, if (saved != null) R.string.recorder_notification_saved else R.string.recorder_notification_failed, Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-        }
-    }
+    fun stopped(context: Context, game: String?, id: String, host: RecorderHost) = RecordingService.stopped(context, game, id, host)
 
     /** Waits a while for the engine to close the recording in [folder]; false when it did not. */
     fun awaitDone(folder: File): Boolean {
@@ -189,7 +134,4 @@ object RecordingFiles {
         RootShell.run("rm -rf '$remote'")
         return done
     }
-
-    private fun values(context: Context, game: String): Map<String, String> =
-        readAppConfig(context, game).let { p -> p.stringPropertyNames().associateWith { p.getProperty(it) } }
 }

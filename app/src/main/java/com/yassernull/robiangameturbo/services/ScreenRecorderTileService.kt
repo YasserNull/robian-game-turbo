@@ -1,39 +1,50 @@
 package com.yassernull.robiangameturbo.services
 
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.yassernull.robiangameturbo.R
-import com.yassernull.robiangameturbo.core.preferences.readAppConfig
 import com.yassernull.robiangameturbo.core.recorder.RecorderControl
-import com.yassernull.robiangameturbo.core.recorder.RecorderHost
-import com.yassernull.robiangameturbo.core.recorder.RecorderSettings
 
 /**
- * The Screen recorder tile of Quick Settings: starts or stops recording the game the in-game menu
- * is shown for. It cannot reach a patched game, which runs its menu itself.
+ * The Screen recorder tile of Quick Settings: starts a recording, or stops the one running, from
+ * anywhere, with the app open or not. In front of a game whose frames the engine records it
+ * records them, anywhere else the whole screen, after Android asks.
  */
 class ScreenRecorderTileService : TileService() {
     override fun onStartListening() = update()
 
     override fun onClick() {
-        val game = RecorderControl.shownGame?.takeIf { RecorderControl.shownHost != RecorderHost.PATCHED } ?: return
-        RecorderControl.toggle(applicationContext, game, RecorderControl.shownHost)
+        if (isLocked) unlockAndRun(::toggle) else toggle()
+    }
+
+    private fun toggle() {
+        RecorderControl.toggle(applicationContext) { ask -> askOverPanel(ask) }
         update()
+    }
+
+    // Android's question shows over the closed panel: from a tile, an activity may only start that way.
+    private fun askOverPanel(ask: Intent) {
+        val shown = runCatching {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startActivityAndCollapse(PendingIntent.getActivity(this, 0, ask, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            } else {
+                @Suppress("DEPRECATION")
+                startActivityAndCollapse(ask)
+            }
+        }
+        if (shown.isFailure) RecorderControl.screenRefused(applicationContext)
     }
 
     private fun update() {
         val tile = qsTile ?: return
-        val game = RecorderControl.shownGame?.takeIf { RecorderControl.shownHost != RecorderHost.PATCHED }
-        val on = game != null && RecorderSettings.enabled(readAppConfig(this, game).let { p -> p.stringPropertyNames().associateWith { p.getProperty(it) } })
-        val recording = RecorderControl.running != null || RecorderControl.countdown > 0
-        tile.state = when {
-            recording -> Tile.STATE_ACTIVE
-            on -> Tile.STATE_INACTIVE
-            else -> Tile.STATE_UNAVAILABLE
-        }
+        tile.state = if (RecorderControl.busy) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = getString(R.string.recorder_title)
+        if (Build.VERSION.SDK_INT >= 29) tile.subtitle = if (RecorderControl.busy) getString(R.string.recorder_tile_recording) else null
         tile.updateTile()
     }
 

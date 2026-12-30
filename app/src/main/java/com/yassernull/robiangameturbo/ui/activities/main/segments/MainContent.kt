@@ -38,6 +38,7 @@ import com.yassernull.robiangameturbo.core.preferences.readDeviceModuleProps
 import com.yassernull.robiangameturbo.core.preferences.writeAppConfig
 import com.yassernull.robiangameturbo.core.preferences.writeCpuModelConfig
 import com.yassernull.robiangameturbo.core.preferences.writeDeviceModuleConfig
+import com.yassernull.robiangameturbo.core.recorder.RecorderConfig
 import com.yassernull.robiangameturbo.core.virtual.VirtualAppLauncher
 import com.yassernull.robiangameturbo.core.virtual.VirtualApps
 import com.yassernull.robiangameturbo.data.models.customDevicePropKeys
@@ -191,6 +192,8 @@ internal fun mainContent(
     /** Starts the game in the virtual environment, or on its own when [virtual] is false. */
     fun launchGame(packageName: String, virtual: Boolean) {
         virtualAppError = null
+        // The engine reads the recorder's settings from the game's profile when the game starts.
+        runCatching { RecorderConfig.sync(context, packageName) }
         if (!virtual) {
             // The installed game itself; the root module applies its profile when it starts.
             val intent = context.packageManager.getLaunchIntentForPackage(packageName)

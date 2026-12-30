@@ -62,6 +62,14 @@ internal class RecordingNotifications(private val context: Context) {
         return builder.build()
     }
 
+    /** Android let the screen be recorded, and the recording starts after its countdown. */
+    fun starting(): Notification = builder()
+        .setContentTitle(context.getString(R.string.recorder_notification_starting))
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setCategory(Notification.CATEGORY_STOPWATCH)
+        .build()
+
     fun saving(done: Float): Notification = builder()
         .setContentTitle(context.getString(R.string.recorder_notification_saving))
         .setContentText(context.getString(R.string.recorder_notification_saving_note))

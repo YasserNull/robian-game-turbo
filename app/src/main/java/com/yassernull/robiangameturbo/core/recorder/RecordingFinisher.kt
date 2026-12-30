@@ -24,7 +24,7 @@ internal object RecordingFinisher {
     private const val WITH_CAMERA = "with_camera.mp4"
 
     /** The saved video, or null when nothing could be saved. [progress] goes from 0 to 1. */
-    fun finish(context: Context, folder: File, game: String, values: Map<String, String>, allowTree: Boolean, progress: (Float) -> Unit): Uri? {
+    fun finish(context: Context, folder: File, game: String?, values: Map<String, String>, allowTree: Boolean, progress: (Float) -> Unit): Uri? {
         val meta = RecordingMeta.read(folder)
         if (meta.parts.isEmpty()) {
             Log.w(TAG, "Recording ${folder.name} has no readable part")
@@ -185,11 +185,16 @@ internal object RecordingFinisher {
     }
 
     // As the settings name it, from the game's name and when the recording started: "Game 2026-12-30 10.15.03".
-    private fun name(context: Context, game: String, startMs: Long, pattern: String): String {
-        val label = runCatching {
-            val info = context.packageManager.getApplicationInfo(game, 0)
-            context.packageManager.getApplicationLabel(info).toString()
-        }.getOrDefault(game)
+    // Recorded with no game in front: "Screen recording" in its place.
+    private fun name(context: Context, game: String?, startMs: Long, pattern: String): String {
+        val label = if (game == null) {
+            context.getString(R.string.recorder_screen_label)
+        } else {
+            runCatching {
+                val info = context.packageManager.getApplicationInfo(game, 0)
+                context.packageManager.getApplicationLabel(info).toString()
+            }.getOrDefault(game)
+        }
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(startMs))
         val time = SimpleDateFormat("HH.mm.ss", Locale.ROOT).format(Date(startMs))
         return RecorderSettings.fileName(pattern, label, date, time)
