@@ -141,13 +141,18 @@ MODS = {
         "change": ["glShaderSource", "glCreateShaderProgramv", "glCreateShaderProgramvEXT",
                    "glUseProgram", "glClear"],
         "done": ["glCompileShader", "glLinkProgram", "glCreateShaderProgramv", "glCreateShaderProgramvEXT",
-                 "glGetProgramBinary", "glGetProgramBinaryOES", "glUseProgram"],
+                 "glGetProgramBinary", "glGetProgramBinaryOES", "glUseProgram",
+                 # the draws that cast shadows (engine/shadermods/shadows.h)
+                 "glDrawArrays", "glDrawElements", "glDrawArraysInstanced", "glDrawElementsInstanced",
+                 "glDrawRangeElements", "glDrawElementsBaseVertex", "glDrawRangeElementsBaseVertex", "glDrawElementsInstancedBaseVertex",
+                 "glDrawElementsBaseVertexEXT", "glDrawArraysInstancedEXT", "glDrawElementsInstancedEXT"],
     },
     "egl": {"refuse": [], "change": [], "done": []},
     "vulkan": {"refuse": [], "change": ["vkCreateShaderModule"], "done": ["vkCreateShaderModule"]},
 }
 # Those of them that are only wrapped for a mod that uses the last frame (engine/shadermods/scene.h).
-SCENE = {"glUseProgram", "glClear"}
+SCENE = {"glUseProgram", "glClear",
+         "glDrawArrays", "glDrawElements", "glDrawArraysInstanced", "glDrawElementsInstanced", "glDrawRangeElements", "glDrawElementsBaseVertex", "glDrawRangeElementsBaseVertex", "glDrawElementsInstancedBaseVertex", "glDrawElementsBaseVertexEXT", "glDrawArraysInstancedEXT", "glDrawElementsInstancedEXT"}
 # Wrappers of a function of either table: kSlots in internal.h. Any other function has two.
 SHADER_SLOTS = 6
 

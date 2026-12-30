@@ -245,6 +245,8 @@ shaders of a mod can declare any of these, and the engine fills them in. OpenGL 
 | `uniform highp vec4 robian_last_NAME[4];` | what the game's uniform `NAME` was in that frame, of the same type. Give it the game's camera matrix to find a point of the world in the last picture |
 | `uniform highp sampler2D robian_SunMap;` | for each place, seen from above, the height up to which it is in the shade, as depth |
 | `uniform highp mat4 robian_SunMatrix;` | from the world to that map: `xy` in the texture, `z` its depth. One metre higher is 1/16384 less, and what is deeper than the map says is in the shade. `[3][3]` is 0 while there is none |
+| `uniform highp sampler2DShadow robian_ShadowMap;` | the [true shadows](#true-shadows) of this frame, seen from the sun. Read it in a pass, where it is whole |
+| `uniform highp mat4 robian_ShadowMatrix;` | from the world to that map: `xy` in the texture, `z` the depth to compare with. `[3][3]` is 0 while there is none |
 | `uniform highp mat4 robian_Camera;` | the matrix of the camera, from the world to the picture. `robian_CameraInverse` goes back, and `robian_LastCamera` is that of the frame before. They need `//robian-camera` or `//robian-sun-map`, below |
 | `uniform highp vec4 robian_CameraPlace;` | `xyz` where the camera is, `w` 1 when that is known |
 | `uniform highp vec3 robian_Time;` | `x` seconds since the start, from 0 again after an hour, `y` seconds the last frame took, `z` counts frames |
@@ -276,6 +278,28 @@ Comments tell the engine about the game. They are read in the shaders the mod ch
   how many minutes a whole day takes. 0 minutes stops the clock, and a new hour sets it. `robian_Sun` and `robian_Light`
   follow. To light the game with them, put `#define _WorldSpaceLightPos0 robian_Light` between the game's uniforms and
   its `main`, and name `robian_Light` as the `SUN` of the map. Both are 0 in an app older than this.
+
+### True shadows
+
+Shadows of the things' own shapes, lying away from the sun, as shader packs of Minecraft have them: the game's draws are
+made a second time, seen from the sun.
+
+- Put `//robian-caster CAMERA METRES` in the shaders of what should cast, mostly their vertex shaders. `CAMERA` is the
+  uniform of the matrix of the camera (a `mat4` or `vec4[4]`), by which the shader must place its points in the picture.
+  `METRES`, 1 to 500, is how far around shadows are wanted: the map is 2048 texels a side, so a smaller number gives
+  sharper ones. Leave skies out.
+- Only draws that write depth, with a camera in perspective, cast. What the game does not draw casts nothing, so a
+  building behind the camera has no shadow here: the map of the sun above keeps those.
+- The way to the sun is `robian_Light` of a mod's day, or else the `SUN` of `//robian-sun-map`.
+- Read it in a pass `//! at world`: find the point of the world from `robian_SceneDepth` and `robian_CameraInverse`, then
+
+```glsl
+vec3 at = (robian_ShadowMatrix * vec4(point + normal * 0.1, 1.0)).xyz;
+float lit = texture(robian_ShadowMap, at);   // 1 in the sun, 0 in the shade
+```
+
+Move the point off its surface, as above, or surfaces shade themselves in stripes. The second draws cost time. They stop
+while no shader that reads the map draws, for example when a setting turns its pass off.
 
 ## 6. Draw over the whole picture
 

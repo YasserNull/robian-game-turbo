@@ -2,15 +2,26 @@
 // The gles calls ShaderMods takes part in, defined by hand there.
 void change_glClear(GlesKept &kept, GLbitfield &mask);
 void done_glCompileShader(GlesKept &kept, void (*driver)(GLuint), GLuint &shader);
+void done_glDrawArrays(GlesKept &kept, void (*driver)(GLenum, GLint, GLsizei), GLenum &mode, GLint &first, GLsizei &count);
+void done_glDrawElements(GlesKept &kept, void (*driver)(GLenum, GLsizei, GLenum, const void *), GLenum &mode, GLsizei &count, GLenum &type, const void * &indices);
 void done_glLinkProgram(GlesKept &kept, void (*driver)(GLuint), GLuint &program);
 void change_glShaderSource(GlesKept &kept, GLuint &shader, GLsizei &count, const GLchar *const * &string, const GLint * &length);
 void change_glUseProgram(GlesKept &kept, GLuint &program);
 void done_glUseProgram(GlesKept &kept, void (*driver)(GLuint), GLuint &program);
+void done_glDrawRangeElements(GlesKept &kept, void (*driver)(GLenum, GLuint, GLuint, GLsizei, GLenum, const void *), GLenum &mode, GLuint &start, GLuint &end, GLsizei &count, GLenum &type, const void * &indices);
+void done_glDrawArraysInstanced(GlesKept &kept, void (*driver)(GLenum, GLint, GLsizei, GLsizei), GLenum &mode, GLint &first, GLsizei &count, GLsizei &instancecount);
+void done_glDrawElementsInstanced(GlesKept &kept, void (*driver)(GLenum, GLsizei, GLenum, const void *, GLsizei), GLenum &mode, GLsizei &count, GLenum &type, const void * &indices, GLsizei &instancecount);
 void done_glGetProgramBinary(GlesKept &kept, void (*driver)(GLuint, GLsizei, GLsizei *, GLenum *, void *), GLuint &program, GLsizei &bufSize, GLsizei * &length, GLenum * &binaryFormat, void * &binary);
 bool refuse_glProgramBinary(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length);
 void change_glCreateShaderProgramv(GlesKept &kept, GLenum &type, GLsizei &count, const GLchar *const * &strings);
 void done_glCreateShaderProgramv(GlesKept &kept, GLuint (*driver)(GLenum, GLsizei, const GLchar *const *), GLuint &result, GLenum &type, GLsizei &count, const GLchar *const * &strings);
+void done_glDrawElementsBaseVertex(GlesKept &kept, void (*driver)(GLenum, GLsizei, GLenum, const void *, GLint), GLenum &mode, GLsizei &count, GLenum &type, const void * &indices, GLint &basevertex);
+void done_glDrawRangeElementsBaseVertex(GlesKept &kept, void (*driver)(GLenum, GLuint, GLuint, GLsizei, GLenum, const void *, GLint), GLenum &mode, GLuint &start, GLuint &end, GLsizei &count, GLenum &type, const void * &indices, GLint &basevertex);
+void done_glDrawElementsInstancedBaseVertex(GlesKept &kept, void (*driver)(GLenum, GLsizei, GLenum, const void *, GLsizei, GLint), GLenum &mode, GLsizei &count, GLenum &type, const void * &indices, GLsizei &instancecount, GLint &basevertex);
 void done_glGetProgramBinaryOES(GlesKept &kept, void (*driver)(GLuint, GLsizei, GLsizei *, GLenum *, void *), GLuint &program, GLsizei &bufSize, GLsizei * &length, GLenum * &binaryFormat, void * &binary);
 bool refuse_glProgramBinaryOES(GLuint program, GLenum binaryFormat, const void *binary, GLint length);
+void done_glDrawElementsBaseVertexEXT(GlesKept &kept, void (*driver)(GLenum, GLsizei, GLenum, const void *, GLint), GLenum &mode, GLsizei &count, GLenum &type, const void * &indices, GLint &basevertex);
+void done_glDrawArraysInstancedEXT(GlesKept &kept, void (*driver)(GLenum, GLint, GLsizei, GLsizei), GLenum &mode, GLint &start, GLsizei &count, GLsizei &primcount);
+void done_glDrawElementsInstancedEXT(GlesKept &kept, void (*driver)(GLenum, GLsizei, GLenum, const void *, GLsizei), GLenum &mode, GLsizei &count, GLenum &type, const void * &indices, GLsizei &primcount);
 void change_glCreateShaderProgramvEXT(GlesKept &kept, GLenum &type, GLsizei &count, const GLchar * * &strings);
 void done_glCreateShaderProgramvEXT(GlesKept &kept, GLuint (*driver)(GLenum, GLsizei, const GLchar * *), GLuint &result, GLenum &type, GLsizei &count, const GLchar * * &strings);

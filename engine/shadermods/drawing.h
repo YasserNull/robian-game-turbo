@@ -71,6 +71,7 @@ struct Driver {
     PFNGLDEPTHMASKPROC depthMask = nullptr;
     PFNGLCOLORMASKPROC colorMask = nullptr;
     PFNGLCLEARBUFFERFVPROC clearBufferfv = nullptr;
+    PFNGLPOLYGONOFFSETPROC polygonOffset = nullptr;
     bool complete = true;
 
     Driver();

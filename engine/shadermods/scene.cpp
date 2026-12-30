@@ -1,6 +1,7 @@
 #include "scene.h"
 #include "drawing.h"
 #include "passes.h"
+#include "shadows.h"
 #include "shadermods.h"
 #include "state.h"
 #include <android/log.h>
@@ -11,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <set>
 
 namespace robian::shader_mods {
@@ -19,9 +21,10 @@ namespace {
 std::atomic<bool> gWanted{false};
 
 constexpr char kEnd[] = "//robian-scene-end", kDay[] = "//robian-day ", kSun[] = "//robian-sun-map ",
-               kLast[] = "robian_last_", kCamera[] = "//robian-camera ", kWorld[] = "//robian-world";
-constexpr int kColor = 0, kDepth = 1, kSunMap = 2;
-const char* const kSamplers[kUnits] = {"robian_SceneColor", "robian_SceneDepth", "robian_SunMap"};
+               kLast[] = "robian_last_", kCamera[] = "//robian-camera ", kWorld[] = "//robian-world",
+               kCaster[] = "//robian-caster ";
+constexpr int kColor = 0, kDepth = 1, kSunMap = 2, kShadows = 3;
+const char* const kSamplers[kUnits] = {"robian_SceneColor", "robian_SceneDepth", "robian_SunMap", "robian_ShadowMap"};
 constexpr size_t kPictures = 8;  // units below those, for the mods' own textures in the game's shaders
 
 // A uniform robian_last_<name>, and the program's own <name> where it has one.
@@ -43,6 +46,7 @@ struct Info {
     std::vector<GLint> matrix;
     GLint sun = -1;
     float above = 0;
+    shadows::Caster caster;
     unsigned given = 0;  // the Scene::news its uniforms have
 };
 std::mutex gMutex;
@@ -259,6 +263,10 @@ struct Scene {
     bool fresh = false, toldSmall = false;
     std::map<std::string, std::vector<float>> values;  // of the uniforms <name>
     SunMap sunMap;
+    shadows::State shadows;
+    long asked = -100;        // the frame something that reads the shadows drew in last
+    shadows::Caster casting;  // of the program in use
+    double sunWay[3] = {};    // of the map of the sun, for the shadows of a mod without a day
     // The camera of the picture and of the one before, by their matrices. The last number of the place is 1 with one.
     float camera[16] = {}, inverse[16] = {}, lastCamera[16] = {}, place[4] = {};
     std::vector<std::string> pictures;  // of the mods' own textures: by unit, down from the first of the scene
@@ -267,6 +275,7 @@ struct Scene {
 };
 // The game's thread for drawing has one context; the textures live and die with it.
 thread_local Scene tScene;
+thread_local std::optional<shadows::Onto> tOnto;  // around one draw of the game's
 
 void resetFor(Scene& scene, EGLContext context) {
     const auto began = scene.began, was = scene.was;
@@ -466,6 +475,7 @@ void drawSunMap(Scene& scene, Program from, const Info& info) {
     if (!seen || integer(GL_TRANSFORM_FEEDBACK_ACTIVE)) return;
     const double eye[3] = {back[8] / back[11], back[9] / back[11], back[10] / back[11]};
     const double sun[3] = {light[0] / length, light[1] / length, light[2] / length};
+    std::copy(sun, sun + 3, scene.sunWay);
 
     GLint viewport[4];
     gl().getIntegerv(GL_VIEWPORT, viewport);
@@ -497,6 +507,15 @@ bool flatCamera(Program program, const Info& info) {
     float view[16] = {};
     for (size_t i = 0; i < info.matrix.size(); ++i) gl().getUniformfv(program, info.matrix[i], view + 4 * i);
     return view[3] == 0 && view[7] == 0 && view[11] == 0;
+}
+
+// The map of the shadows, or one that shades nothing, on its unit.
+void bindShadows() {
+    Scene& scene = tScene;
+    const int unit = scene.firstUnit + kShadows;
+    const GLuint map = shadows::texture(scene.shadows, unit, scene.frame);
+    gl().activeTexture(GLenum(GL_TEXTURE0 + unit));
+    gl().bindTexture(GL_TEXTURE_2D, map);
 }
 
 // Takes the picture and the depth out of the framebuffer the game draws to.
@@ -597,6 +616,7 @@ void take() {
             gl().activeTexture(GLenum(GL_TEXTURE0 + scene.firstUnit + kSunMap));
             gl().bindTexture(GL_TEXTURE_2D, scene.sunMap.shades[scene.sunMap.shown]);
         }
+        bindShadows();
         for (int unit = 0; unit < kUnits; ++unit) gl().bindSampler(GLuint(scene.firstUnit + unit), 0);
         passes::draw({true, scene.color, scene.colorFormat, width, height, GLuint(draw), scene.firstUnit, scene.frame});
     } else {
@@ -640,6 +660,9 @@ void giveReady(const Ready& to) {
         if (location >= 0) gl().uniformMatrix4fv(location, 1, GL_FALSE, scene.fresh ? value : none);
     };
     matrix(to.sunMatrix, scene.sunMap.matrix);
+    if (to.shadowMatrix >= 0)
+        gl().uniformMatrix4fv(to.shadowMatrix, 1, GL_FALSE,
+                              scene.shadows.frame == scene.frame ? scene.shadows.matrix : none);
     matrix(to.camera, scene.camera);
     matrix(to.inverse, scene.inverse);
     matrix(to.lastCamera, scene.lastCamera);
@@ -654,6 +677,7 @@ Ready readyIn(Program program) {
     for (int i = 0; i < kUnits; ++i) found.samplers[i] = at(kSamplers[i]);
     found.size = at("robian_SceneSize");
     found.sunMatrix = at("robian_SunMatrix");
+    found.shadowMatrix = at("robian_ShadowMatrix");
     found.sun = at("robian_Sun");
     found.light = at("robian_Light");
     found.camera = at("robian_Camera");
@@ -666,6 +690,7 @@ Ready readyIn(Program program) {
 void give(const Ready& to) {
     std::lock_guard<std::mutex> lock(gMutex);
     if (const EGLContext context = gl().currentContext(); context != tScene.context) resetFor(tScene, context);
+    if (to.samplers[kShadows] >= 0) tScene.asked = long(tScene.frame);
     giveReady(to);
 }
 
@@ -695,6 +720,19 @@ void linked(Program program, const std::string& source) {
         info.matrix = matrixIn(program, camera);
         if (info.matrix.empty())
             log(ANDROID_LOG_WARN, "scene: program %u has no matrix %s for the camera", program, camera.c_str());
+    }
+    if (const size_t at = source.find(kCaster); at != std::string::npos) {
+        char camera[128] = {};
+        const std::string line =
+            source.substr(at + sizeof(kCaster) - 1, source.find('\n', at) - at - sizeof(kCaster) + 1);
+        if (std::sscanf(line.c_str(), "%127s %f", camera, &info.caster.reach) == 2 && info.caster.reach >= 1 &&
+            info.caster.reach <= 500) {
+            info.caster.matrix = matrixIn(program, camera);
+            if (info.caster.matrix.empty())
+                log(ANDROID_LOG_WARN, "shadows: program %u has no matrix %s, so it casts none", program, camera);
+        } else {
+            log(ANDROID_LOG_WARN, "shadows: \"%s%s\" is not a matrix and 1 to 500 metres", kCaster, line.c_str());
+        }
     }
     info.ready = readyIn(program);
     if (info.ready.time >= 0) gTimed.store(true, std::memory_order_release);
@@ -746,7 +784,7 @@ void linked(Program program, const std::string& source) {
     }
     info.reads =
         info.ready.scene() || !info.last.empty() || !info.matrix.empty() || source.find(kWorld) != std::string::npos;
-    info.gets = info.reads || info.ready.time >= 0 || !info.pictures.empty();
+    info.gets = info.reads || info.ready.time >= 0 || !info.pictures.empty() || !info.caster.matrix.empty();
     std::lock_guard<std::mutex> lock(gMutex);
     if (info.ends || info.gets)
         gInfos[program] = std::move(info);
@@ -770,6 +808,7 @@ void beforeUse(Program program) {
 
 void used(Program program) {
     std::lock_guard<std::mutex> lock(gMutex);
+    tScene.casting.matrix.clear();
     const auto found = gInfos.find(program);
     if (found == gInfos.end() || !found->second.gets || !ready()) return;
     Info& info = found->second;
@@ -781,6 +820,8 @@ void used(Program program) {
         ++scene.generation;
         ++scene.news;
     }
+    scene.casting = info.caster;
+    if (info.ready.samplers[kShadows] >= 0) scene.asked = long(scene.frame);
     if (info.reads) {
         scene.pending = scene.usable;
         ++scene.uses;
@@ -832,6 +873,41 @@ void binding(unsigned framebuffer) {
         now = integer(GL_DRAW_FRAMEBUFFER_BINDING);
     }
     if (GLuint(now) != framebuffer) leaving();
+}
+bool beginCast() {
+    Scene& scene = tScene;
+    if (scene.casting.matrix.empty() || !scene.usable || !ready() || gl().currentContext() != scene.context)
+        return false;
+    // Nothing reads them: a setting turned them off.
+    if (long(scene.frame) - scene.asked > 2) return false;
+    const Own own;
+    // The first of a frame lays the map out, around the camera of the picture before.
+    if (scene.shadows.frame != scene.frame) {
+        if (!(scene.place[3] > 0)) return false;
+        shadows::View view;
+        for (int i = 0; i < 3; ++i) {
+            view.eye[i] = scene.place[i];
+            view.ahead[i] = scene.camera[3 + 4 * i];
+            view.sun[i] = scene.sunWay[i];
+        }
+        {
+            std::lock_guard<std::mutex> lock(gMutex);
+            if (gDay.on) std::copy(gDay.light, gDay.light + 3, view.sun);
+        }
+        if (!shadows::begin(scene.shadows, scene.firstUnit + kShadows, view, scene.casting.reach, scene.frame))
+            return false;
+        if (!scene.shadows.told)
+            log(ANDROID_LOG_INFO, "shadows: drawn from the sun, %.0f metres around", scene.casting.reach);
+        scene.shadows.told = true;
+    }
+    tOnto.emplace(scene.shadows, scene.casting);
+    if (*tOnto) return true;
+    tOnto.reset();
+    return false;
+}
+void endCast() {
+    const Own own;
+    tOnto.reset();
 }
 unsigned frames() { return tScene.frame; }
 void bindPicturesAgain() {

@@ -7,10 +7,11 @@ namespace robian::shader_mods::scene {
 
 using Program = unsigned int;
 
-constexpr int kUnits = 3;  // the last texture units: the picture, its depth and the map of the sun
+constexpr int kUnits = 4;  // the last texture units: the picture, its depth, the map of the sun and the shadows
 // Where a program has the uniforms that are filled in for it, -1 without.
 struct Ready {
-    int samplers[kUnits] = {-1, -1, -1};
+    int samplers[kUnits] = {-1, -1, -1, -1};
+    int shadowMatrix = -1;
     int size = -1, sunMatrix = -1, sun = -1, light = -1;
     int camera = -1, inverse = -1, lastCamera = -1, place = -1;
     int time = -1;
@@ -18,8 +19,8 @@ struct Ready {
     bool scene() const {
         for (const int sampler : samplers)
             if (sampler >= 0) return true;
-        return size >= 0 || sunMatrix >= 0 || sun >= 0 || light >= 0 || camera >= 0 || inverse >= 0 ||
-               lastCamera >= 0 || place >= 0;
+        return size >= 0 || shadowMatrix >= 0 || sunMatrix >= 0 || sun >= 0 || light >= 0 || camera >= 0 ||
+               inverse >= 0 || lastCamera >= 0 || place >= 0;
     }
 };
 Ready readyIn(Program program);
@@ -36,6 +37,10 @@ void forget(Program program);
 // Around the game's glUseProgram.
 void beforeUse(Program program);
 void used(Program program);
+// Around a draw of the game's: while a marked program is in use, true and the draw is to be made once more,
+// into the map of the shadows, before endCast.
+bool beginCast();
+void endCast();
 // The game leaves or clears the framebuffer it draws to.
 void leaving();
 void binding(unsigned framebuffer);

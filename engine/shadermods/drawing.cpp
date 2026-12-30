@@ -76,6 +76,7 @@ Driver::Driver() {
     find(depthMask, "glDepthMask");
     find(colorMask, "glColorMask");
     find(clearBufferfv, "glClearBufferfv");
+    find(polygonOffset, "glPolygonOffset");
 }
 const Driver& gl() {
     static const Driver* found = new Driver();

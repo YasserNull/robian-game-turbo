@@ -99,13 +99,20 @@ const std::string kReplaced = game("replaced"), kPatched = game("patched", "0.5,
                   kSeparable = game("separable"), kBadSeparable = game("bad separable", "0, 0, 1"),
                   kUntouched = game("untouched", "0, 1, 1"), kTypes = game("types"), kScene = game("scene"),
                   kInterface = game("interface", "1, 1, 1"), kSun = game("sun"), kSky = game("sky"), kDay = game("day"),
-                  kReader = game("reader"), kWorld = game("world");
+                  kReader = game("reader"), kWorld = game("world"), kRoof = game("roof"), kGround = game("ground");
 // A game's own, with a camera.
 const std::string kPlaced =
     "#version 300 es\nuniform vec4 camera[4];\nuniform vec4 sun;\nuniform vec4 plane;\nout highp vec3 at;\nout highp vec4 light;\n"
     "void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0;"
     " at = plane.w > 0.5 ? vec3(p.x * plane.x, plane.y + p.y * plane.x, plane.z) : vec3(p.x * 500.0, plane.y, p.y * 500.0);"
     " light = sun; gl_Position = camera[0] * at.x + camera[1] * at.y + camera[2] * at.z + camera[3]; }\n";
+
+// A level square, seen from above: |square| is its middle and half its width.
+const std::string kLevel =
+    "#version 300 es\nuniform vec4 camera[4];\nuniform vec4 square;\nuniform vec4 sun;\nout highp vec3 at;\n"
+    "out highp vec4 light;\nvoid main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;"
+    " at = vec3(square.x + p.x * square.w, square.y, square.z + p.y * square.w); light = sun;"
+    " gl_Position = camera[0] * at.x + camera[1] * at.y + camera[2] * at.z + camera[3]; }\n";
 
 std::string replaces(const Gles& gl) {
     if (const std::string wrong = expect(drawnBy(gl, linked(gl, kVertex, kReplaced)), 0, 255, 0); !wrong.empty())
@@ -506,6 +513,55 @@ std::string expectAt(const Gles& gl, int x, int y, int r, int g, int b) {
     return wrong.empty() ? "" : "at " + std::to_string(x) + "," + std::to_string(y) + " " + wrong;
 }
 
+// A roof over a floor, seen from 20 metres up: its shadow lies beside it, away from the sun, in the same frame.
+std::string shadows(const Gles& gl) {
+    const GLuint roof = linked(gl, kLevel, kRoof), ground = linked(gl, kLevel, kGround),
+                 interface_ = linked(gl, kVertex, kInterface);
+    if (!linkedWell(gl, roof) || !linkedWell(gl, ground) || !linkedWell(gl, interface_))
+        return "a program does not link";
+    const Target target(gl, 64, 64, GL_DEPTH_COMPONENT24, 0);
+    gl.glEnable_(GL_DEPTH_TEST);
+    gl.glViewport_(0, 0, 64, 64);
+    // Looking down, -z up in the picture; 0.1 to 100 metres
+    const float a = -100.1f / 99.9f, b = -20.f / 99.9f;
+    const float camera[16] = {1, 0, 0, 0, 0, 0, a, -1, 0, -1, 0, 0, 0, 0, -20 * a + b, 20};
+    const auto draw = [&](GLuint program, float x, float y, float half) {
+        gl.glUseProgram_(program);
+        gl.glUniform4fv_(gl.glGetUniformLocation_(program, "camera"), 4, camera);
+        gl.glUniform4f_(gl.glGetUniformLocation_(program, "square"), x, y, 0, half);
+        gl.glUniform4f_(gl.glGetUniformLocation_(program, "sun"), 0.5f, 0.866f, 0, 0);
+        gl.glDrawArrays_(GL_TRIANGLE_STRIP, 0, 4);
+    };
+    for (int i = 0; i < 8; ++i) {
+        const float x = i < 5 ? 0.f : 6.f;
+        gl.glClearColor_(0, 0, 0, 1);
+        gl.glClear_(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        draw(roof, x, 5, 2);
+        // Again without its matrix being set anew: it has to be the camera's still.
+        gl.glUniform4f_(gl.glGetUniformLocation_(roof, "square"), 0, 5, -10, 1);
+        gl.glDrawArrays_(GL_TRIANGLE_STRIP, 0, 4);
+        draw(ground, 0, 0, 30);
+        const std::string frame = "frame " + std::to_string(i) + ": ";
+        if (i >= 2) {
+            const int left = i < 5 ? 0 : 255;
+            if (const std::string wrong = expectAt(gl, 26, 32, left, left, left); !wrong.empty())
+                return frame + "left of the roof: " + wrong;
+            if (const std::string wrong = expectAt(gl, 38, 32, 255 - left, 255 - left, 255 - left); !wrong.empty())
+                return frame + "right of the roof: " + wrong;
+            if (const std::string wrong = expectAt(gl, 32, 53, 255, 0, 0); !wrong.empty())
+                return frame + "the second square: " + wrong;
+        }
+        gl.glUseProgram_(interface_);
+        gl.glClear_(GL_DEPTH_BUFFER_BIT);
+        gl.glDrawArrays_(GL_TRIANGLES, 0, 3);
+        if (const GLenum error = gl.glGetError_()) return frame + "error " + std::to_string(error);
+        robian::shader_mods::frame();
+    }
+    for (int i = 0; i < 40; ++i) robian::shader_mods::frame();
+    gl.glDisable_(GL_DEPTH_TEST);
+    return "";
+}
+
 // Passes over the whole frame, in a game none of whose shaders is changed.
 std::string framePasses(const Gles& gl) {
     namespace mods = robian::shader_mods;
@@ -729,6 +785,14 @@ std::vector<TestMod> glesMods() {
                            " if (robian_SceneSize.z < 0.5) color.rgb = vec3(0.25, 0, 0);",
                            "uniform highp sampler2D robian_SceneColor, robian_SceneDepth;\n"
                            "uniform vec4 robian_SceneSize;\nuniform vec4 robian_last_camera[4];\n"))
+             .block(gles + hashOf(kRoof), modded("color = vec4(1, 0, 0, 1);", "//robian-caster camera 40\n"))
+             .block(gles + hashOf(kGround),
+                    modded("highp vec4 on = robian_ShadowMatrix * vec4(at, 1);"
+                           " float lit = texture(robian_ShadowMap, on.xyz - vec3(0, 0, 0.001));"
+                           " color = vec4(vec3(on.w > 0.5 ? lit : 0.5), 1); if (light.w > 5.0) color = vec4(0);",
+                           "//robian-camera camera\n//robian-sun-map camera sun 1.5\nin highp vec3 at;\n"
+                           "in highp vec4 light;\nuniform highp sampler2DShadow robian_ShadowMap;\n"
+                           "uniform highp mat4 robian_ShadowMatrix;\nuniform highp sampler2D robian_SunMap;\n"))
              .block(
                  gles + hashOf(kSun),
                  modded(
@@ -826,6 +890,7 @@ std::vector<Check> glesChecks() {
             {"gles/kept-programs", inContext(binaries)},
             {"gles/last-frame", inContext(lastFrame)},
             {"gles/map-of-the-sun", inContext(sunMap)},
+            {"gles/shadows", inContext(shadows)},
             {"gles/day", inContext(day)},
             {"gles/passes-over-the-frame", inContext(framePasses)},
             {"gles/passes-over-the-world", inContext(worldPasses)},

@@ -651,16 +651,24 @@ template <int S> void rt_w_glDisableVertexAttribArray(GLuint index) {
 // 40: void glDrawArrays(GLenum mode, GLint first, GLsizei count)
 template <int S> void rt_w_glDrawArrays(GLenum mode, GLint first, GLsizei count) {
     Call c(kApi, 40);
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("mode", Hex{static_cast<unsigned long long>(mode)}); c.arg("first", first); c.arg("count", count); }
     if (c.active()) before_glDrawArrays(mode, first, count);
-    reinterpret_cast<void (*)(GLenum, GLint, GLsizei)>(original(40, S))(mode, first, count);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLenum, GLint, GLsizei) = reinterpret_cast<void (*)(GLenum, GLint, GLsizei)>(original(40, S));
+    driver(mode, first, count);
+    if (mods) shader_mods::done_glDrawArrays(kept, driver, mode, first, count);
 }
 // 41: void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices)
 template <int S> void rt_w_glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices) {
     Call c(kApi, 41);
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("mode", Hex{static_cast<unsigned long long>(mode)}); c.arg("count", count); c.arg("type", Hex{static_cast<unsigned long long>(type)}); c.arg("indices", indices); }
     if (c.active()) before_glDrawElements(mode, count, type, indices);
-    reinterpret_cast<void (*)(GLenum, GLsizei, GLenum, const void *)>(original(41, S))(mode, count, type, indices);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLenum, GLsizei, GLenum, const void *) = reinterpret_cast<void (*)(GLenum, GLsizei, GLenum, const void *)>(original(41, S));
+    driver(mode, count, type, indices);
+    if (mods) shader_mods::done_glDrawElements(kept, driver, mode, count, type, indices);
 }
 // 42: void glEnable(GLenum cap)
 template <int S> void rt_w_glEnable(GLenum cap) {
@@ -1328,9 +1336,13 @@ template <int S> void rt_w_glReadBuffer(GLenum src) {
 // 143: void glDrawRangeElements(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices)
 template <int S> void rt_w_glDrawRangeElements(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices) {
     Call c(kApi, 143);
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("mode", Hex{static_cast<unsigned long long>(mode)}); c.arg("start", start); c.arg("end", end); c.arg("count", count); c.arg("type", Hex{static_cast<unsigned long long>(type)}); c.arg("indices", indices); }
     if (c.active()) before_glDrawRangeElements(mode, start, end, count, type, indices);
-    reinterpret_cast<void (*)(GLenum, GLuint, GLuint, GLsizei, GLenum, const void *)>(original(143, S))(mode, start, end, count, type, indices);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLenum, GLuint, GLuint, GLsizei, GLenum, const void *) = reinterpret_cast<void (*)(GLenum, GLuint, GLuint, GLsizei, GLenum, const void *)>(original(143, S));
+    driver(mode, start, end, count, type, indices);
+    if (mods) shader_mods::done_glDrawRangeElements(kept, driver, mode, start, end, count, type, indices);
 }
 // 144: void glTexImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, const void *pixels)
 template <int S> void rt_w_glTexImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, const void *pixels) {
@@ -1750,16 +1762,24 @@ template <int S> void rt_w_glUniformBlockBinding(GLuint program, GLuint uniformB
 // 210: void glDrawArraysInstanced(GLenum mode, GLint first, GLsizei count, GLsizei instancecount)
 template <int S> void rt_w_glDrawArraysInstanced(GLenum mode, GLint first, GLsizei count, GLsizei instancecount) {
     Call c(kApi, 210);
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("mode", Hex{static_cast<unsigned long long>(mode)}); c.arg("first", first); c.arg("count", count); c.arg("instancecount", instancecount); }
     if (c.active()) before_glDrawArraysInstanced(mode, first, count, instancecount);
-    reinterpret_cast<void (*)(GLenum, GLint, GLsizei, GLsizei)>(original(210, S))(mode, first, count, instancecount);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLenum, GLint, GLsizei, GLsizei) = reinterpret_cast<void (*)(GLenum, GLint, GLsizei, GLsizei)>(original(210, S));
+    driver(mode, first, count, instancecount);
+    if (mods) shader_mods::done_glDrawArraysInstanced(kept, driver, mode, first, count, instancecount);
 }
 // 211: void glDrawElementsInstanced(GLenum mode, GLsizei count, GLenum type, const void *indices, GLsizei instancecount)
 template <int S> void rt_w_glDrawElementsInstanced(GLenum mode, GLsizei count, GLenum type, const void *indices, GLsizei instancecount) {
     Call c(kApi, 211);
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("mode", Hex{static_cast<unsigned long long>(mode)}); c.arg("count", count); c.arg("type", Hex{static_cast<unsigned long long>(type)}); c.arg("indices", indices); c.arg("instancecount", instancecount); }
     if (c.active()) before_glDrawElementsInstanced(mode, count, type, indices, instancecount);
-    reinterpret_cast<void (*)(GLenum, GLsizei, GLenum, const void *, GLsizei)>(original(211, S))(mode, count, type, indices, instancecount);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLenum, GLsizei, GLenum, const void *, GLsizei) = reinterpret_cast<void (*)(GLenum, GLsizei, GLenum, const void *, GLsizei)>(original(211, S));
+    driver(mode, count, type, indices, instancecount);
+    if (mods) shader_mods::done_glDrawElementsInstanced(kept, driver, mode, count, type, indices, instancecount);
 }
 // 212: GLsync glFenceSync(GLenum condition, GLbitfield flags)
 template <int S> GLsync rt_w_glFenceSync(GLenum condition, GLbitfield flags) {
@@ -2541,23 +2561,35 @@ template <int S> GLboolean rt_w_glIsEnabledi(GLenum target, GLuint index) {
 // 335: void glDrawElementsBaseVertex(GLenum mode, GLsizei count, GLenum type, const void *indices, GLint basevertex)
 template <int S> void rt_w_glDrawElementsBaseVertex(GLenum mode, GLsizei count, GLenum type, const void *indices, GLint basevertex) {
     Call c(kApi, 335);
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("mode", Hex{static_cast<unsigned long long>(mode)}); c.arg("count", count); c.arg("type", Hex{static_cast<unsigned long long>(type)}); c.arg("indices", indices); c.arg("basevertex", basevertex); }
     if (c.active()) before_glDrawElementsBaseVertex(mode, count, type, indices, basevertex);
-    reinterpret_cast<void (*)(GLenum, GLsizei, GLenum, const void *, GLint)>(original(335, S))(mode, count, type, indices, basevertex);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLenum, GLsizei, GLenum, const void *, GLint) = reinterpret_cast<void (*)(GLenum, GLsizei, GLenum, const void *, GLint)>(original(335, S));
+    driver(mode, count, type, indices, basevertex);
+    if (mods) shader_mods::done_glDrawElementsBaseVertex(kept, driver, mode, count, type, indices, basevertex);
 }
 // 336: void glDrawRangeElementsBaseVertex(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices, GLint basevertex)
 template <int S> void rt_w_glDrawRangeElementsBaseVertex(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices, GLint basevertex) {
     Call c(kApi, 336);
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("mode", Hex{static_cast<unsigned long long>(mode)}); c.arg("start", start); c.arg("end", end); c.arg("count", count); c.arg("type", Hex{static_cast<unsigned long long>(type)}); c.arg("indices", indices); c.arg("basevertex", basevertex); }
     if (c.active()) before_glDrawRangeElementsBaseVertex(mode, start, end, count, type, indices, basevertex);
-    reinterpret_cast<void (*)(GLenum, GLuint, GLuint, GLsizei, GLenum, const void *, GLint)>(original(336, S))(mode, start, end, count, type, indices, basevertex);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLenum, GLuint, GLuint, GLsizei, GLenum, const void *, GLint) = reinterpret_cast<void (*)(GLenum, GLuint, GLuint, GLsizei, GLenum, const void *, GLint)>(original(336, S));
+    driver(mode, start, end, count, type, indices, basevertex);
+    if (mods) shader_mods::done_glDrawRangeElementsBaseVertex(kept, driver, mode, start, end, count, type, indices, basevertex);
 }
 // 337: void glDrawElementsInstancedBaseVertex(GLenum mode, GLsizei count, GLenum type, const void *indices, GLsizei instancecount, GLint basevertex)
 template <int S> void rt_w_glDrawElementsInstancedBaseVertex(GLenum mode, GLsizei count, GLenum type, const void *indices, GLsizei instancecount, GLint basevertex) {
     Call c(kApi, 337);
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("mode", Hex{static_cast<unsigned long long>(mode)}); c.arg("count", count); c.arg("type", Hex{static_cast<unsigned long long>(type)}); c.arg("indices", indices); c.arg("instancecount", instancecount); c.arg("basevertex", basevertex); }
     if (c.active()) before_glDrawElementsInstancedBaseVertex(mode, count, type, indices, instancecount, basevertex);
-    reinterpret_cast<void (*)(GLenum, GLsizei, GLenum, const void *, GLsizei, GLint)>(original(337, S))(mode, count, type, indices, instancecount, basevertex);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLenum, GLsizei, GLenum, const void *, GLsizei, GLint) = reinterpret_cast<void (*)(GLenum, GLsizei, GLenum, const void *, GLsizei, GLint)>(original(337, S));
+    driver(mode, count, type, indices, instancecount, basevertex);
+    if (mods) shader_mods::done_glDrawElementsInstancedBaseVertex(kept, driver, mode, count, type, indices, instancecount, basevertex);
 }
 // 338: void glFramebufferTexture(GLenum target, GLenum attachment, GLuint texture, GLint level)
 template <int S> void rt_w_glFramebufferTexture(GLenum target, GLenum attachment, GLuint texture, GLint level) {
@@ -2754,23 +2786,35 @@ template <int S> void rt_w_glDiscardFramebufferEXT(GLenum target, GLsizei numAtt
 // 367: void glDrawElementsBaseVertexEXT(GLenum mode, GLsizei count, GLenum type, const void *indices, GLint basevertex)
 template <int S> void rt_w_glDrawElementsBaseVertexEXT(GLenum mode, GLsizei count, GLenum type, const void *indices, GLint basevertex) {
     Call c(kApi, 367);
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("mode", Hex{static_cast<unsigned long long>(mode)}); c.arg("count", count); c.arg("type", Hex{static_cast<unsigned long long>(type)}); c.arg("indices", indices); c.arg("basevertex", basevertex); }
     if (c.active()) before_glDrawElementsBaseVertexEXT(mode, count, type, indices, basevertex);
-    reinterpret_cast<void (*)(GLenum, GLsizei, GLenum, const void *, GLint)>(original(367, S))(mode, count, type, indices, basevertex);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLenum, GLsizei, GLenum, const void *, GLint) = reinterpret_cast<void (*)(GLenum, GLsizei, GLenum, const void *, GLint)>(original(367, S));
+    driver(mode, count, type, indices, basevertex);
+    if (mods) shader_mods::done_glDrawElementsBaseVertexEXT(kept, driver, mode, count, type, indices, basevertex);
 }
 // 368: void glDrawArraysInstancedEXT(GLenum mode, GLint start, GLsizei count, GLsizei primcount)
 template <int S> void rt_w_glDrawArraysInstancedEXT(GLenum mode, GLint start, GLsizei count, GLsizei primcount) {
     Call c(kApi, 368);
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("mode", Hex{static_cast<unsigned long long>(mode)}); c.arg("start", start); c.arg("count", count); c.arg("primcount", primcount); }
     if (c.active()) before_glDrawArraysInstancedEXT(mode, start, count, primcount);
-    reinterpret_cast<void (*)(GLenum, GLint, GLsizei, GLsizei)>(original(368, S))(mode, start, count, primcount);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLenum, GLint, GLsizei, GLsizei) = reinterpret_cast<void (*)(GLenum, GLint, GLsizei, GLsizei)>(original(368, S));
+    driver(mode, start, count, primcount);
+    if (mods) shader_mods::done_glDrawArraysInstancedEXT(kept, driver, mode, start, count, primcount);
 }
 // 369: void glDrawElementsInstancedEXT(GLenum mode, GLsizei count, GLenum type, const void *indices, GLsizei primcount)
 template <int S> void rt_w_glDrawElementsInstancedEXT(GLenum mode, GLsizei count, GLenum type, const void *indices, GLsizei primcount) {
     Call c(kApi, 369);
+    const bool mods = modding(kApi);
     if (c.logging()) { c.arg("mode", Hex{static_cast<unsigned long long>(mode)}); c.arg("count", count); c.arg("type", Hex{static_cast<unsigned long long>(type)}); c.arg("indices", indices); c.arg("primcount", primcount); }
     if (c.active()) before_glDrawElementsInstancedEXT(mode, count, type, indices, primcount);
-    reinterpret_cast<void (*)(GLenum, GLsizei, GLenum, const void *, GLsizei)>(original(369, S))(mode, count, type, indices, primcount);
+    shader_mods::GlesKept kept;
+    void (*const driver)(GLenum, GLsizei, GLenum, const void *, GLsizei) = reinterpret_cast<void (*)(GLenum, GLsizei, GLenum, const void *, GLsizei)>(original(369, S));
+    driver(mode, count, type, indices, primcount);
+    if (mods) shader_mods::done_glDrawElementsInstancedEXT(kept, driver, mode, count, type, indices, primcount);
 }
 // 370: void glRenderbufferStorageMultisampleEXT(GLenum target, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height)
 template <int S> void rt_w_glRenderbufferStorageMultisampleEXT(GLenum target, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height) {
@@ -2804,15 +2848,26 @@ template <int S> GLuint rt_w_glCreateShaderProgramvEXT(GLenum type, GLsizei coun
 void* const kMore_glClear[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glClear<2>), reinterpret_cast<void*>(&rt_w_glClear<3>), reinterpret_cast<void*>(&rt_w_glClear<4>), reinterpret_cast<void*>(&rt_w_glClear<5>)};
 void* const kMore_glCompileShader[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glCompileShader<2>), reinterpret_cast<void*>(&rt_w_glCompileShader<3>), reinterpret_cast<void*>(&rt_w_glCompileShader<4>), reinterpret_cast<void*>(&rt_w_glCompileShader<5>)};
 void* const kMore_glCreateShader[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glCreateShader<2>), reinterpret_cast<void*>(&rt_w_glCreateShader<3>), reinterpret_cast<void*>(&rt_w_glCreateShader<4>), reinterpret_cast<void*>(&rt_w_glCreateShader<5>)};
+void* const kMore_glDrawArrays[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glDrawArrays<2>), reinterpret_cast<void*>(&rt_w_glDrawArrays<3>), reinterpret_cast<void*>(&rt_w_glDrawArrays<4>), reinterpret_cast<void*>(&rt_w_glDrawArrays<5>)};
+void* const kMore_glDrawElements[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glDrawElements<2>), reinterpret_cast<void*>(&rt_w_glDrawElements<3>), reinterpret_cast<void*>(&rt_w_glDrawElements<4>), reinterpret_cast<void*>(&rt_w_glDrawElements<5>)};
 void* const kMore_glLinkProgram[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glLinkProgram<2>), reinterpret_cast<void*>(&rt_w_glLinkProgram<3>), reinterpret_cast<void*>(&rt_w_glLinkProgram<4>), reinterpret_cast<void*>(&rt_w_glLinkProgram<5>)};
 void* const kMore_glShaderBinary[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glShaderBinary<2>), reinterpret_cast<void*>(&rt_w_glShaderBinary<3>), reinterpret_cast<void*>(&rt_w_glShaderBinary<4>), reinterpret_cast<void*>(&rt_w_glShaderBinary<5>)};
 void* const kMore_glShaderSource[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glShaderSource<2>), reinterpret_cast<void*>(&rt_w_glShaderSource<3>), reinterpret_cast<void*>(&rt_w_glShaderSource<4>), reinterpret_cast<void*>(&rt_w_glShaderSource<5>)};
 void* const kMore_glUseProgram[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glUseProgram<2>), reinterpret_cast<void*>(&rt_w_glUseProgram<3>), reinterpret_cast<void*>(&rt_w_glUseProgram<4>), reinterpret_cast<void*>(&rt_w_glUseProgram<5>)};
+void* const kMore_glDrawRangeElements[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glDrawRangeElements<2>), reinterpret_cast<void*>(&rt_w_glDrawRangeElements<3>), reinterpret_cast<void*>(&rt_w_glDrawRangeElements<4>), reinterpret_cast<void*>(&rt_w_glDrawRangeElements<5>)};
+void* const kMore_glDrawArraysInstanced[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glDrawArraysInstanced<2>), reinterpret_cast<void*>(&rt_w_glDrawArraysInstanced<3>), reinterpret_cast<void*>(&rt_w_glDrawArraysInstanced<4>), reinterpret_cast<void*>(&rt_w_glDrawArraysInstanced<5>)};
+void* const kMore_glDrawElementsInstanced[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glDrawElementsInstanced<2>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstanced<3>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstanced<4>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstanced<5>)};
 void* const kMore_glGetProgramBinary[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glGetProgramBinary<2>), reinterpret_cast<void*>(&rt_w_glGetProgramBinary<3>), reinterpret_cast<void*>(&rt_w_glGetProgramBinary<4>), reinterpret_cast<void*>(&rt_w_glGetProgramBinary<5>)};
 void* const kMore_glProgramBinary[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glProgramBinary<2>), reinterpret_cast<void*>(&rt_w_glProgramBinary<3>), reinterpret_cast<void*>(&rt_w_glProgramBinary<4>), reinterpret_cast<void*>(&rt_w_glProgramBinary<5>)};
 void* const kMore_glCreateShaderProgramv[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glCreateShaderProgramv<2>), reinterpret_cast<void*>(&rt_w_glCreateShaderProgramv<3>), reinterpret_cast<void*>(&rt_w_glCreateShaderProgramv<4>), reinterpret_cast<void*>(&rt_w_glCreateShaderProgramv<5>)};
+void* const kMore_glDrawElementsBaseVertex[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertex<2>), reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertex<3>), reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertex<4>), reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertex<5>)};
+void* const kMore_glDrawRangeElementsBaseVertex[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glDrawRangeElementsBaseVertex<2>), reinterpret_cast<void*>(&rt_w_glDrawRangeElementsBaseVertex<3>), reinterpret_cast<void*>(&rt_w_glDrawRangeElementsBaseVertex<4>), reinterpret_cast<void*>(&rt_w_glDrawRangeElementsBaseVertex<5>)};
+void* const kMore_glDrawElementsInstancedBaseVertex[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedBaseVertex<2>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedBaseVertex<3>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedBaseVertex<4>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedBaseVertex<5>)};
 void* const kMore_glGetProgramBinaryOES[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glGetProgramBinaryOES<2>), reinterpret_cast<void*>(&rt_w_glGetProgramBinaryOES<3>), reinterpret_cast<void*>(&rt_w_glGetProgramBinaryOES<4>), reinterpret_cast<void*>(&rt_w_glGetProgramBinaryOES<5>)};
 void* const kMore_glProgramBinaryOES[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glProgramBinaryOES<2>), reinterpret_cast<void*>(&rt_w_glProgramBinaryOES<3>), reinterpret_cast<void*>(&rt_w_glProgramBinaryOES<4>), reinterpret_cast<void*>(&rt_w_glProgramBinaryOES<5>)};
+void* const kMore_glDrawElementsBaseVertexEXT[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertexEXT<2>), reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertexEXT<3>), reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertexEXT<4>), reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertexEXT<5>)};
+void* const kMore_glDrawArraysInstancedEXT[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glDrawArraysInstancedEXT<2>), reinterpret_cast<void*>(&rt_w_glDrawArraysInstancedEXT<3>), reinterpret_cast<void*>(&rt_w_glDrawArraysInstancedEXT<4>), reinterpret_cast<void*>(&rt_w_glDrawArraysInstancedEXT<5>)};
+void* const kMore_glDrawElementsInstancedEXT[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedEXT<2>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedEXT<3>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedEXT<4>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedEXT<5>)};
 void* const kMore_glCreateShaderProgramvEXT[kSlots - 2] = {reinterpret_cast<void*>(&rt_w_glCreateShaderProgramvEXT<2>), reinterpret_cast<void*>(&rt_w_glCreateShaderProgramvEXT<3>), reinterpret_cast<void*>(&rt_w_glCreateShaderProgramvEXT<4>), reinterpret_cast<void*>(&rt_w_glCreateShaderProgramvEXT<5>)};
 const Entry kEntries[kCount] = {
     {"glActiveTexture", {reinterpret_cast<void*>(&rt_w_glActiveTexture<0>), reinterpret_cast<void*>(&rt_w_glActiveTexture<1>)}},
@@ -2855,8 +2910,8 @@ const Entry kEntries[kCount] = {
     {"glDetachShader", {reinterpret_cast<void*>(&rt_w_glDetachShader<0>), reinterpret_cast<void*>(&rt_w_glDetachShader<1>)}},
     {"glDisable", {reinterpret_cast<void*>(&rt_w_glDisable<0>), reinterpret_cast<void*>(&rt_w_glDisable<1>)}},
     {"glDisableVertexAttribArray", {reinterpret_cast<void*>(&rt_w_glDisableVertexAttribArray<0>), reinterpret_cast<void*>(&rt_w_glDisableVertexAttribArray<1>)}},
-    {"glDrawArrays", {reinterpret_cast<void*>(&rt_w_glDrawArrays<0>), reinterpret_cast<void*>(&rt_w_glDrawArrays<1>)}},
-    {"glDrawElements", {reinterpret_cast<void*>(&rt_w_glDrawElements<0>), reinterpret_cast<void*>(&rt_w_glDrawElements<1>)}},
+    {"glDrawArrays", {reinterpret_cast<void*>(&rt_w_glDrawArrays<0>), reinterpret_cast<void*>(&rt_w_glDrawArrays<1>)}, kMore_glDrawArrays, true},
+    {"glDrawElements", {reinterpret_cast<void*>(&rt_w_glDrawElements<0>), reinterpret_cast<void*>(&rt_w_glDrawElements<1>)}, kMore_glDrawElements, true},
     {"glEnable", {reinterpret_cast<void*>(&rt_w_glEnable<0>), reinterpret_cast<void*>(&rt_w_glEnable<1>)}},
     {"glEnableVertexAttribArray", {reinterpret_cast<void*>(&rt_w_glEnableVertexAttribArray<0>), reinterpret_cast<void*>(&rt_w_glEnableVertexAttribArray<1>)}},
     {"glFinish", {reinterpret_cast<void*>(&rt_w_glFinish<0>), reinterpret_cast<void*>(&rt_w_glFinish<1>)}},
@@ -2958,7 +3013,7 @@ const Entry kEntries[kCount] = {
     {"glVertexAttribPointer", {reinterpret_cast<void*>(&rt_w_glVertexAttribPointer<0>), reinterpret_cast<void*>(&rt_w_glVertexAttribPointer<1>)}},
     {"glViewport", {reinterpret_cast<void*>(&rt_w_glViewport<0>), reinterpret_cast<void*>(&rt_w_glViewport<1>)}},
     {"glReadBuffer", {reinterpret_cast<void*>(&rt_w_glReadBuffer<0>), reinterpret_cast<void*>(&rt_w_glReadBuffer<1>)}},
-    {"glDrawRangeElements", {reinterpret_cast<void*>(&rt_w_glDrawRangeElements<0>), reinterpret_cast<void*>(&rt_w_glDrawRangeElements<1>)}},
+    {"glDrawRangeElements", {reinterpret_cast<void*>(&rt_w_glDrawRangeElements<0>), reinterpret_cast<void*>(&rt_w_glDrawRangeElements<1>)}, kMore_glDrawRangeElements, true},
     {"glTexImage3D", {reinterpret_cast<void*>(&rt_w_glTexImage3D<0>), reinterpret_cast<void*>(&rt_w_glTexImage3D<1>)}},
     {"glTexSubImage3D", {reinterpret_cast<void*>(&rt_w_glTexSubImage3D<0>), reinterpret_cast<void*>(&rt_w_glTexSubImage3D<1>)}},
     {"glCopyTexSubImage3D", {reinterpret_cast<void*>(&rt_w_glCopyTexSubImage3D<0>), reinterpret_cast<void*>(&rt_w_glCopyTexSubImage3D<1>)}},
@@ -3025,8 +3080,8 @@ const Entry kEntries[kCount] = {
     {"glGetActiveUniformBlockiv", {reinterpret_cast<void*>(&rt_w_glGetActiveUniformBlockiv<0>), reinterpret_cast<void*>(&rt_w_glGetActiveUniformBlockiv<1>)}},
     {"glGetActiveUniformBlockName", {reinterpret_cast<void*>(&rt_w_glGetActiveUniformBlockName<0>), reinterpret_cast<void*>(&rt_w_glGetActiveUniformBlockName<1>)}},
     {"glUniformBlockBinding", {reinterpret_cast<void*>(&rt_w_glUniformBlockBinding<0>), reinterpret_cast<void*>(&rt_w_glUniformBlockBinding<1>)}},
-    {"glDrawArraysInstanced", {reinterpret_cast<void*>(&rt_w_glDrawArraysInstanced<0>), reinterpret_cast<void*>(&rt_w_glDrawArraysInstanced<1>)}},
-    {"glDrawElementsInstanced", {reinterpret_cast<void*>(&rt_w_glDrawElementsInstanced<0>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstanced<1>)}},
+    {"glDrawArraysInstanced", {reinterpret_cast<void*>(&rt_w_glDrawArraysInstanced<0>), reinterpret_cast<void*>(&rt_w_glDrawArraysInstanced<1>)}, kMore_glDrawArraysInstanced, true},
+    {"glDrawElementsInstanced", {reinterpret_cast<void*>(&rt_w_glDrawElementsInstanced<0>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstanced<1>)}, kMore_glDrawElementsInstanced, true},
     {"glFenceSync", {reinterpret_cast<void*>(&rt_w_glFenceSync<0>), reinterpret_cast<void*>(&rt_w_glFenceSync<1>)}},
     {"glIsSync", {reinterpret_cast<void*>(&rt_w_glIsSync<0>), reinterpret_cast<void*>(&rt_w_glIsSync<1>)}},
     {"glDeleteSync", {reinterpret_cast<void*>(&rt_w_glDeleteSync<0>), reinterpret_cast<void*>(&rt_w_glDeleteSync<1>)}},
@@ -3150,9 +3205,9 @@ const Entry kEntries[kCount] = {
     {"glBlendFuncSeparatei", {reinterpret_cast<void*>(&rt_w_glBlendFuncSeparatei<0>), reinterpret_cast<void*>(&rt_w_glBlendFuncSeparatei<1>)}},
     {"glColorMaski", {reinterpret_cast<void*>(&rt_w_glColorMaski<0>), reinterpret_cast<void*>(&rt_w_glColorMaski<1>)}},
     {"glIsEnabledi", {reinterpret_cast<void*>(&rt_w_glIsEnabledi<0>), reinterpret_cast<void*>(&rt_w_glIsEnabledi<1>)}},
-    {"glDrawElementsBaseVertex", {reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertex<0>), reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertex<1>)}},
-    {"glDrawRangeElementsBaseVertex", {reinterpret_cast<void*>(&rt_w_glDrawRangeElementsBaseVertex<0>), reinterpret_cast<void*>(&rt_w_glDrawRangeElementsBaseVertex<1>)}},
-    {"glDrawElementsInstancedBaseVertex", {reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedBaseVertex<0>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedBaseVertex<1>)}},
+    {"glDrawElementsBaseVertex", {reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertex<0>), reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertex<1>)}, kMore_glDrawElementsBaseVertex, true},
+    {"glDrawRangeElementsBaseVertex", {reinterpret_cast<void*>(&rt_w_glDrawRangeElementsBaseVertex<0>), reinterpret_cast<void*>(&rt_w_glDrawRangeElementsBaseVertex<1>)}, kMore_glDrawRangeElementsBaseVertex, true},
+    {"glDrawElementsInstancedBaseVertex", {reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedBaseVertex<0>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedBaseVertex<1>)}, kMore_glDrawElementsInstancedBaseVertex, true},
     {"glFramebufferTexture", {reinterpret_cast<void*>(&rt_w_glFramebufferTexture<0>), reinterpret_cast<void*>(&rt_w_glFramebufferTexture<1>)}},
     {"glPrimitiveBoundingBox", {reinterpret_cast<void*>(&rt_w_glPrimitiveBoundingBox<0>), reinterpret_cast<void*>(&rt_w_glPrimitiveBoundingBox<1>)}},
     {"glGetGraphicsResetStatus", {reinterpret_cast<void*>(&rt_w_glGetGraphicsResetStatus<0>), reinterpret_cast<void*>(&rt_w_glGetGraphicsResetStatus<1>)}},
@@ -3182,9 +3237,9 @@ const Entry kEntries[kCount] = {
     {"glDeleteVertexArraysOES", {reinterpret_cast<void*>(&rt_w_glDeleteVertexArraysOES<0>), reinterpret_cast<void*>(&rt_w_glDeleteVertexArraysOES<1>)}},
     {"glGenVertexArraysOES", {reinterpret_cast<void*>(&rt_w_glGenVertexArraysOES<0>), reinterpret_cast<void*>(&rt_w_glGenVertexArraysOES<1>)}},
     {"glDiscardFramebufferEXT", {reinterpret_cast<void*>(&rt_w_glDiscardFramebufferEXT<0>), reinterpret_cast<void*>(&rt_w_glDiscardFramebufferEXT<1>)}},
-    {"glDrawElementsBaseVertexEXT", {reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertexEXT<0>), reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertexEXT<1>)}},
-    {"glDrawArraysInstancedEXT", {reinterpret_cast<void*>(&rt_w_glDrawArraysInstancedEXT<0>), reinterpret_cast<void*>(&rt_w_glDrawArraysInstancedEXT<1>)}},
-    {"glDrawElementsInstancedEXT", {reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedEXT<0>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedEXT<1>)}},
+    {"glDrawElementsBaseVertexEXT", {reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertexEXT<0>), reinterpret_cast<void*>(&rt_w_glDrawElementsBaseVertexEXT<1>)}, kMore_glDrawElementsBaseVertexEXT, true},
+    {"glDrawArraysInstancedEXT", {reinterpret_cast<void*>(&rt_w_glDrawArraysInstancedEXT<0>), reinterpret_cast<void*>(&rt_w_glDrawArraysInstancedEXT<1>)}, kMore_glDrawArraysInstancedEXT, true},
+    {"glDrawElementsInstancedEXT", {reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedEXT<0>), reinterpret_cast<void*>(&rt_w_glDrawElementsInstancedEXT<1>)}, kMore_glDrawElementsInstancedEXT, true},
     {"glRenderbufferStorageMultisampleEXT", {reinterpret_cast<void*>(&rt_w_glRenderbufferStorageMultisampleEXT<0>), reinterpret_cast<void*>(&rt_w_glRenderbufferStorageMultisampleEXT<1>)}},
     {"glFramebufferTexture2DMultisampleEXT", {reinterpret_cast<void*>(&rt_w_glFramebufferTexture2DMultisampleEXT<0>), reinterpret_cast<void*>(&rt_w_glFramebufferTexture2DMultisampleEXT<1>)}},
     {"glCreateShaderProgramvEXT", {reinterpret_cast<void*>(&rt_w_glCreateShaderProgramvEXT<0>), reinterpret_cast<void*>(&rt_w_glCreateShaderProgramvEXT<1>)}, kMore_glCreateShaderProgramvEXT},

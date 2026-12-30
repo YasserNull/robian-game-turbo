@@ -63,11 +63,11 @@ bool asksForScene(const Mod& mod) {
     eachText(mod, [&](const std::string& text) {
         if (own.count(&text))
             for (const char* part :
-                 {"robian_Scene", "robian_Sun", "robian_Light", "robian_Camera", "robian_LastCamera"})
+                 {"robian_Scene", "robian_Sun", "robian_Light", "robian_Camera", "robian_LastCamera", "robian_Shadow"})
                 asks |= has(text, part);
         else
             asks |= has(text, "robian_") || has(text, "//robian-scene-end") || has(text, "//robian-camera") ||
-                    has(text, "//robian-world");
+                    has(text, "//robian-world") || has(text, "//robian-caster");
     });
     return asks;
 }

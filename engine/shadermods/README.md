@@ -82,7 +82,7 @@ A file that is not exactly this is left out whole, with a line in the log.
   the engine's raster hooks, which go in with such a mod even at the game's own resolution.
 - **By blits, not by reading the game's textures.** The game may draw straight to the window, whose depth has no name. A
   depth can only go to its own format, so the first copy tries them, and later ones never ask for errors.
-- **The texture units are the last three.** Games count from the first, and the binding stays from frame to frame.
+- **The texture units are the last four.** Games count from the first, and the binding stays from frame to frame.
 - **Uniforms go in as the game uses a program**, once a frame each, because the program is in use then.
 - **A smaller camera** (mirror, map) takes no picture while a larger one does.
 - **One picture a frame is the world's.** Things of the interface drawn with the world's shaders come after it with a
@@ -98,6 +98,18 @@ A file that is not exactly this is left out whole, with a line in the log.
   worked out from them in nine small passes over three frames, each looking twice as far towards the sun. A shader then
   needs a single place of the map, whatever the height of the sun. The price: what stands under a bridge is in its shade
   from all sides.
+
+## Shadows
+
+`shadows.cpp`: the true shadows of `robian_ShadowMap`.
+
+- **The game's draws again.** While a program marked `//robian-caster` is in use, each of its draws is followed by the
+  same one into a depth map, with the sun's matrix in the place of the camera's, which is then put back. No shader is
+  rewritten, and alpha cut-outs keep their shape, because the game's fragment shader still runs.
+- **In the same frame**, so moving things have no lag. The price: the map is whole only when the world is drawn, so it is
+  read in passes, and it is laid out around the camera of the picture before.
+- **Only while something reads it**, so a pass that is off costs no second draws.
+- **Only what the game draws** is in it. The map of the sun keeps the heights of what left the picture.
 
 ## Passes
 

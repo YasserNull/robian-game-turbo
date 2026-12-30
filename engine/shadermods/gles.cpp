@@ -439,6 +439,64 @@ void change_glUseProgram(GlesKept&, GLuint& program) {
 void done_glUseProgram(GlesKept&, PFNGLUSEPROGRAMPROC, GLuint& program) {
     if (scene::wanted()) scene::used(program);
 }
+// The draws of a program that casts a shadow are made once more, seen from the sun.
+template <class Draw>
+void castAgain(Draw draw) {
+    if (!scene::wanted() || !scene::beginCast()) return;
+    draw();
+    scene::endCast();
+}
+void done_glDrawArrays(GlesKept&, void (*driver)(GLenum, GLint, GLsizei), GLenum& mode, GLint& first, GLsizei& count) {
+    castAgain([&] { driver(mode, first, count); });
+}
+void done_glDrawElements(GlesKept&, void (*driver)(GLenum, GLsizei, GLenum, const void*), GLenum& mode, GLsizei& count,
+                         GLenum& type, const void*& indices) {
+    castAgain([&] { driver(mode, count, type, indices); });
+}
+void done_glDrawRangeElements(GlesKept&, void (*driver)(GLenum, GLuint, GLuint, GLsizei, GLenum, const void*),
+                              GLenum& mode, GLuint& start, GLuint& end, GLsizei& count, GLenum& type,
+                              const void*& indices) {
+    castAgain([&] { driver(mode, start, end, count, type, indices); });
+}
+void done_glDrawArraysInstanced(GlesKept&, void (*driver)(GLenum, GLint, GLsizei, GLsizei), GLenum& mode, GLint& first,
+                                GLsizei& count, GLsizei& instancecount) {
+    castAgain([&] { driver(mode, first, count, instancecount); });
+}
+void done_glDrawElementsInstanced(GlesKept&, void (*driver)(GLenum, GLsizei, GLenum, const void*, GLsizei),
+                                  GLenum& mode, GLsizei& count, GLenum& type, const void*& indices,
+                                  GLsizei& instancecount) {
+    castAgain([&] { driver(mode, count, type, indices, instancecount); });
+}
+void done_glDrawElementsBaseVertex(GlesKept&, void (*driver)(GLenum, GLsizei, GLenum, const void*, GLint), GLenum& mode,
+                                   GLsizei& count, GLenum& type, const void*& indices, GLint& basevertex) {
+    castAgain([&] { driver(mode, count, type, indices, basevertex); });
+}
+void done_glDrawRangeElementsBaseVertex(GlesKept&,
+                                        void (*driver)(GLenum, GLuint, GLuint, GLsizei, GLenum, const void*, GLint),
+                                        GLenum& mode, GLuint& start, GLuint& end, GLsizei& count, GLenum& type,
+                                        const void*& indices, GLint& basevertex) {
+    castAgain([&] { driver(mode, start, end, count, type, indices, basevertex); });
+}
+void done_glDrawElementsInstancedBaseVertex(GlesKept&,
+                                            void (*driver)(GLenum, GLsizei, GLenum, const void*, GLsizei, GLint),
+                                            GLenum& mode, GLsizei& count, GLenum& type, const void*& indices,
+                                            GLsizei& instancecount, GLint& basevertex) {
+    castAgain([&] { driver(mode, count, type, indices, instancecount, basevertex); });
+}
+void done_glDrawElementsBaseVertexEXT(GlesKept&, void (*driver)(GLenum, GLsizei, GLenum, const void*, GLint),
+                                      GLenum& mode, GLsizei& count, GLenum& type, const void*& indices,
+                                      GLint& basevertex) {
+    castAgain([&] { driver(mode, count, type, indices, basevertex); });
+}
+void done_glDrawArraysInstancedEXT(GlesKept&, void (*driver)(GLenum, GLint, GLsizei, GLsizei), GLenum& mode,
+                                   GLint& start, GLsizei& count, GLsizei& primcount) {
+    castAgain([&] { driver(mode, start, count, primcount); });
+}
+void done_glDrawElementsInstancedEXT(GlesKept&, void (*driver)(GLenum, GLsizei, GLenum, const void*, GLsizei),
+                                     GLenum& mode, GLsizei& count, GLenum& type, const void*& indices,
+                                     GLsizei& primcount) {
+    castAgain([&] { driver(mode, count, type, indices, primcount); });
+}
 void change_glClear(GlesKept&, GLbitfield& mask) {
     if (scene::wanted() && (mask & GL_DEPTH_BUFFER_BIT)) scene::leaving();
 }
