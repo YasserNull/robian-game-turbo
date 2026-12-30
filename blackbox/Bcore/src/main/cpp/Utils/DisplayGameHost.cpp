@@ -4,6 +4,7 @@
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
+#include <dlfcn.h>
 #include <jni.h>
 #include <atomic>
 #include <memory>
@@ -30,6 +31,14 @@ void publish(int native, int generated, int displayed, int frameTenths) {
 }
 
 void recordArrival() { robian::engine::recordNativeFrame(); }
+
+// ANativeWindow_toSurface is Android 8.0's and Bcore builds for 7.0, so it is looked up when used.
+// The separate screen needs Android 14, where it is always there.
+jobject toSurface(JNIEnv* env, ANativeWindow* window) {
+    using ToSurface = jobject (*)(JNIEnv*, ANativeWindow*);
+    static const auto convert = reinterpret_cast<ToSurface>(dlsym(RTLD_DEFAULT, "ANativeWindow_toSurface"));
+    return convert ? convert(env, window) : nullptr;
+}
 
 void stopLocked() {
     framegen::destroySession(session);
@@ -68,7 +77,7 @@ Java_top_niunaijun_blackbox_core_NativeCore_startDisplayGame(JNIEnv* env, jclass
     }
     framegen::countArrivals(session, recordArrival);
     ANativeWindow* reader = framegen::sessionWindow(session);
-    jobject surface = reader ? ANativeWindow_toSurface(env, reader) : nullptr;
+    jobject surface = reader ? toSurface(env, reader) : nullptr;
     if (!surface) {
         __android_log_print(ANDROID_LOG_WARN, kTag, "The reader has no surface");
         stopLocked();
