@@ -2,6 +2,7 @@
 package com.yassernull.robiangameturbo.ui.menu
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -19,20 +20,20 @@ internal enum class MenuLook(@param:StringRes val label: Int) { MATERIAL(R.strin
 /**
  * Saved for all games. [mode] and [primary] are Material's own; the other looks follow the app's theme.
  * [menuSize] scales all of the menu, [iconSize] and [iconTransparency] are the floating icon's; [changed]
- * hears of these three. In a patched game, whose files are its own, these three are the app's
- * installed as [app] (MenuSettingsProvider): read from it as the menu starts, and kept there when
- * changed, so they are the same in every game.
+ * hears of these three. In a patched game, whose files are its own, all but the open tab are the
+ * app's installed as [app] (MenuSettingsProvider): read from it as the menu starts, and kept there
+ * when changed, so they are the same in every game.
  */
 internal class MenuStyle(private val context: Context, private val app: String? = null) {
     private val prefs = prefs(context)
 
-    var look by mutableStateOf(MenuLook.entries.firstOrNull { it.name == prefs.getString("look", null) } ?: MenuLook.BLUR)
+    var look by mutableStateOf(MenuLook.entries.firstOrNull { it.name == prefs.getString(LOOK, null) } ?: MenuLook.BLUR)
         private set
-    var mode by mutableStateOf(prefs.getString("mode", null) ?: ThemeSetting.DARK)
+    var mode by mutableStateOf(prefs.getString(MODE, null) ?: ThemeSetting.DARK)
         private set
 
     /** 0: the phone's own color. */
-    var primary by mutableIntStateOf(prefs.getInt("primary", 0))
+    var primary by mutableIntStateOf(prefs.getInt(PRIMARY, 0))
         private set
     var tab by mutableStateOf(MenuTab.entries.firstOrNull { it.name == prefs.getString("tab", null) } ?: MenuTab.OVERVIEW)
         private set
@@ -66,7 +67,7 @@ internal class MenuStyle(private val context: Context, private val app: String? 
         show(setting, value)
         prefs.edit().putInt(setting.key, value).apply()
         changed?.invoke()
-        app?.let(::keepShared)
+        app?.let(::sendShared)
     }
 
     private fun show(setting: SizeSetting, value: Int) {
@@ -77,49 +78,43 @@ internal class MenuStyle(private val context: Context, private val app: String? 
         }
     }
 
-    private fun shown(setting: SizeSetting) = when (setting) {
-        MENU_SIZE -> menuSize
-        ICON_SIZE -> iconSize
-        else -> iconTransparency
-    }
-
     // Away from the main thread: the app's process may have to start first.
     private fun readShared(app: String) {
         val main = Handler(Looper.getMainLooper())
         Thread {
             val shared = runCatching { context.contentResolver.call(sharedUri(app), SHARED_READ, null, null) }.getOrNull() ?: return@Thread
             main.post {
-                val edit = prefs.edit()
-                for (setting in SIZES) {
-                    if (!shared.containsKey(setting.key)) continue
-                    val value = setting.fit(shared.getInt(setting.key))
-                    edit.putInt(setting.key, value)
-                    show(setting, value)
-                }
-                edit.apply()
+                keep(prefs, shared)
+                look = MenuLook.entries.firstOrNull { it.name == prefs.getString(LOOK, null) } ?: look
+                mode = prefs.getString(MODE, null) ?: mode
+                primary = prefs.getInt(PRIMARY, primary)
+                for (setting in SIZES) show(setting, stored(setting))
                 changed?.invoke()
             }
         }.start()
     }
 
-    private fun keepShared(app: String) {
-        val values = Bundle().apply { for (setting in SIZES) putInt(setting.key, shown(setting)) }
+    private fun sendShared(app: String) {
+        val values = shared(prefs)
         Thread { runCatching { context.contentResolver.call(sharedUri(app), SHARED_WRITE, null, values) } }.start()
     }
 
     fun choose(look: MenuLook) {
         this.look = look
-        prefs.edit().putString("look", look.name).apply()
+        prefs.edit().putString(LOOK, look.name).apply()
+        app?.let(::sendShared)
     }
 
     fun chooseMode(mode: String) {
         this.mode = mode
-        prefs.edit().putString("mode", mode).apply()
+        prefs.edit().putString(MODE, mode).apply()
+        app?.let(::sendShared)
     }
 
     fun choosePrimary(color: Int) {
         primary = color
-        prefs.edit().putInt("primary", color).apply()
+        prefs.edit().putInt(PRIMARY, color).apply()
+        app?.let(::sendShared)
     }
 
     fun open(tab: MenuTab) {
@@ -142,8 +137,32 @@ internal class MenuStyle(private val context: Context, private val app: String? 
         const val SHARED_READ = "read"
         const val SHARED_WRITE = "write"
 
+        private const val LOOK = "look"
+        private const val MODE = "mode"
+        private const val PRIMARY = "primary"
+
         /** Where the app installed as [app] keeps them for patched games. */
         fun sharedUri(app: String): Uri = Uri.parse("content://$app.menu")
+
+        /** What is the same in every game: the look, its theme and color, and the sizes. */
+        fun shared(prefs: SharedPreferences): Bundle = Bundle().apply {
+            prefs.getString(LOOK, null)?.let { putString(LOOK, it) }
+            prefs.getString(MODE, null)?.let { putString(MODE, it) }
+            if (prefs.contains(PRIMARY)) putInt(PRIMARY, prefs.getInt(PRIMARY, 0))
+            for (setting in SIZES) putInt(setting.key, setting.fit(prefs.getInt(setting.key, setting.default)))
+        }
+
+        /** Keeps those of [values] that are valid; the others stay as they are. */
+        fun keep(prefs: SharedPreferences, values: Bundle) {
+            val edit = prefs.edit()
+            values.getString(LOOK)?.takeIf { name -> MenuLook.entries.any { it.name == name } }?.let { edit.putString(LOOK, it) }
+            values.getString(MODE)?.takeIf { it in ThemeSetting.modes }?.let { edit.putString(MODE, it) }
+            if (values.containsKey(PRIMARY)) edit.putInt(PRIMARY, values.getInt(PRIMARY))
+            for (setting in SIZES) {
+                if (values.containsKey(setting.key)) edit.putInt(setting.key, setting.fit(values.getInt(setting.key)))
+            }
+            edit.apply()
+        }
 
         fun prefs(context: Context) = context.getSharedPreferences("game_menu", Context.MODE_PRIVATE)
     }

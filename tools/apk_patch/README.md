@@ -70,8 +70,8 @@ sources each run.
   (`assets/robian/menu.gz`), which is unpacked on the first start (about 50 MB).
 - Everything else stays at its byte offset. The old signature goes.
 
-Settings are kept for each game in its private files (`files/robian/config`). The sizes
-of the menu and of its icon are the same in every game: where the app is installed, the
+Settings are kept for each game in its private files (`files/robian/config`). The menu's
+look, theme and color, and the sizes of the menu and of its icon, are the same in every game: where the app is installed, the
 menu reads them from it and keeps a change there (`MenuSettingsProvider`).
 
 ## Limits
