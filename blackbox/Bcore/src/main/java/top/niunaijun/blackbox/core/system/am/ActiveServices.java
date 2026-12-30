@@ -38,10 +38,11 @@ public class ActiveServices {
     private final Map<IBinder, RunningServiceRecord> mRunningTokens = new HashMap<>();
     private final Map<IBinder, ConnectedServiceRecord> mConnectedServices = new HashMap<>();
 
-    public void startService(Intent intent, String resolvedType, boolean requireForeground, int userId) {
+    /** The service being started, or null when the virtual user has none for the intent. */
+    public ComponentName startService(Intent intent, String resolvedType, boolean requireForeground, int userId) {
         ResolveInfo resolveInfo = resolveService(intent, resolvedType, userId);
         if (resolveInfo == null)
-            return;
+            return null;
 
         ServiceInfo serviceInfo = resolveInfo.serviceInfo;
         ProcessRecord processRecord = BProcessManagerService.get().startProcessLocked(serviceInfo.packageName, serviceInfo.processName, userId, -1, Binder.getCallingPid());
@@ -63,6 +64,7 @@ public class ActiveServices {
                 }
             }
         }).start();
+        return new ComponentName(serviceInfo.packageName, serviceInfo.name);
     }
 
     public int stopService(Intent intent, String resolvedType, int userId) {
