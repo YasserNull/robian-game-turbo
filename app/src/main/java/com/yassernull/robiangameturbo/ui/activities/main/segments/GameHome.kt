@@ -59,7 +59,9 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.yassernull.robiangameturbo.R
+import com.yassernull.robiangameturbo.core.display.GameDisplay
 import com.yassernull.robiangameturbo.core.recorder.RecorderControl
+import com.yassernull.robiangameturbo.data.models.LaunchMode
 import com.yassernull.robiangameturbo.ui.activities.settings.recordLabel
 import com.yassernull.robiangameturbo.ui.components.CAN_BLUR
 import com.yassernull.robiangameturbo.ui.components.LocalBlurBackdrop
@@ -131,7 +133,7 @@ fun gameHome(
     modulePresent: Boolean,
     autoStart: (String) -> Boolean,
     onAutoStart: (String, Boolean) -> Unit,
-    onPlay: (game: String, virtual: Boolean) -> Unit,
+    onPlay: (game: String, mode: LaunchMode) -> Unit,
     onGameSettings: (String?) -> Unit,
     onAddGames: () -> Unit,
     onExit: () -> Unit,
@@ -178,11 +180,13 @@ fun gameHome(
         launchDialog(
             title = games.firstOrNull { it.packageName == game }?.label ?: game,
             modulePresent = canUseModule(game),
+            // A game added from an APK file is not on the phone: Android cannot open it either.
+            displayAvailable = remember(game) { GameDisplay.available() } && games.firstOrNull { it.packageName == game }?.onPhone != false,
             autoStart = remember(game) { autoStart(game) },
             onAutoStart = { onAutoStart(game, it) },
-            onOpen = { virtual ->
+            onOpen = { mode ->
                 choosing = null
-                startAnimated(game) { onPlay(game, virtual) }
+                startAnimated(game) { onPlay(game, mode) }
             },
             onDismiss = { choosing = null },
         )
@@ -265,7 +269,7 @@ fun gameHome(
                     gameCarousel(
                         games, tile, activePackage, starting, error, { entering }, { scroll = it }, { carouselArea = it }, onActiveChange,
                         // With the root module the installed game opens; without it, the virtual environment.
-                        onPlay = { game -> startAnimated(game) { onPlay(game, !canUseModule(game)) } },
+                        onPlay = { game -> startAnimated(game) { onPlay(game, if (canUseModule(game)) LaunchMode.ROOT else LaunchMode.VIRTUAL) } },
                         onChoosePlay = { choosing = it },
                         onGameSettings, onExit,
                     )

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -12,17 +13,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.yassernull.robiangameturbo.R
+import com.yassernull.robiangameturbo.data.models.LaunchMode
 import com.yassernull.robiangameturbo.ui.components.appDialog
 import com.yassernull.robiangameturbo.ui.components.switchRow
 
-/** Without the root module only the virtual environment can be chosen. */
+/**
+ * Without the root module the game cannot be opened as itself; without Shizuku (or below Android
+ * 14) not on a separate screen.
+ */
 @Composable
 internal fun launchDialog(
     title: String,
     modulePresent: Boolean,
+    displayAvailable: Boolean,
     autoStart: Boolean,
     onAutoStart: (Boolean) -> Unit,
-    onOpen: (virtual: Boolean) -> Unit,
+    onOpen: (LaunchMode) -> Unit,
     onDismiss: () -> Unit,
 ) {
     appDialog(
@@ -30,11 +36,21 @@ internal fun launchDialog(
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { onOpen(true) }, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = { onOpen(LaunchMode.VIRTUAL) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.launch_virtual))
                 }
-                FilledTonalButton(onClick = { onOpen(false) }, enabled = modulePresent, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = { onOpen(LaunchMode.ROOT) }, enabled = modulePresent, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.launch_root))
+                }
+                FilledTonalButton(onClick = { onOpen(LaunchMode.DISPLAY) }, enabled = displayAvailable, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.launch_display))
+                }
+                if (!displayAvailable) {
+                    Text(
+                        stringResource(R.string.launch_display_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 switchRow(
                     title = stringResource(R.string.launch_auto_start),

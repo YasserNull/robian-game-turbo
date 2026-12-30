@@ -253,6 +253,8 @@
     <string name="home_cannot_launch">تعذر فتح هذه اللعبة</string>
     <string name="launch_virtual">فتح في البيئة الافتراضية</string>
     <string name="launch_root">فتح اللعبة (Root)</string>
+    <string name="launch_display">فتح على شاشة منفصلة (Shizuku)</string>
+    <string name="launch_display_note">الشاشة المنفصلة تحتاج Shizuku شغالًا ومسموحًا للتطبيق، وأندرويد 14 أو أحدث.</string>
     <string name="launch_auto_start">تشغيل تلقائي (Root)</string>
     <string name="launch_auto_start_note">يطبق الإعدادات ويظهر القائمة من أي مكان تُفتح منه اللعبة.</string>
     <string name="more_options">خيارات أخرى</string>

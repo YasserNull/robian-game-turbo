@@ -42,12 +42,14 @@ import com.yassernull.robiangameturbo.core.recorder.RecorderConfig
 import com.yassernull.robiangameturbo.core.recorder.RecorderControl
 import com.yassernull.robiangameturbo.core.virtual.VirtualAppLauncher
 import com.yassernull.robiangameturbo.core.virtual.VirtualApps
+import com.yassernull.robiangameturbo.data.models.LaunchMode
 import com.yassernull.robiangameturbo.data.models.customDevicePropKeys
 import com.yassernull.robiangameturbo.data.models.loadCpuTuningOptions
 import com.yassernull.robiangameturbo.data.models.loadGpuConfigOptions
 import com.yassernull.robiangameturbo.data.models.loadScreenOptions
 import com.yassernull.robiangameturbo.services.overlay.applying
 import com.yassernull.robiangameturbo.services.showFloatingControlsFor
+import com.yassernull.robiangameturbo.ui.activities.displayGame.DisplayGameActivity
 import com.yassernull.robiangameturbo.ui.activities.frameGenTest.FrameGenTestActivity
 import com.yassernull.robiangameturbo.ui.activities.main.sections.cpuSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.deviceSettings
@@ -193,12 +195,18 @@ internal fun mainContent(
         activePackage?.let { writeCpuModelConfig(context, it, socModel, socManufacturer, cpuInfo) }
     }
 
-    /** Starts the game in the virtual environment, or on its own when [virtual] is false. */
-    fun launchGame(packageName: String, virtual: Boolean) {
+    /** Starts the game in the virtual environment, as itself (root module), or on a separate screen (Shizuku). */
+    fun launchGame(packageName: String, mode: LaunchMode) {
         virtualAppError = null
         // The engine reads the recorder's settings from the game's profile when the game starts.
         runCatching { RecorderConfig.sync(context, packageName) }
-        if (!virtual) {
+        if (mode == LaunchMode.DISPLAY) {
+            // The installed game on a screen of its own; the app shows it, through frame generation.
+            runCatching { context.startActivity(DisplayGameActivity.intent(context, packageName)) }
+                .onFailure { virtualAppError = it.message ?: it.javaClass.simpleName }
+            return
+        }
+        if (mode == LaunchMode.ROOT) {
             // The installed game itself; the root module applies its profile when it starts.
             val intent = context.packageManager.getLaunchIntentForPackage(packageName)
             if (intent == null) {

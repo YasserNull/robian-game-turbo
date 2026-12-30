@@ -253,6 +253,8 @@
     <string name="home_cannot_launch">This game can\'t be opened</string>
     <string name="launch_virtual">Open in virtual environment</string>
     <string name="launch_root">Open game (Root)</string>
+    <string name="launch_display">Open on a separate screen (Shizuku)</string>
+    <string name="launch_display_note">A separate screen needs Shizuku running with the app allowed, and Android 14 or later.</string>
     <string name="launch_auto_start">Auto start (Root)</string>
     <string name="launch_auto_start_note">Applies the settings and shows the menu wherever the game is opened from.</string>
     <string name="more_options">More options</string>
