@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.FileObserver
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import android.os.RemoteException
 import android.os.SystemClock
@@ -29,18 +30,22 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.yassernull.robiangameturbo.R
+import com.yassernull.robiangameturbo.core.display.DisplayFrameReport
 import com.yassernull.robiangameturbo.core.display.GameDisplay
 import com.yassernull.robiangameturbo.core.display.ScreenSize
 import com.yassernull.robiangameturbo.core.display.TouchMapper
 import com.yassernull.robiangameturbo.core.display.TouchScale
 import com.yassernull.robiangameturbo.core.display.screenSize
 import com.yassernull.robiangameturbo.core.display.viewOrientation
+import com.yassernull.robiangameturbo.core.files.GameFiles
 import com.yassernull.robiangameturbo.core.graphics.Upscaler
 import com.yassernull.robiangameturbo.core.managers.LocaleManager
 import com.yassernull.robiangameturbo.core.preferences.appConfigFile
 import com.yassernull.robiangameturbo.core.preferences.readAppConfig
 import com.yassernull.robiangameturbo.screen.TouchSensitivity
 import com.yassernull.robiangameturbo.services.GameDisplayCodes
+import com.yassernull.robiangameturbo.services.overlay.FloatingControls
+import com.yassernull.robiangameturbo.services.overlay.FloatingControlsOwner
 import top.niunaijun.blackbox.core.NativeCore
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -49,6 +54,10 @@ private const val TAG = "DisplayGame"
 
 // How long the view may wait, as it goes away, for the screen to stop drawing into the frames it shows.
 private const val STOP_WAIT_SECONDS = 3L
+
+// How often the floating menu follows the game and the frame counts are written.
+private const val MENU_REFRESH_MS = 500L
+private const val REPORT_EVERY = 2
 
 /**
  * Opens the game on a separate screen Shizuku makes and shows that screen here, through frame
@@ -77,6 +86,20 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var launched = false
     private var showing: Pair<Int, Int>? = null
     private var profileObserver: FileObserver? = null
+
+    // The floating menu, a window of this activity over the game; and the frame counts it reads.
+    private var controls: FloatingControls? = null
+    private var cpuTuned = false
+    private var refreshes = 0
+    private lateinit var frameReport: DisplayFrameReport
+    private val menuRefresher = object : Runnable {
+        override fun run() {
+            val shown = controls ?: return
+            if (++refreshes % REPORT_EVERY == 0) frameReport.write(NativeCore.getDisplayGameStats())
+            shown.refresh(SystemClock.elapsedRealtime())
+            if (controls != null) main.postDelayed(this, MENU_REFRESH_MS)
+        }
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleManager.wrap(newBase))
@@ -116,11 +139,60 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
         })
         val phone = (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(Display.DEFAULT_DISPLAY)
         NativeCore.setVirtualDisplayMaxRefreshRate(phone?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f)
+        frameReport = DisplayFrameReport(this, game)
         applyProfile()
         followProfile()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // The menu's windows hang on this activity's window, which has its token once it is attached.
+        window.decorView.post { showMenu() }
+    }
+
+    override fun onPause() {
+        hideMenu()
+        super.onPause()
+    }
+
+    private fun showMenu() {
+        if (controls != null || isFinishing) return
+        val token = window.decorView.windowToken ?: return
+        controls = FloatingControls(this, MenuOwner(token)).also {
+            // The game's CPU settings, once (they need root and change the phone, not the game).
+            if (!cpuTuned) it.tuneCpu()
+            cpuTuned = true
+        }
+        main.post(menuRefresher)
+    }
+
+    private fun hideMenu() {
+        main.removeCallbacks(menuRefresher)
+        controls?.close()
+        controls = null
+    }
+
+    /** The floating menu as a window of this activity: no permission to draw over other apps needed. */
+    private inner class MenuOwner(override val windowToken: IBinder) : FloatingControlsOwner {
+        override val windowType = WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL
+        override val game: String get() = this@DisplayGameActivity.game
+        override val virtualMode = false
+        override val patched = false
+        override val displayMode = true
+
+        override fun translated(context: Context): Context = LocaleManager.wrap(context)
+
+        override fun sessionLog() = ""
+
+        // Nothing runs inside the game, so it has no switches or logs of its own.
+        override fun gameFiles(): GameFiles? = null
+
+        override fun failed() = hideMenu()
+    }
+
     override fun onDestroy() {
+        hideMenu()
+        if (::frameReport.isInitialized) frameReport.remove()
         profileObserver?.stopWatching()
         if (::game.isInitialized && game.isNotEmpty()) {
             worker.execute {
