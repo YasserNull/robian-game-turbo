@@ -1,8 +1,10 @@
 // The home screen and the settings of the game chosen on it
 package com.yassernull.robiangameturbo.ui.activities.main.segments
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -149,6 +151,7 @@ internal fun mainContent(
         runCatching { context.contentResolver.takePersistableUriPermission(uri, access) }
             .onSuccess { activePackage?.let { writeAppConfig(context, it, mapOf(RecorderSettings.FOLDER_KEY to uri.toString())) } }
     }
+    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val apps = installedApps.orEmpty()
     val gpuConfigOptions = remember { loadGpuConfigOptions(context) }
     val activeApp = apps.firstOrNull { it.packageName == activePackage && it.packageName in selected }
@@ -424,6 +427,11 @@ internal fun mainContent(
                                 onRenamed = onDone
                             },
                             onPickFolder = { recordingFolderPicker.launch(null) },
+                            onMicrophone = {
+                                if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                    microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
                         )
 
                         // The session logs are below, outside the lock: the selected game's, or every game's with none.

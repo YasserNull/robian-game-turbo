@@ -36,7 +36,8 @@ private const val CUSTOM = "Custom"
  * The screen recorder: on or off, then what a recording takes, its frame blending, its sound,
  * where it is saved and how it is started. The same in a game's settings and in the in-game menu.
  * [askText] asks for a value typed in; [onPickFolder] is null where no folder can be picked (the
- * in-game menu, a window of its own).
+ * in-game menu, a window of its own), and [onMicrophone], called when the microphone is chosen, asks
+ * for its permission where that can be asked.
  */
 @Composable
 fun recorderSettings(
@@ -45,6 +46,7 @@ fun recorderSettings(
     onSettingChange: (String, String) -> Unit,
     askText: (title: String, current: String, onDone: (String) -> Unit) -> Unit,
     onPickFolder: (() -> Unit)? = null,
+    onMicrophone: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val on = RecorderSettings.enabled(values)
@@ -72,7 +74,10 @@ fun recorderSettings(
         Column(Modifier.fillMaxWidth()) {
             captureSettings(values, codec, codecs, screenWidth, screenHeight, enabled, onSettingChange, askText, ::saveSize)
             blendingSettings(values, enabled, onSettingChange, askText)
-            soundSettings(values, enabled, onSettingChange)
+            soundSettings(values, enabled) { key, value ->
+                onSettingChange(key, value)
+                if (key == RecorderSettings.AUDIO_KEY && (value == RecorderSettings.MIC || value == RecorderSettings.BOTH)) onMicrophone?.invoke()
+            }
             savingSettings(values, enabled, onSettingChange, askText, onPickFolder)
             heading(stringResource(R.string.recorder_controls))
             val countdown = RecorderSettings.countdownSeconds(values[RecorderSettings.COUNTDOWN_KEY]).toString()
