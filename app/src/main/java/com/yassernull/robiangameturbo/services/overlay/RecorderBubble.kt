@@ -19,17 +19,20 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.recorder.RecorderControl
+import com.yassernull.robiangameturbo.ui.menu.MenuStyle
 import kotlin.math.abs
 
 /**
  * Only controls the recording: a tap shows pause, mute and stop around it, as the game's icon does,
- * and it has no menu. It takes the place where the game's icon was left. [update] shows or removes
+ * and it has no menu. It takes the place where the game's icon was left, and its size and
+ * transparency (MenuStyle). [update] shows or removes
  * it as the recording and the game icons ([GameIcons]) change.
  */
 internal class RecorderBubble(context: Context) : ContextWrapper(context) {
     private val window = getSystemService(WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
-    private val size = dp(BUBBLE_SIZE_DP)
+    private var size = dp(MenuStyle.ICON_SIZE.default)
+    private var closedAlpha = 1f
 
     @Suppress("DEPRECATION")
     private val params = WindowManager.LayoutParams(
@@ -52,14 +55,13 @@ internal class RecorderBubble(context: Context) : ContextWrapper(context) {
         }
         clipToOutline = true
         elevation = dp(6).toFloat()
-        alpha = CLOSED_ALPHA
         setOnTouchListener(DragListener())
     }
     private var attached = false
     private var animator: ValueAnimator? = null
 
     // A tap on the icon while they are out puts them away.
-    private val buttons = RecordingButtons(this, LocalRecording(this), window, params.type, null, size, onIconTap = { showButtons() }, onHidden = { goHome() })
+    private val buttons = RecordingButtons(this, LocalRecording(this), window, params.type, null, iconSize = { size }, onIconTap = { showButtons() }, onHidden = { goHome() })
 
     // The icon moved in from an edge so that the buttons fit: they come once it is there.
     private var showButtonsLater: Runnable? = null
@@ -75,10 +77,16 @@ internal class RecorderBubble(context: Context) : ContextWrapper(context) {
     private fun show() {
         if (attached) return
         animator?.cancel()
+        // As the menu's settings have them now.
+        val style = MenuStyle(this)
+        size = dp(style.iconSize)
+        closedAlpha = 1f - style.iconTransparency / 100f
+        params.width = size
+        params.height = size
         val (x, y) = IconHome.read(this, places())
         params.x = x
         params.y = y
-        icon.alpha = CLOSED_ALPHA
+        icon.alpha = closedAlpha
         runCatching { window.addView(icon, params) }
             .onSuccess { attached = true }
             .onFailure { Log.e(TAG, "Could not show the recorder's icon", it) }
@@ -122,7 +130,7 @@ internal class RecorderBubble(context: Context) : ContextWrapper(context) {
         if (!attached) return
         val (x, y) = IconHome.read(this, places())
         moveTo(x, y)
-        fade(CLOSED_ALPHA)
+        fade(closedAlpha)
     }
 
     private fun moveTo(x: Int, y: Int) {
@@ -187,7 +195,7 @@ internal class RecorderBubble(context: Context) : ContextWrapper(context) {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (moved) IconHome.save(this@RecorderBubble, places(), params.x, params.y)
-                    if (!moved && event.action == MotionEvent.ACTION_UP) showButtons() else fade(CLOSED_ALPHA)
+                    if (!moved && event.action == MotionEvent.ACTION_UP) showButtons() else fade(closedAlpha)
                 }
             }
             return true
@@ -196,9 +204,7 @@ internal class RecorderBubble(context: Context) : ContextWrapper(context) {
 
     private companion object {
         const val TAG = "RecorderBubble"
-        const val BUBBLE_SIZE_DP = 48
         const val EDGE_GAP_DP = 8
         const val SNAP_MS = 220L
-        const val CLOSED_ALPHA = .9f
     }
 }

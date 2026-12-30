@@ -37,7 +37,7 @@ internal class RecordingButtons(
     private val window: WindowManager,
     private val type: Int,
     private val token: IBinder?,
-    private val iconSize: Int,
+    private val iconSize: () -> Int,
     private val onIconTap: () -> Unit,
     private val onHidden: () -> Unit,
 ) {
@@ -64,7 +64,7 @@ internal class RecordingButtons(
         val root = FrameLayout(context).apply {
             // A tap on the icon is the icon's; one between the buttons, or outside them, puts them away.
             setOnTouchListener { _, event ->
-                val onIcon = hypot(event.x - half.toDouble(), event.y - half.toDouble()) <= iconSize / 2.0
+                val onIcon = hypot(event.x - half.toDouble(), event.y - half.toDouble()) <= iconSize() / 2.0
                 when (event.action) {
                     MotionEvent.ACTION_OUTSIDE -> hide()
                     MotionEvent.ACTION_UP -> if (onIcon) onIconTap() else hide()
@@ -152,10 +152,11 @@ internal class RecordingButtons(
         // Twice: the arc turns with the side of the screen the icon is on, which a move can change.
         repeat(2) {
             val toward = diagonal(x, y, screenWidth, screenHeight)
-            var left = x - iconSize / 2
-            var top = y - iconSize / 2
-            var right = x + iconSize / 2
-            var bottom = y + iconSize / 2
+            val icon = iconSize()
+            var left = x - icon / 2
+            var top = y - icon / 2
+            var right = x + icon / 2
+            var bottom = y + icon / 2
             for (index in 0 until BUTTONS) {
                 val angle = toward + Math.toRadians(SPREAD_DEGREES * (index - (BUTTONS - 1) / 2.0))
                 val buttonX = (x + radius * cos(angle)).toInt()

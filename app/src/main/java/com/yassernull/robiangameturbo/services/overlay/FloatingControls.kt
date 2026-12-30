@@ -86,10 +86,13 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
     private val menu by lazy { Menu() }
 
     // While a recording runs: a tap shows its buttons, two quick taps open the menu (in the game).
+    // For all games: the menu's look and size, the icon's size and transparency. Before init, which reads it.
+    private val menuStyle by lazy { MenuStyle(applicationContext).also { it.changed = ::styleChanged } }
+
     // The recording the icon controls.
     private val recording: RecordingLink = owner.recording ?: LocalRecording(this)
     private val recordingButtons by lazy {
-        RecordingButtons(this, recording, window, owner.windowType, owner.windowToken, dp(BUBBLE_SIZE_DP), onIconTap = { recordingTap() }, onHidden = { recordingButtonsGone() })
+        RecordingButtons(this, recording, window, owner.windowType, owner.windowToken, iconSize = ::iconSize, onIconTap = { recordingTap() }, onHidden = { recordingButtonsGone() })
     }
     private val singleTap = Runnable { showRecordingButtons() }
     private var tapWaiting = false
@@ -106,8 +109,8 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         val type = owner.windowType
         // FLAG_LAYOUT_NO_LIMITS lets the icon sit partly outside the screen.
         bubbleParams = WindowManager.LayoutParams(
-            dp(BUBBLE_SIZE_DP),
-            dp(BUBBLE_SIZE_DP),
+            iconSize(),
+            iconSize(),
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
@@ -126,7 +129,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             clipToOutline = true
             elevation = dp(6).toFloat()
             setOnTouchListener(DragListener())
-            alpha = CLOSED_ALPHA
+            alpha = closedAlpha()
         }
         panelParams = WindowManager.LayoutParams(dp(312), WindowManager.LayoutParams.WRAP_CONTENT, type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -306,7 +309,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             return
         }
         val screen = window.wholeScreen(owner.windowToken)
-        val size = dp(BUBBLE_SIZE_DP)
+        val size = iconSize()
         val (homeX, homeY) = iconHome()
         // Where the buttons fit, worked out first: an icon at an edge moves in, then they come out.
         val (centerX, centerY) = recordingButtons.place(homeX + size / 2, homeY + size / 2, screen.width, screen.height)
@@ -353,7 +356,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         panelLifecycleOwner = null
     }
 
-    private fun places() = window.wholeScreen(owner.windowToken).let { IconPlaces(it.width, it.height, dp(BUBBLE_SIZE_DP), dp(EDGE_GAP_DP)) }
+    private fun places() = window.wholeScreen(owner.windowToken).let { IconPlaces(it.width, it.height, iconSize(), dp(EDGE_GAP_DP)) }
 
     private fun saveIconHome() = IconHome.save(this, places(), bubbleParams.x, bubbleParams.y)
 
@@ -380,7 +383,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
     private fun returnIcon() {
         val (x, y) = iconHome()
         moveIconTo(x, y)
-        fadeIcon(CLOSED_ALPHA, animate = true)
+        fadeIcon(closedAlpha(), animate = true)
     }
 
     private fun moveIconTo(x: Int, y: Int) {
@@ -459,7 +462,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
 
     private fun cancelPicture() {
         // A tap that will no longer open the menu: the icon fades again.
-        if (pictureWait.opening) fadeIcon(CLOSED_ALPHA, animate = false)
+        if (pictureWait.opening) fadeIcon(closedAlpha(), animate = false)
         pictureWait.cancel()
         closePictureRequest()
     }
@@ -566,15 +569,29 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         if (written.any { it in CpuTuning.KEYS }) tuneCpu()
     }
 
-    private val menuStyle by lazy { MenuStyle(applicationContext).also { it.changed = ::styleChanged } }
 
-    // A size changed in the menu's settings: the open menu's window follows at once.
+    private fun iconSize() = dp(menuStyle.iconSize)
+
+    // How much of the icon shows while it is left alone.
+    private fun closedAlpha() = 1f - menuStyle.iconTransparency / 100f
+
+    // A size changed in the menu's settings: the icon and the open menu's window follow at once.
     private fun styleChanged() {
-        val panelWindow = panel?.window ?: return
+        bubbleAnimator?.cancel()
+        bubbleParams.width = iconSize()
+        bubbleParams.height = iconSize()
+        val panelWindow = panel?.window
+        if (panelWindow == null) {
+            putIconHome()
+            applyIconPosition()
+            fadeIcon(closedAlpha(), animate = true)
+            return
+        }
         sizePanelParams()
         positionPanelParams()
         applyPanelPosition(panelWindow)
-        moveIconForMenu()
+        putIconForMenu()
+        applyIconPosition()
     }
 
     /** What the menu shows and changes. */
@@ -712,10 +729,8 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         const val PICTURE_BLUR_RADIUS = 4
         const val STATS_INTERVAL_MS = 1_000L
         const val GRAPH_INTERVAL_MS = 1_000L
-        const val BUBBLE_SIZE_DP = 48
         const val EDGE_GAP_DP = 8
         const val BUBBLE_SNAP_MS = 220L
-        const val CLOSED_ALPHA = .9f
         const val DOUBLE_TAP_MS = 280L
 
         const val CONFIG_DEBOUNCE_MS = 100L
