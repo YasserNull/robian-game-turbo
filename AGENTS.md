@@ -123,7 +123,9 @@ Version catalog at `gradle/libs.versions.toml` — always add new deps there.
 - Screen recorder: `engine/recorder/` (see its README) and `core/recorder/`. In game-frames mode the engine records
   what the presenter shows, so `VIRTUAL_RECORDER` routes game windows through it (a game restart), and
   `VIRTUAL_RECORDER_SESSION` starts and stops a recording; in screen mode the app records through Android's screen
-  capture and the engine does nothing. Settings only the app reads are `appOnly` in `SettingsContractTest`.
+  capture and the engine does nothing. Its settings are the app's (`RecorderConfig`, in the app settings, never in a
+  game's settings or the in-game menu), copied into the game profiles for the engine. Settings only the app reads are
+  `appOnly` in `SettingsContractTest`.
 
 ## Git
 

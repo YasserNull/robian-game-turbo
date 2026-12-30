@@ -3,7 +3,8 @@
 The app's own recorder, in two modes (`VIRTUAL_RECORDER_MODE`): every frame of the game, which
 this folder records, or the whole screen, which the app records itself through Android's screen
 capture (`core/recorder/ScreenRecorder.kt`) at the display's rate, with the floating menu and other
-apps in it. The engine does nothing in the second mode.
+apps in it. The engine does nothing in the second mode, and the second mode is what is recorded
+anywhere the engine cannot: outside a game, and in a patched game, whose profile is in its own data.
 
 In the first mode the recorder takes every frame the presenter shows, the generated
 ones too, so a recording at 240 or 300 fps keeps them all. Frame blending down to
@@ -37,7 +38,7 @@ stops, where it has as long as it needs.
 
 ## Pause and mute
 
-`VIRTUAL_RECORDER_PAUSED` and `VIRTUAL_RECORDER_MUTE_GAME` are written by the app's controls (menu,
+`VIRTUAL_RECORDER_PAUSED` and `VIRTUAL_RECORDER_MUTE_GAME` are written by the app's controls (the
 notification, the buttons around the floating icon). A recording's clock (`timeline.h`) leaves the
 paused time out: no frame or sound is taken then, and what follows moves back by it. The pauses go
 into `meta` as `pause=fromUs toUs` lines, which the app cuts from the microphone and the front
@@ -49,24 +50,29 @@ camera, recorded beside it on the phone's own clock.
   it, and no line keeps what runs. An id older than 15 s is never started, so an
   old profile cannot start one when a game opens again.
 - Recordings go to `recordings/<id>/` beside the profile folder: the app's files
-  in the virtual environment, the game's `files/robian/` when patched, and
-  `/data/user/<u>/<package>/files/robian/recordings` in the module, which the app
-  copies out as root and deletes.
+  in the virtual environment, and `/data/user/<u>/<package>/files/robian/recordings`
+  in the module, which the app copies out as root and deletes.
 - `meta` holds the start time, size, frame counts and one `part=` line per part;
   `done` appears once the files are closed.
 
 ## In the app
 
-`core/recorder/`: `RecorderSettings` (keys and options), `RecorderControl`
-(start, stop, pause, mute, countdown, limits, leaving the game), `RecordingFinisher`
-(sound, `FrameBlender`, `PictureInPicture` for the front camera, `mergeTracks`,
-`RecordingOutput` to the chosen folder or Movies), run by `RecordingService` for the
-virtual environment and the module, and inside a patched game. `RecordingService`
-keeps the recording's notification with its controls (a live update on Android 16),
+`core/recorder/`: `RecorderSettings` (keys and options), `RecorderConfig` (the settings,
+one set for the whole app in `files/recorder/settings.properties`, set in the app's
+settings; what the engine reads is copied into every game's profile, and into a game's
+again before it starts), `RecorderControl` (start, stop, pause, mute, countdown, limits,
+leaving the game), `RecordingFinisher` (sound, `FrameBlender`, `PictureInPicture` for the
+front camera, `mergeTracks`, `RecordingOutput` to the chosen folder or Movies), run by
+`RecordingService`. A recording starts from the app's settings, the home screen's
+button, the Quick Settings tile (`ScreenRecorderTileService`, always active, with the app
+open or not) and stops from them or the notification. `RecordingService` keeps the
+recording's notification with its controls and its time (a live update on Android 16),
 and a list of recordings to save (`files/recordings-to-save`), so one whose saving was
-cut off is saved the next time the app opens. `ScreenRecorderTileService` is the Quick
-Settings tile. While a recording runs the floating icon stays over other apps: a tap
-shows pause, mute and stop around it, two quick taps open the menu in the game.
+cut off is saved the next time the app opens. For the whole screen, Android's answer
+goes to the service at once, while its question is still in front: a foreground start
+later, from the background, could be refused. While a recording runs the floating icon
+stays over other apps: a tap shows pause, mute and stop around it, two quick taps open
+the menu in the game.
 
 `FrameBlender` makes each output frame the average of the frames shown in its
 shutter window, weighted by how long each was on screen, in linear light where
