@@ -202,6 +202,9 @@ public final class GuestDiagnostics {
     }
 
     public static synchronized void event(String stage, String message, Throwable error) {
+        // A session bundle holds the journals of the processes it started. Play services may
+        // already be running, so its bind steps also go to logcat, which the bundle always has.
+        if (stage.startsWith("SERVICE_")) android.util.Log.i("BindTrace", stage + " " + message);
         if (journal == null || writing) return;
         writing = true;
         try {

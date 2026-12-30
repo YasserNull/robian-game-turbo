@@ -1542,12 +1542,21 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
                     + ", lifetime " + ((now - mCreationTime) / 1000.0);
         }
 
+        // The steps of a request to an authenticator, which otherwise leaves no trace when it
+        // never answers. Never logs names, tokens or the contents of a result.
+        private void trace(String step) {
+            Log.i("BindTrace", "account session " + Integer.toHexString(hashCode()) + " "
+                    + mAccountType + ": " + step);
+        }
+
         void bind() {
+            trace("binding the authenticator");
             if (Log.isLoggable(TAG, Log.VERBOSE)) {
                 Log.v(TAG, "initiating bind to authenticator type " + mAccountType);
             }
             if (!bindToAuthenticator(mAccountType)) {
                 Log.d(TAG, "bind attempt failed for " + toDebugString());
+                trace("bind failed");
                 onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, "bind failure");
             }
         }
@@ -1572,6 +1581,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         public void onServiceConnected(ComponentName name, IBinder service) {
             mAuthenticator = IAccountAuthenticator.Stub.asInterface(service);
             try {
+                trace("authenticator connected, sending the request");
                 run();
             } catch (RemoteException e) {
                 onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION,
@@ -1617,6 +1627,10 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         public void onResult(Bundle result) {
             mNumResults++;
             Intent intent = null;
+            Intent screen = result == null ? null : result.getParcelable(AccountManager.KEY_INTENT);
+            trace(result == null ? "answered with nothing" : "answered, screen="
+                    + (screen == null ? "none" : String.valueOf(screen.getComponent()))
+                    + " error=" + result.getInt(AccountManager.KEY_ERROR_CODE, 0));
             if (result != null) {
                 boolean isSuccessfulConfirmCreds = result.getBoolean(
                         AccountManager.KEY_BOOLEAN_RESULT, false);
@@ -1715,6 +1729,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         @Override
         public void onError(int errorCode, String errorMessage) {
             mNumErrors++;
+            trace("error " + errorCode);
             IAccountManagerResponse response = getResponseAndClose();
             if (response != null) {
                 if (Log.isLoggable(TAG, Log.VERBOSE)) {
