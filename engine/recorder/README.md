@@ -21,8 +21,10 @@ stops, where it has as long as it needs.
   part loop (`framegen/output.cpp`, `framegen/show.cpp`). The window is chosen
   when the game makes its surface, so turning the recorder on needs a game restart.
 - **Copy.** Each shown frame is blitted on the GPU into one of six
-  `AHardwareBuffer`s, with a fence; nothing waits on the CPU. A full ring drops
-  the frame and counts it (`frames_dropped`).
+  `AHardwareBuffer`s, with a fence. The game never waits for the encoder, on
+  the CPU or on the GPU: a buffer the encoder still reads is skipped (its fence
+  is only polled), and with none free the frame is dropped and counted
+  (`frames_dropped`).
 - **Encode.** A thread with its own EGL context draws the copies into the
   `AMediaCodec` input surface with their presentation time. Above the encoder's
   limit (`VIRTUAL_RECORDER_ENCODE_LIMIT`, set by the app from the codec's

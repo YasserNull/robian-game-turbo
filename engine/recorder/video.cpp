@@ -5,6 +5,7 @@
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
 #include <android/log.h>
+#include <poll.h>
 #include <unistd.h>
 #include <algorithm>
 #include <cmath>
@@ -72,9 +73,10 @@ const Egl& egl() {
 }
 
 // A fence of the GPU work submitted so far in the current context, as a file
-// descriptor another context can wait on; -1 without native fences (the work
-// is then finished before this returns).
-int fenceNow(EGLDisplay display) {
+// descriptor another context can wait on; -1 without native fences. Without
+// them the work is finished before this returns, unless |finish| is false: the
+// game's own thread never waits for its GPU (the copy can then show torn).
+int fenceNow(EGLDisplay display, bool finish = true) {
     const Egl& e = egl();
     if (e.fences) {
         EGLSyncKHR sync = e.createSync(display, EGL_SYNC_NATIVE_FENCE_ANDROID, nullptr);
@@ -85,8 +87,15 @@ int fenceNow(EGLDisplay display) {
             if (fd >= 0) return fd;
         }
     }
-    glFinish();
+    if (finish) glFinish(); else glFlush();
     return -1;
+}
+
+// The GPU work behind |fd| is done, asked without waiting; true for no fence.
+bool signaled(int fd) {
+    if (fd < 0) return true;
+    pollfd entry{fd, POLLIN, 0};
+    return poll(&entry, 1, 0) > 0;
 }
 
 // Makes the current context's GPU work wait for |fd| (taken over).
@@ -271,10 +280,15 @@ void Video::capture(EGLDisplay display, EGLSurface surface, EGLContext context, 
     int index = -1;
     for (int i = 0; i < kSlots; ++i) {
         int expected = Free;
-        if (slots_[i].state.compare_exchange_strong(expected, Filling)) {
-            index = i;
-            break;
+        if (!slots_[i].state.compare_exchange_strong(expected, Filling)) continue;
+        // A buffer the encoder's GPU work still reads is left for later: the game's GPU
+        // queue does not wait on the encoder either.
+        if (!signaled(slots_[i].releaseFence)) {
+            slots_[i].state = Free;
+            continue;
         }
+        index = i;
+        break;
     }
     if (index < 0) {
         // The encoder is behind: the frame is left out, the game never waits.
@@ -318,8 +332,8 @@ void Video::capture(EGLDisplay display, EGLSurface surface, EGLContext context, 
         slot.state = Free;
         return;
     }
-    // The encoder thread may still read the buffer: the copy waits for it on the GPU.
-    waitFence(display, slot.releaseFence);
+    // Already done (above): closed without a wait.
+    if (slot.releaseFence >= 0) close(slot.releaseFence);
     slot.releaseFence = -1;
     GLint read = 0, drawn = 0;
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
@@ -333,7 +347,7 @@ void Video::capture(EGLDisplay display, EGLSurface surface, EGLContext context, 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(drawn));
     if (scissor) glEnable(GL_SCISSOR_TEST);
     (void)surface;
-    slot.acquireFence = fenceNow(display);
+    slot.acquireFence = fenceNow(display, false);
     slot.ptsNs = std::max<int64_t>(0, timeline_->at(dueNs));
     slot.state = Queued;
     {
