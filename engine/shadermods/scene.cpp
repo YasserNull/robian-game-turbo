@@ -1,5 +1,6 @@
 #include "scene.h"
 #include "drawing.h"
+#include "journal.h"
 #include "passes.h"
 #include "shadows.h"
 #include "shadermods.h"
@@ -287,10 +288,15 @@ void resetFor(Scene& scene, EGLContext context) {
     scene.was = was;
     scene.frame = frame;
     std::copy(time.begin(), time.end(), scene.time);
-    if (!version3()) return;
+    if (!version3()) {
+        journal::once("scene: a context of OpenGL ES 2: no picture of the world in it");
+        return;
+    }
     // The last units: games count from the first.
     scene.firstUnit = integer(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS) - kUnits;
     scene.usable = scene.firstUnit > 0;
+    journal::once("scene: a context with %d texture units%s", scene.firstUnit + kUnits,
+                  scene.usable ? "" : ", too few for the picture of the world");
 }
 
 // What the uniforms <name> are now, in the program that drew last and has them.
@@ -542,12 +548,20 @@ void take() {
     gl().getIntegerv(GL_VIEWPORT, viewport);
     const GLint width = viewport[2], height = viewport[3];
     // Part of a framebuffer is a split screen or a map in a corner.
-    if (viewport[0] || viewport[1] || width < 16 || height < 16) return;
+    if (viewport[0] || viewport[1] || width < 16 || height < 16) {
+        journal::count(journal::Count::NotWhole);
+        journal::once("scene: left out, the viewport is %d %d %dx%d", viewport[0], viewport[1], width, height);
+        return;
+    }
     // A mirror or a map with its own, smaller camera: not while the large one is drawn.
     const bool known = scene.color && scene.depth;
     if (known && scene.frame - scene.taken < 30 &&
-        (long long)width * height * 10 < (long long)scene.width * scene.height * 8)
+        (long long)width * height * 10 < (long long)scene.width * scene.height * 8) {
+        journal::count(journal::Count::SmallerCamera);
+        journal::once("scene: left out, %dx%d is smaller than the world's %dx%d", width, height, scene.width,
+                      scene.height);
         return;
+    }
     // Something of the interface drawn as the world is, a present or a map, after the world and with a camera of its
     // own. In place of the world it would leave nothing to mirror and no shadows.
     if (known && scene.frame - scene.taken < 30 &&
@@ -557,6 +571,7 @@ void take() {
             log(ANDROID_LOG_INFO, "scene: leaves out a small picture after the world's (%d uses, not %.0f)", uses,
                 scene.usesTaken);
         scene.toldSmall = true;
+        journal::count(journal::Count::SmallPicture);
         return;
     }
 
@@ -611,6 +626,9 @@ void take() {
         scene.taken = scene.frame;
         scene.usesTaken = float(uses);
         scene.fresh = true;
+        journal::count(journal::Count::Pictures);
+        journal::once("scene: a picture of %dx%d is taken; its camera is %s", width, height,
+                      scene.place[3] > 0 ? "known" : "unknown: no shader that draws in it says //robian-camera");
         drawSunMap(scene, drew.front().first, drew.front().second);
         if (scene.sunMap.points) {
             gl().activeTexture(GLenum(GL_TEXTURE0 + scene.firstUnit + kSunMap));
@@ -785,6 +803,17 @@ void linked(Program program, const std::string& source) {
     info.reads =
         info.ready.scene() || !info.last.empty() || !info.matrix.empty() || source.find(kWorld) != std::string::npos;
     info.gets = info.reads || info.ready.time >= 0 || !info.pictures.empty() || !info.caster.matrix.empty();
+    if (journal::on()) {
+        std::string has = info.ends ? ", ends the world" : "";
+        for (int i = 0; i < kUnits; ++i)
+            if (info.ready.samplers[i] >= 0) has += std::string(", reads ") + kSamplers[i];
+        if (!info.matrix.empty()) has += ", says where the camera is";
+        if (info.sun >= 0) has += ", says where the sun is";
+        if (!info.caster.matrix.empty()) has += ", casts shadows";
+        if (!info.pictures.empty()) has += ", reads textures or passes of a mod";
+        journal::detail("program %u, changed by mods: %s", program,
+                        has.empty() ? "nothing of the scene" : has.c_str() + 2);
+    }
     std::lock_guard<std::mutex> lock(gMutex);
     if (info.ends || info.gets)
         gInfos[program] = std::move(info);
@@ -875,15 +904,27 @@ void binding(unsigned framebuffer) {
     if (GLuint(now) != framebuffer) leaving();
 }
 bool beginCast() {
+    using journal::Count;
     Scene& scene = tScene;
-    if (scene.casting.matrix.empty() || !scene.usable || !ready() || gl().currentContext() != scene.context)
+    journal::count(Count::Draws);
+    if (scene.casting.matrix.empty()) return false;
+    journal::count(Count::CasterDraws);
+    if (!scene.usable || !ready() || gl().currentContext() != scene.context) {
+        journal::count(Count::NoPicture);
         return false;
+    }
     // Nothing reads them: a setting turned them off.
-    if (long(scene.frame) - scene.asked > 2) return false;
+    if (long(scene.frame) - scene.asked > 2) {
+        journal::count(Count::NobodyReads);
+        return false;
+    }
     const Own own;
     // The first of a frame lays the map out, around the camera of the picture before.
     if (scene.shadows.frame != scene.frame) {
-        if (!(scene.place[3] > 0)) return false;
+        if (!(scene.place[3] > 0)) {
+            journal::count(Count::NoCamera);
+            return false;
+        }
         shadows::View view;
         for (int i = 0; i < 3; ++i) {
             view.eye[i] = scene.place[i];
@@ -894,14 +935,20 @@ bool beginCast() {
             std::lock_guard<std::mutex> lock(gMutex);
             if (gDay.on) std::copy(gDay.light, gDay.light + 3, view.sun);
         }
-        if (!shadows::begin(scene.shadows, scene.firstUnit + kShadows, view, scene.casting.reach, scene.frame))
+        if (!shadows::begin(scene.shadows, scene.firstUnit + kShadows, view, scene.casting.reach, scene.frame)) {
+            journal::count(Count::NoSun);
+            journal::once("shadows: no map from the sun %.1f %.1f %.1f", view.sun[0], view.sun[1], view.sun[2]);
             return false;
+        }
         if (!scene.shadows.told)
             log(ANDROID_LOG_INFO, "shadows: drawn from the sun, %.0f metres around", scene.casting.reach);
         scene.shadows.told = true;
     }
     tOnto.emplace(scene.shadows, scene.casting);
-    if (*tOnto) return true;
+    if (*tOnto) {
+        journal::count(Count::Cast);
+        return true;
+    }
     tOnto.reset();
     return false;
 }
@@ -912,6 +959,21 @@ void endCast() {
 unsigned frames() { return tScene.frame; }
 void bindPicturesAgain() {
     if (!tScene.pictures.empty() && ready() && gl().currentContext() == tScene.context) bindPictures();
+}
+
+void report() {
+    const Scene& scene = tScene;
+    std::lock_guard<std::mutex> lock(gMutex);
+    journal::detail("now: %zu programs know the scene; the picture is %s; camera %s; map of the sun %s; shadows %s",
+                    gInfos.size(), scene.fresh ? "there" : "not there", scene.place[3] > 0 ? "known" : "unknown",
+                    scene.sunMap.matrix[15] != 0 ? "made" : "not made",
+                    scene.asked >= 0 && long(scene.frame) - scene.asked <= 2 ? "read by a shader" : "read by nothing");
+    if (gDay.on)
+        journal::detail("now: hour %.1f, the light comes from %.2f %.2f %.2f (%s)", gDay.hour, gDay.light[0],
+                        gDay.light[1], gDay.light[2], gDay.light[3] > 0 ? "sun" : "moon");
+    else
+        journal::detail("now: no day of a mod: the sun is the game's own %.2f %.2f %.2f", scene.sunWay[0],
+                        scene.sunWay[1], scene.sunWay[2]);
 }
 
 void frameEnd() {

@@ -6,6 +6,9 @@ internal object ShaderSettings {
     /** The game saves every shader it loads, from its next start (engine/shaderdump). */
     const val CAPTURE_KEY = "VIRTUAL_SHADER_CAPTURE"
 
+    /** The game writes every step of its shader mods, and why one did not happen, to a file, from its next start. */
+    const val LOG_KEY = "VIRTUAL_SHADER_LOG"
+
     /** The ids of the mods that are on, [SEPARATOR] between them, in the order they change a shader (engine/shadermods). */
     const val MODS_KEY = "VIRTUAL_SHADER_MODS"
 

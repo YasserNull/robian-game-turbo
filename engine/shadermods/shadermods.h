@@ -12,8 +12,9 @@ namespace robian::shader_mods {
 struct Options {
     // A mod's file is this with its id at the end.
     std::string files;
-    std::string mods;    // VIRTUAL_SHADER_MODS: ids, in the order they change a shader
-    std::string values;  // VIRTUAL_SHADER_VALUES
+    std::string mods;     // VIRTUAL_SHADER_MODS: ids, in the order they change a shader
+    std::string values;   // VIRTUAL_SHADER_VALUES
+    std::string journal;  // the file of the details log (journal.h), "" for none
     // Tests: every log line also goes here.
     void (*sink)(const char* line) = nullptr;
 };

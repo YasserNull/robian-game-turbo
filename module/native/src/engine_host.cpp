@@ -16,6 +16,7 @@ void startEngine(const std::string& dataFolder) {
     // In the game's own files, beside its logs: it cannot reach the app's. The app reads them as root.
     if (!dataFolder.empty()) host.shaderCapture = dataFolder + "/files/robian/shaders";
     if (!dataFolder.empty()) host.shaderMods = dataFolder + "/" + shaderModFile;
+    if (!dataFolder.empty()) host.shaderLog = dataFolder + "/files/robian/shaders.log";
     robian::engine::start(profile, host);
     watchLiveProfile([](const std::string& text) { robian::engine::applyConfigText(text); });
     MODULE_INFO("[Engine] target=%s profileBytes=%zu", ENGINE_TARGET_NAME, profile.size());

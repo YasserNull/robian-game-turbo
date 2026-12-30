@@ -1,4 +1,5 @@
 // ShaderMods for Vulkan: the SPIR-V of a shader module.
+#include "journal.h"
 #include "state.h"
 #include "vulkan_kept.h"
 #include "../shader_hash.h"
@@ -14,6 +15,10 @@ void change_vkCreateShaderModule(VulkanKept& kept, VkDevice&, const VkShaderModu
     const State& mods = *state();
     const std::string by = changeSpirv(mods.mods, mods.values, engine::shaderHash(info->pCode, info->codeSize),
                                        info->pCode, info->codeSize / 4, kept.code, note);
+    if (journal::on())
+        journal::detail("shader vulkan %016llx, %zu bytes: %s%s",
+                        static_cast<unsigned long long>(engine::shaderHash(info->pCode, info->codeSize)),
+                        size_t(info->codeSize), by.empty() ? "left alone" : "changed by ", by.c_str());
     if (by.empty()) return;
     kept.original = info;
     kept.info = *info;

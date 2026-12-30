@@ -71,6 +71,10 @@
     <string name="motion_blur_debug">معاينة خريطة الحركة</string>
     <string name="blur_log">سجل الضبابية</string>
     <string name="render_log">سجل الرسم</string>
+    <string name="shader_log">سجل الشيدرات</string>
+    <string name="shader_log_summary">يكتب كل خطوة لمودات الشيدر، وسبب ما لم يحدث، في ملف، من التشغيل القادم للعبة</string>
+    <string name="shader_log_share">مشاركة سجل الشيدرات</string>
+    <string name="shader_log_empty">لا يوجد سجل شيدرات بعد. فعّله، ثم أعد تشغيل اللعبة والعب قليلًا.</string>
     <string name="render_log_note">يسجّل أوامر الرسم في اللعبة، وتصبح اللعبة أبطأ.</string>
     <string name="virtual_crash_title">توقف التطبيق الافتراضي بشكل غير متوقع</string>
     <string name="copy_diagnostics">نسخ التشخيص</string>

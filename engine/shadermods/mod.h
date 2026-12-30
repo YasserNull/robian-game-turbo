@@ -87,6 +87,16 @@ std::string passSource(const Mod& mod, const Pass& pass, const Values& values);
 // Whether the settings have |pass| on.
 bool wantsPass(const Mod& mod, const Pass& pass, const Values& values);
 
+// How near each patch of the mods is to a shader of its stage, for the details log: |have| of the |of| texts it asks
+// for, and |missing| says which it has not, or what rules it out.
+struct Nearness {
+    std::string patch;  // "mod/file"
+    int have = 0, of = 0;
+    std::string missing;
+    bool fits = false;
+};
+std::vector<Nearness> nearness(const std::vector<Mod>& mods, const std::string& stage, const std::string& source);
+
 // What the mods make of a game's GLSL, applied one after the other. |note| gets a line for each thing
 // worth the author's notice. Returns the ids of the mods that changed it, "" for none.
 std::string changeSource(const std::vector<Mod>& mods, const Values& values, uint64_t hash, const std::string& stage,

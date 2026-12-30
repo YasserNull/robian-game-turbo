@@ -4,12 +4,14 @@
 #include "../shaderdump/gles_test.h"
 #include "checks.h"
 #include "shaderdump/shaderdump.h"
+#include "shadermods/journal.h"
 #include "shadermods/shadermods.h"
 #include <cmath>
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <set>
 #include <thread>
 
@@ -562,6 +564,23 @@ std::string shadows(const Gles& gl) {
     return "";
 }
 
+// What the details log says of the frames above: enough to tell why a shadow is not there.
+std::string detailsLog(const Gles& gl) {
+    if (const std::string wrong = shadows(gl); !wrong.empty()) return wrong;
+    robian::shader_mods::journal::summary();
+    const std::string log = readFile(dumpFolder() + ".log");
+    for (const char* line :
+         {"---- a game starts", "mods turned on:", "the driver: ", "shader gles ", ": left alone", ": changed by ",
+          "casts shadows", "scene: a picture of 64x64", "drawn into the map of the shadows",
+          "of programs that cast shadows", "shaders of its stage"})
+        if (log.find(line) == std::string::npos) return std::string("no line with ") + line;
+    // Draws were cast, and it says why the interface's are not.
+    const size_t at = log.rfind("of programs that cast shadows, ");
+    if (std::atol(log.c_str() + at + std::strlen("of programs that cast shadows, ")) < 1)
+        return "it counts no draw in the map of the shadows";
+    return "";
+}
+
 // Passes over the whole frame, in a game none of whose shaders is changed.
 std::string framePasses(const Gles& gl) {
     namespace mods = robian::shader_mods;
@@ -891,6 +910,7 @@ std::vector<Check> glesChecks() {
             {"gles/last-frame", inContext(lastFrame)},
             {"gles/map-of-the-sun", inContext(sunMap)},
             {"gles/shadows", inContext(shadows)},
+            {"gles/details-log", inContext(detailsLog)},
             {"gles/day", inContext(day)},
             {"gles/passes-over-the-frame", inContext(framePasses)},
             {"gles/passes-over-the-world", inContext(worldPasses)},

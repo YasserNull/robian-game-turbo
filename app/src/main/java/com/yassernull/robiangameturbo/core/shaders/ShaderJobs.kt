@@ -14,12 +14,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.managers.RootModule
+import com.yassernull.robiangameturbo.core.managers.RootShell
 import com.yassernull.robiangameturbo.core.preferences.appConfigFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 
 private const val TAG = "ShaderJobs"
@@ -48,6 +50,15 @@ internal object ShaderJobs {
         val app = context.applicationContext
         val own = RootCaptured(game, Process.myUid() / 100000, app.cacheDir).takeIf { RootModule.isPresent(app) }
         return ShaderCapture(game, listOfNotNull(LocalCaptured(folder(app, game).captured), own))
+    }
+
+    /** The shaders logs of a game that has any, in the places capture() looks. Calls may block: not on the main thread. */
+    fun logs(context: Context, game: String): List<String> {
+        val app = context.applicationContext
+        require(game.matches(Regex("[A-Za-z0-9_.]+"))) { "Not a package name: $game" }
+        val local = folder(app, game).log.takeIf(File::isFile)?.readText()
+        val own = if (RootModule.isPresent(app)) RootShell.run("cat '/data/user/${Process.myUid() / 100000}/$game/files/robian/shaders.log'")?.takeIf { it.isSuccess }?.out?.joinToString("\n") else null
+        return listOfNotNull(local, own).filter { it.isNotBlank() }
     }
 
     val importPicker: Intent

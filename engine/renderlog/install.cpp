@@ -2,6 +2,7 @@
 // libvulkan. Engine builds only (needs Dobby through hook.h).
 #include "internal.h"
 #include "../hook.h"
+#include "../shadermods/journal.h"
 #include <android/log.h>
 #include <dlfcn.h>
 #include <mutex>
@@ -15,6 +16,11 @@ struct Result {
     int shaderHooks = 0, shaderMissing = 0;  // of the functions that carry shaders
 };
 
+// The details log says for the calls ShaderMods has to see whether they are hooked.
+void tellHook(const Entry& entry, const char* how) {
+    if (entry.scene) shader_mods::journal::detail("hook %s: %s", entry.name, how);
+}
+
 // Hooks |symbol| with the wrapper of |table|'s entry |index| for export |number|.
 void hookExport(const Table& table, int index, int number, void* symbol, Result& result) {
     const Entry& entry = table.entries[index];
@@ -23,6 +29,7 @@ void hookExport(const Table& table, int index, int number, void* symbol, Result&
     // present hooks).
     if (engine::isHooked(symbol)) {
         ++result.engine;
+        tellHook(entry, "the engine has its own hook on it");
         if (result.engineNames.size() < 900) result.engineNames += std::string(" ") + entry.name;
         return;
     }
@@ -33,11 +40,13 @@ void hookExport(const Table& table, int index, int number, void* symbol, Result&
     if (engine::hookFunction(symbol, entry.at(slot), &original, enabled() ? "render_log" : "shaders") != 0 ||
         !original) {
         ++result.failed;
+        tellHook(entry, "failed");
         original = table.targets[index][number] = nullptr;
         __android_log_print(ANDROID_LOG_WARN, "RenderLog", "hook %s at %p failed", entry.name, symbol);
         return;
     }
     ++result.hooked;
+    tellHook(entry, "hooked");
     if (entry.more) ++result.shaderHooks;
 }
 
@@ -55,6 +64,7 @@ void hookTable(const Table& table, void* const* libraries, int libraryCount, Res
         }
         if (found) continue;
         ++result.missing;
+        tellHook(entry, "not exported; reached when the game asks for it by name");
         if (entry.more) ++result.shaderMissing;
     }
 }

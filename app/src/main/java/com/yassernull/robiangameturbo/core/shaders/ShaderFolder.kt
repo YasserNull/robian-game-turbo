@@ -14,6 +14,7 @@ import java.io.InputStream
  *     plans/<id>                             what the engine reads (startFromFile in engine/launch_settings.cpp,
  *                                            giveShaderMods in module/native/src/settings.cpp)
  *     captured/                              the shaders the game saved (engine/shaderdump)
+ *     shaders.log                            the details log (engine/shadermods/journal.h)
  *
  * Calls may block: make them off the main thread.
  */
@@ -22,6 +23,7 @@ internal class ShaderFolder(settings: File, private val packageName: String) {
     private val mods = File(folder, "mods")
     private val plans = File(folder, "plans")
     val captured = File(folder, "captured")
+    val log = File(folder, "shaders.log")
 
     /** The mods added to the game, by name. One whose files are broken is left out. */
     fun list(): List<ShaderMod> = mods.listFiles().orEmpty().filter { File(plans, it.name).isFile }.mapNotNull { one ->

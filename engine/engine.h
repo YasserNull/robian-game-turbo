@@ -25,6 +25,9 @@ struct Host {
     // Where the files of the turned-on shader mods are (engine/shadermods): the path of one is this with
     // the mod's id at the end. startFromFile knows the place beside the profile.
     std::string shaderMods;
+    // The file of the shader mods' details log while VIRTUAL_SHADER_LOG is on (engine/shadermods/journal.h).
+    // startFromFile has a place for it beside the profile.
+    std::string shaderLog;
 };
 // Starts the engine for a game from its profile text (key=value lines as the
 // app writes them) and installs its hooks. Every environment starts it this

@@ -29,6 +29,8 @@ void give(const Ready& to);
 
 // Whether a mod's shader asks for any of it. Without one nothing here is called.
 bool wanted();
+// The details log: where this thread's picture, sun and shadows stand.
+void report();
 void want();
 
 // |program| was linked with changed shaders, whose text is |source|, or without any.

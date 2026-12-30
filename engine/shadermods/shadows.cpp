@@ -1,4 +1,5 @@
 #include "shadows.h"
+#include "journal.h"
 #include "shadermods.h"
 #include "state.h"
 #include <android/log.h>
@@ -108,11 +109,17 @@ GLuint texture(State& state, int at, unsigned frame) {
 
 Onto::Onto(State& state, const Caster& caster) : caster_(caster) {
     // Skies, glass and smoke write no depth: they cast nothing.
-    if (!gl().isEnabled(GL_DEPTH_TEST) || !integer(GL_DEPTH_WRITEMASK) || integer(GL_TRANSFORM_FEEDBACK_ACTIVE)) return;
+    if (!gl().isEnabled(GL_DEPTH_TEST) || !integer(GL_DEPTH_WRITEMASK) || integer(GL_TRANSFORM_FEEDBACK_ACTIVE)) {
+        journal::count(journal::Count::NoDepth);
+        return;
+    }
     const GLuint program = GLuint(integer(GL_CURRENT_PROGRAM));
     for (size_t i = 0; i < caster.matrix.size(); ++i) gl().getUniformfv(program, caster.matrix[i], camera_ + 4 * i);
     // A camera without perspective is the interface's, or the game's own sun.
-    if (camera_[3] == 0 && camera_[7] == 0 && camera_[11] == 0) return;
+    if (camera_[3] == 0 && camera_[7] == 0 && camera_[11] == 0) {
+        journal::count(journal::Count::FlatCamera);
+        return;
+    }
     framebuffer_ = integer(GL_DRAW_FRAMEBUFFER_BINDING);
     function_ = integer(GL_DEPTH_FUNC);
     gl().getIntegerv(GL_VIEWPORT, viewport_);

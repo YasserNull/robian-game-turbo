@@ -1,4 +1,5 @@
 #include "shadermods.h"
+#include "journal.h"
 #include "passes.h"
 #include "scene.h"
 #include "state.h"
@@ -9,6 +10,7 @@
 #include <fstream>
 #include <iterator>
 #include <set>
+#include <unistd.h>
 
 namespace robian::shader_mods {
 namespace {
@@ -72,6 +74,20 @@ bool asksForScene(const Mod& mod) {
     return asks;
 }
 
+// What the details log says of a mod as it is turned on.
+void describe(const Mod& mod, const Values& values) {
+    if (!journal::on()) return;
+    for (const Setting& setting : mod.settings)
+        journal::detail("%s: setting %s = %s", mod.id.c_str(), setting.id.c_str(),
+                        valueOf(mod, setting, values).c_str());
+    for (const Pass& pass : mod.passes)
+        journal::detail("%s: %s draws on the %s%s%s; now %s", mod.id.c_str(), pass.name.c_str(),
+                        pass.world ? "world" : "frame", pass.setting.empty() ? "" : " with ", pass.setting.c_str(),
+                        wantsPass(mod, pass, values) ? "on" : "off");
+    journal::detail("%s: %s the picture of the world", mod.id.c_str(),
+                    asksForScene(mod) ? "asks for" : "does not ask for");
+}
+
 // Fills in the values of |uniforms|, in the order the mods and their settings name them. True when one changed.
 bool setUniforms(const std::vector<Mod>& mods, const Values& values, std::vector<Uniform>& uniforms) {
     bool changed = false;
@@ -98,14 +114,20 @@ void log(int priority, const char* format, ...) {
     std::vsnprintf(line, sizeof(line), format, args);
     va_end(args);
     __android_log_print(priority, "ShaderMods", "%s", line);
+    journal::write(priority, line);
     if (gSink) gSink(line);
 }
 void note(const std::string& line) { log(ANDROID_LOG_INFO, "%s", line.c_str()); }
 
 void start(const Options& options) {
     std::lock_guard<std::mutex> lock(gStartMutex);
-    if (options.mods.empty() || gState.load(std::memory_order_relaxed)) return;
+    if (gState.load(std::memory_order_relaxed)) return;
     gSink = options.sink;
+    journal::open(options.journal);
+    journal::detail("---- a game starts, process %d ----", int(getpid()));
+    journal::detail("mods turned on: \"%s\"; chosen settings: \"%s\"", options.mods.c_str(), options.values.c_str());
+    journal::detail("their files: %s<id>", options.files.c_str());
+    if (options.mods.empty()) return;
     auto* made = new State;
     made->values = parseValues(options.values);
     bool gles = false, vulkan = false;
@@ -121,10 +143,12 @@ void start(const Options& options) {
             gles |= !mod.gles.empty() || !mod.patches.empty() || !mod.files.empty() || !mod.passes.empty();
             vulkan |= !mod.spirv.empty();
             if (asksForScene(mod)) scene::want();
+            describe(mod, made->values);
             made->mods.push_back(std::move(mod));
         }
     }
     if (!gles && !vulkan) {
+        journal::detail("no mod that is turned on changes anything: nothing more happens");
         delete made;
         return;
     }
@@ -134,6 +158,8 @@ void start(const Options& options) {
     gState.store(made, std::memory_order_release);
     gGles.store(gles, std::memory_order_release);
     gVulkan.store(vulkan, std::memory_order_release);
+    journal::detail("on for%s%s; the picture of the world is %s", gles ? " GLES" : "", vulkan ? " Vulkan" : "",
+                    scene::wanted() ? "wanted" : "not wanted, so there are no shadows and no passes on the world");
 }
 
 State* state() { return gState.load(std::memory_order_acquire); }
@@ -147,6 +173,7 @@ void applyValues(const std::string& values) {
     std::lock_guard<std::mutex> lock(running->mutex);
     Values now = parseValues(values);
     const bool changed = now != running->now;
+    if (changed) journal::detail("settings changed while the game runs: \"%s\"", values.c_str());
     running->now = std::move(now);
     if (setUniforms(running->mods, running->now, running->uniforms) || changed)
         running->generation.fetch_add(1, std::memory_order_release);

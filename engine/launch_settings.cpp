@@ -165,6 +165,7 @@ void start(const std::string& profile, const Host& host) {
     mods.files = host.shaderMods;
     mods.mods = profileValue(profile, "VIRTUAL_SHADER_MODS");
     mods.values = profileValue(profile, "VIRTUAL_SHADER_VALUES");
+    if (profileValue(profile, "VIRTUAL_SHADER_LOG") == "true") mods.journal = host.shaderLog;
     shader_mods::start(mods);
     device::configure(profile);
     device::hookProperties();
@@ -200,6 +201,7 @@ void startFromFile(const std::string& path, const Host& host) {
         const std::string shaders = folder + "shaders/" + package;
         if (withFiles.shaderCapture.empty()) withFiles.shaderCapture = shaders + "/captured";
         if (withFiles.shaderMods.empty()) withFiles.shaderMods = shaders + "/plans/";
+        if (withFiles.shaderLog.empty()) withFiles.shaderLog = shaders + "/shaders.log";
     }
     start(profile, withFiles);
     setLiveConfigPath(path);

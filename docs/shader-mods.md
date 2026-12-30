@@ -398,6 +398,18 @@ message. From a computer, or on a phone with root:
     adb logcat -s ShaderMods
     su -c "logcat -s ShaderMods"
 
+A phone drops log lines of a busy game, so better: in the game's **Logs & debug**, turn on **Shaders log**, start the
+game again, play until what is wrong has happened, and use **Share the shaders log**. It needs no computer, and says
+more than the logcat:
+
+| Line | Meaning |
+|---|---|
+| `shader gles <hash> fragment, 2150 bytes: left alone` | no mod changed this shader of the game's |
+| `my-mod/patches/10-grain.glsl: fits none of 40 shaders of its stage; the nearest has 2 of the 3 texts it asks for: not ...` | the patch never fits this game on this phone, and what is missing |
+| `program 4, changed by mods: reads robian_SceneDepth, casts shadows` | what the changed program takes part in |
+| `draws: 900 of the game's, 600 of programs that cast shadows, 600 drawn into the map of the shadows` | in the last seconds. When the last number is 0, the line after it says why |
+| `my-mod: passes/10-bright.glsl drawn: 300` | how often a pass drew. A pass that is off or refused has a line of its own |
+
 | Line | Meaning |
 |---|---|
 | `my-mod: 3 GLES shaders, 0 Vulkan shaders, 1 patches, 2 passes, 1 textures, 2 settings` | it was read. No such line: it is off, or the game was not restarted |

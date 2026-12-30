@@ -110,6 +110,8 @@ int main(int argc, char** argv) {
     options.files = gRoot + "/plan.";
     options.values = kStartValues;
     options.sink = collect;
+    // Beside the dump: every check writes the details log too, and one reads it.
+    options.journal = dumpFolder() + ".log";
     for (const auto& group : {glesMods(), vulkanMods()})
         for (const TestMod& mod : group) {
             std::ofstream(options.files + mod.id, std::ios::binary) << mod.plan;

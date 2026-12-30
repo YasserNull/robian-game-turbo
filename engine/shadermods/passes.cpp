@@ -1,5 +1,6 @@
 #include "passes.h"
 #include "drawing.h"
+#include "journal.h"
 #include "scene.h"
 #include "shadermods.h"
 #include "state.h"
@@ -274,6 +275,10 @@ GLuint pictureOf(Local& local, const Mod& mod, const Sampler& sampler, int unit)
 // Draws |pass| with |from| as the picture so far, in the framebuffer that is bound.
 void drawPass(Local& local, const Mod& mod, const Made& made, GLuint from, GLint width, GLint height,
               const Picture& picture) {
+    if (journal::on())
+        for (const Pass& pass : mod.passes)
+            if (const auto found = local.made.find(&pass); found != local.made.end() && &found->second == &made)
+                journal::tally(mod.id + ": " + pass.name + " drawn");
     gl().useProgram(made.program);
     scene::give(made.ready);
     const float size[4] = {float(width), float(height), 1.f / float(width), 1.f / float(height)};
@@ -397,9 +402,17 @@ void draw(const Picture& picture) {
     size_t left = 0;  // that change the picture
     for (const Mod& mod : *gMods)
         for (const Pass& pass : mod.passes) {
-            if (pass.world != picture.world || !isOn(local, mod, pass)) continue;
+            if (pass.world != picture.world) continue;
+            if (!isOn(local, mod, pass)) {
+                journal::once("%s: %s is off by the setting %s", mod.id.c_str(), pass.name.c_str(),
+                              pass.setting.c_str());
+                continue;
+            }
             Made& made = local.made[&pass];
-            if (made.tried && !made.program) continue;
+            if (made.tried && !made.program) {
+                journal::once("%s: %s is left out, see why above", mod.id.c_str(), pass.name.c_str());
+                continue;
+            }
             turns.push_back({&mod, &pass, &made});
         }
     if (turns.empty()) return;
@@ -432,6 +445,9 @@ void draw(const Picture& picture) {
         GLenum format = picture.format ? picture.format : GL_RGBA8;
         if (reads && !from) from = copyFrame(local, picture, format);
         const bool possible = (from || !reads) && (left < 2 || makeBetween(local, picture, format));
+        if (!possible)
+            journal::once("passes: none drawn on the %s: %s", picture.world ? "world" : "frame",
+                          from || !reads ? "no textures between them" : "no copy of the picture");
         int next = 0;
         for (const Turn& turn : turns) {
             if (!possible) break;

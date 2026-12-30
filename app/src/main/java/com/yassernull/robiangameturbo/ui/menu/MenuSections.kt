@@ -48,6 +48,7 @@ import com.yassernull.robiangameturbo.ui.components.resolutionSlider
 import com.yassernull.robiangameturbo.ui.components.screenFpsSlider
 import com.yassernull.robiangameturbo.ui.components.sessionLogs
 import com.yassernull.robiangameturbo.ui.components.sessionRecordingSwitch
+import com.yassernull.robiangameturbo.ui.components.shaderLogButton
 import com.yassernull.robiangameturbo.ui.components.switchRow
 import com.yassernull.robiangameturbo.ui.components.traceRulesField
 import com.yassernull.robiangameturbo.ui.components.traceRulesSettings
@@ -70,6 +71,7 @@ private val START_KEYS = GPU_KEYS + setOf(
     RAM_TOTAL_KEY,
     RAM_FREE_KEY,
     ShaderSettings.CAPTURE_KEY,
+    ShaderSettings.LOG_KEY,
     ShaderSettings.MODS_KEY,
 )
 
@@ -212,6 +214,7 @@ internal fun logsSection(menu: MenuActions) {
 
     heading(R.string.settings_logs_debug)
     recordingSwitches(menu.host.values, onSettingChange = menu::save)
+    menu.host.game?.let { shaderLogButton(it) }
     if (virtual != null) {
         crashCaptureSwitch(virtual)
         val repathLog = stringResource(R.string.settings_repath_log)

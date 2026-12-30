@@ -73,6 +73,10 @@
     <string name="motion_blur_debug">Motion map preview</string>
     <string name="blur_log">Blur log</string>
     <string name="render_log">Render log</string>
+    <string name="shader_log">Shaders log</string>
+    <string name="shader_log_summary">Writes every step of the shader mods, and why one did not happen, to a file, from the game\'s next start</string>
+    <string name="shader_log_share">Share the shaders log</string>
+    <string name="shader_log_empty">No shaders log yet. Turn it on, restart the game and play for a while.</string>
     <string name="render_log_note">Records the game\'s drawing calls. The game runs slower.</string>
     <string name="virtual_crash_title">Virtual app stopped unexpectedly</string>
     <string name="copy_diagnostics">Copy diagnostics</string>

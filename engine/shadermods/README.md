@@ -138,6 +138,13 @@ A file that is not exactly this is left out whole, with a line in the log.
 
     su -c "logcat -s ShaderMods"
 
+With `VIRTUAL_SHADER_LOG` (**Shaders log** in a game's Logs & debug), journal.h writes all of it to
+`shaders/<package>/shaders.log` as well, which logcat's limits do not reach, and says more: every shader of the game
+and whether it was changed, how near each patch came to fitting, what each changed program reads and casts, the hooks,
+and every 5 seconds what was drawn and why the rest was not (the map of the shadows, the passes, the picture of the
+world). The counting is per draw and costs one atomic load while the log is off. A module game's file is
+`files/robian/shaders.log` among its own files.
+
 ## Tests
 
 `tests/device/run.sh --suite=shadermods` on the phone, with no app.

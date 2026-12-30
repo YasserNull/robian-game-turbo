@@ -3,6 +3,7 @@
 // only); the device tests route the driver's functions through route().
 #include "internal.h"
 #include "../shaderdump/shaderdump.h"
+#include "../shadermods/journal.h"
 #include "../shadermods/shadermods.h"
 #include <android/log.h>
 #include <sys/prctl.h>
@@ -364,7 +365,10 @@ void* route(const char* name, void* resolved) {
         if (slot == kExportSlots[1] || !entry.at(slot)) continue;
         void*& original = table.originals[index][slot];
         if (!original) original = resolved;
-        if (original == resolved) return entry.at(slot);
+        if (original == resolved) {
+            if (entry.scene) shader_mods::journal::once("hook %s: given to the game when it asked by name", name);
+            return entry.at(slot);
+        }
     }
     // Another device or context with its own driver function, and every slot
     // taken: this one goes unwrapped.

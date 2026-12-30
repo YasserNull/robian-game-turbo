@@ -1,5 +1,6 @@
 // ShaderMods for GLES: the sources the driver gets, what happens when it refuses one, and the uniforms.
 #include "gles_kept.h"
+#include "journal.h"
 #include "scene.h"
 #include "state.h"
 #include "../renderlog/driver.h"
@@ -32,6 +33,7 @@ struct Driver {
     GLboolean(GL_APIENTRY* isProgram)(GLuint) = nullptr;
     GLboolean(GL_APIENTRY* isShader)(GLuint) = nullptr;
     void(GL_APIENTRY* getIntegerv)(GLenum, GLint*) = nullptr;
+    const GLubyte*(GL_APIENTRY* getString)(GLenum) = nullptr;
     void(GL_APIENTRY* getProgramiv)(GLuint, GLenum, GLint*) = nullptr;
     void(GL_APIENTRY* getShaderiv)(GLuint, GLenum, GLint*) = nullptr;
     void(GL_APIENTRY* getAttachedShaders)(GLuint, GLsizei, GLsizei*, GLuint*) = nullptr;
@@ -63,6 +65,7 @@ struct Driver {
         find(isProgram, "glIsProgram");
         find(isShader, "glIsShader");
         find(getIntegerv, "glGetIntegerv");
+        find(getString, "glGetString");
         find(getProgramiv, "glGetProgramiv");
         find(getShaderiv, "glGetShaderiv");
         find(getAttachedShaders, "glGetAttachedShaders");
@@ -136,6 +139,19 @@ std::string joined(GLsizei count, const GLchar* const* strings, const GLint* len
     return text;
 }
 
+// For the details log: what the driver is, and what of the mods would fit a shader of the game's.
+void tell(const std::string& source, GLenum type, const std::string& key, const std::string& by) {
+    const auto its = [](GLenum what) {
+        const GLubyte* text = driver().getString(what);
+        return text ? reinterpret_cast<const char*>(text) : "?";
+    };
+    journal::once("the driver: %s, %s", its(GL_RENDERER), its(GL_VERSION));
+    for (const Nearness& one : nearness(state()->mods, stageName(type), source))
+        journal::near(one.patch, one.have, one.of, one.missing, one.fits);
+    journal::detail("shader gles %s, %zu bytes: %s%s", key.c_str(), source.size(),
+                    by.empty() ? "left alone" : "changed by ", by.c_str());
+}
+
 // The mods' version of |source|, false when they leave it alone or it was refused before.
 bool changedText(const std::string& source, GLenum type, std::string& text) {
     const uint64_t hash = engine::shaderHash(source.data(), source.size());
@@ -143,11 +159,16 @@ bool changedText(const std::string& source, GLenum type, std::string& text) {
     {
         std::lock_guard<std::mutex> lock(gMutex);
         const auto known = gChanged.find(key);
-        if (known != gChanged.end() && known->second.refused) return false;
+        if (known != gChanged.end() && known->second.refused) {
+            journal::detail("shader gles %s: the driver refused it changed before, so it stays the game's own",
+                            key.c_str());
+            return false;
+        }
     }
     State& mods = *state();
     text = source;
     const std::string by = changeSource(mods.mods, mods.values, hash, stageName(type), text, note);
+    if (journal::on()) tell(source, type, key, by);
     if (by.empty()) return false;
     text += kMark + key + "\n";
     std::lock_guard<std::mutex> lock(gMutex);
@@ -539,6 +560,7 @@ void ownProgram(unsigned program) { linkedProgram(program); }
 
 void frame() {
     if (scene::wanted() || wantsFrame()) scene::frameEnd();
+    if (journal::frame() && scene::wanted()) scene::report();
     State* mods = active(Api::Gles) ? state() : nullptr;
     const unsigned now = mods ? mods->generation.load(std::memory_order_acquire) : 0;
     if (!now || !ready()) return;

@@ -571,6 +571,47 @@ bool wantsPass(const Mod& mod, const Pass& pass, const Values& values) {
     return true;
 }
 
+std::vector<Nearness> nearness(const std::vector<Mod>& mods, const std::string& stage, const std::string& source) {
+    std::vector<Nearness> found;
+    for (const Mod& mod : mods) {
+        for (size_t i = 0; i < mod.patches.size(); ++i) {
+            const Patch& patch = mod.patches[i];
+            if (patch.stage != "any" && patch.stage != stage) continue;
+            Nearness one{mod.id + "/patch " + std::to_string(i + 1), 0, int(patch.contains.size()), "", false};
+            for (const std::string& part : patch.contains) {
+                if (source.find(part) != std::string::npos)
+                    ++one.have;
+                else if (one.missing.empty())
+                    one.missing = "not `" + part + "`";
+            }
+            one.fits = one.have == one.of;
+            found.push_back(std::move(one));
+        }
+        for (const EditFile& file : mod.files) {
+            if (file.stage != "any" && file.stage != stage) continue;
+            Nearness one{mod.id + "/" + file.name, 0, int(file.contains.size()), "", false};
+            size_t begin = 0, end = 0;
+            for (const Pattern& pattern : file.contains) {
+                Captures captures;
+                if (pattern.find(source, 0, begin, end, captures))
+                    ++one.have;
+                else if (one.missing.empty())
+                    one.missing = "not `" + pattern.text() + "`";
+            }
+            one.fits = one.have == one.of;
+            for (const Pattern& pattern : file.without) {
+                Captures captures;
+                if (one.fits && pattern.find(source, 0, begin, end, captures)) {
+                    one.fits = false;
+                    one.missing = "it has `" + pattern.text() + "`, which rules it out";
+                }
+            }
+            found.push_back(std::move(one));
+        }
+    }
+    return found;
+}
+
 std::string changeSource(const std::vector<Mod>& mods, const Values& values, uint64_t hash, const std::string& stage,
                          std::string& source, void (*note)(const std::string& line)) {
     std::string changedBy;
