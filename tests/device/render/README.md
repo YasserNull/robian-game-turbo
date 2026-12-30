@@ -56,6 +56,9 @@ a line in `features()` in `main.cpp`.
 `hwui` needs Android 10 and `touch` Android 13, both a JDK and the Android SDK, as `app_process` runs them.
 `record` checks that a screen recorder gets the generated frames. It needs Android 14 and adb connected to this
 phone. It records a display of its own, not the screen, and works while the phone sleeps.
+The `recorder` features are the app's own screen recorder: the run starts a session, stops it as the app's
+Stop does, and checks that the engine ended the recording with its frames (more than drawn, with the
+generator) and a video file in it.
 The upscaler is told apart by its size only; how good it looks is `framegen/`'s
 work. Not covered: an OpenGL ES game when the display rotates, HDR, several windows of one game,
 touches that a game takes from its Java views (`JavaTouches`, `TouchSpace`): they need a real window.

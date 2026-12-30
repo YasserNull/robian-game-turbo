@@ -107,7 +107,7 @@ const std::vector<Setting>& settings() {
         {"FILTER_VIBRANCE", 0, color[7], {{"50", .5}}},
         {"FILTER_HUE", 0, color[8], {{"90", .5}, {"-180", -1}}},
         {"FILTER_HSL", 0, color[9], {{"0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,40", .4}, {"9,9", 0}, {"", 0}}},
-        // The screen recorder (the session id starts a recording: tests/device/render/recorder.cpp).
+        // The screen recorder (the session id starts a recording: the "recorder" features in main.cpp).
         {"VIRTUAL_RECORDER", 0, [] { return robian::recorder::settings().enabled; }, {{"true", 1}, {"false", 0}}},
         {"VIRTUAL_RECORDER_CAPTURE_FPS",
          0,
