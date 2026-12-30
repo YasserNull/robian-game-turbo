@@ -2,9 +2,11 @@
 package com.yassernull.robiangameturbo.services.overlay
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -12,6 +14,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.yassernull.robiangameturbo.R
@@ -39,6 +43,8 @@ internal class RecordingButtons(
     private val handler = Handler(Looper.getMainLooper())
     private val hideLater = Runnable { hide() }
     private var view: View? = null
+    // Where each button starts from and goes back to: the icon's middle, from its own place.
+    private val homes = ArrayList<FloatArray>()
 
     val shown: Boolean get() = view != null
 
@@ -47,8 +53,9 @@ internal class RecordingButtons(
      * [screenWidth] x [screenHeight].
      */
     fun show(centerX: Int, centerY: Int, screenWidth: Int, screenHeight: Int) {
-        hide()
+        hide(animate = false)
         val running = RecorderControl.running ?: return
+        homes.clear()
         val button = dp(BUTTON_DP)
         val radius = dp(RADIUS_DP)
         val half = radius + button / 2
@@ -79,10 +86,15 @@ internal class RecordingButtons(
                 setImageResource(icon)
                 contentDescription = context.getString(label)
                 scaleType = ImageView.ScaleType.CENTER
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(if (icon == R.drawable.ic_recorder_stop) STOP_COLOR else Color.DKGRAY)
-                }
+                // A ripple over the button's own circle when it is pressed.
+                background = RippleDrawable(
+                    ColorStateList.valueOf(RIPPLE_COLOR),
+                    GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(if (icon == R.drawable.ic_recorder_stop) STOP_COLOR else Color.DKGRAY)
+                    },
+                    null,
+                )
                 elevation = dp(6).toFloat()
                 setOnClickListener {
                     act()
@@ -93,6 +105,17 @@ internal class RecordingButtons(
                 leftMargin = (half + radius * cos(angle) - button / 2.0).toInt()
                 topMargin = (half + radius * sin(angle) - button / 2.0).toInt()
             })
+            // Out of the icon, one after another.
+            val fromX = (-radius * cos(angle)).toFloat()
+            val fromY = (-radius * sin(angle)).toFloat()
+            item.translationX = fromX
+            item.translationY = fromY
+            item.scaleX = HIDDEN_SCALE
+            item.scaleY = HIDDEN_SCALE
+            item.alpha = 0f
+            homes += floatArrayOf(fromX, fromY)
+            item.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f)
+                .setStartDelay(index * STAGGER_MS).setDuration(SHOW_MS).setInterpolator(OvershootInterpolator()).start()
         }
         val params = WindowManager.LayoutParams(
             half * 2,
@@ -122,10 +145,25 @@ internal class RecordingButtons(
         return atan2(if (down) 1.0 else -1.0, if (right) 1.0 else -1.0)
     }
 
-    fun hide() {
+    /** Puts them away, back into the icon; at once without [animate]. */
+    fun hide(animate: Boolean = true) {
         handler.removeCallbacks(hideLater)
-        view?.let { runCatching { window.removeView(it) } }
+        val root = view as? FrameLayout ?: return
         view = null
+        if (!animate) {
+            runCatching { window.removeView(root) }
+            return
+        }
+        for (index in 0 until root.childCount) {
+            val item = root.getChildAt(index)
+            val home = homes.getOrNull(index) ?: floatArrayOf(0f, 0f)
+            item.isClickable = false
+            item.animate().cancel()
+            item.animate().translationX(home[0]).translationY(home[1]).scaleX(HIDDEN_SCALE).scaleY(HIDDEN_SCALE).alpha(0f)
+                .setStartDelay(0).setDuration(HIDE_MS).setInterpolator(AccelerateInterpolator()).start()
+        }
+        // The window goes once they are back in the icon.
+        handler.postDelayed({ runCatching { window.removeView(root) } }, HIDE_MS)
     }
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
@@ -135,6 +173,11 @@ internal class RecordingButtons(
         const val RADIUS_DP = 64
         const val SPREAD_DEGREES = 45.0
         const val SHOWN_MS = 4_000L
+        const val SHOW_MS = 220L
+        const val HIDE_MS = 150L
+        const val STAGGER_MS = 40L
+        const val HIDDEN_SCALE = .3f
+        val RIPPLE_COLOR = Color.argb(90, 255, 255, 255)
         val STOP_COLOR = Color.rgb(198, 40, 40)
     }
 }

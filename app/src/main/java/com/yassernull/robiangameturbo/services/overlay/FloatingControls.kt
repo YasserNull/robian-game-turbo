@@ -693,7 +693,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         outsideGame = false
         handler.removeCallbacks(recordingWatch)
         handler.removeCallbacks(singleTap)
-        recordingButtons.hide()
+        recordingButtons.hide(animate = false)
         // Last in the queue, after any settings still being applied.
         if (!owner.patched) inBackground { CpuTuning.restore(applicationContext) }
         background.shutdown()
