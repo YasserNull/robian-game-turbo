@@ -166,7 +166,7 @@ static std::string recordingsFolder() {
         std::getline(cmdline, package, '\0');
         package = package.substr(0, package.find(':'));
         if (package.empty() || package.find('/') != std::string::npos) return std::string();
-        return "/data/user/" + std::to_string(getuid() / 100000) + "/" + package + "/robian/recordings";
+        return "/data/user/" + std::to_string(getuid() / 100000) + "/" + package + "/files/robian/recordings";
     }();
     return own;
 }
