@@ -120,6 +120,9 @@ Version catalog at `gradle/libs.versions.toml` — always add new deps there.
 - The log and injection switches, the trace rules included, are each game's own (`HookSwitch`, `files/config/switches/<package>/`),
   in its settings and the in-game menu only: never in the app settings.
 - `CpuTuning` changes the CPU with root while a game runs and puts the phone's own settings back after it.
+- Screen recorder: `engine/recorder/` (see its README) and `core/recorder/`. The engine records what the presenter
+  shows, so `VIRTUAL_RECORDER` routes game windows through it (a game restart). `VIRTUAL_RECORDER_SESSION` starts and
+  stops a recording; settings only the app reads (blending, output, sound mix) are `appOnly` in `SettingsContractTest`.
 
 ## Git
 
