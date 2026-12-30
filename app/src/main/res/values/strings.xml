@@ -468,4 +468,5 @@
     <string name="recorder_notification_saving">Saving the recording</string>
     <string name="recorder_notification_saved">Recording saved</string>
     <string name="recorder_notification_failed">The recording could not be saved</string>
+    <string name="recorder_counter_time" translatable="false">● %1$s</string>
 </resources>

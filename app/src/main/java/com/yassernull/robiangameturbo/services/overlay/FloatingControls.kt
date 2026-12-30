@@ -14,6 +14,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.TextUtils
+import android.text.format.DateUtils
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.MotionEvent
@@ -41,6 +43,7 @@ import com.yassernull.robiangameturbo.core.preferences.readCpuInfo
 import com.yassernull.robiangameturbo.core.preferences.writeCpuModelConfig
 import com.yassernull.robiangameturbo.core.recorder.RecorderControl
 import com.yassernull.robiangameturbo.core.recorder.RecorderHost
+import com.yassernull.robiangameturbo.core.recorder.RecorderSettings
 import com.yassernull.robiangameturbo.ui.components.FrameStats
 import com.yassernull.robiangameturbo.ui.components.floatingCounterText
 import com.yassernull.robiangameturbo.ui.menu.CHART_SAMPLES
@@ -174,11 +177,21 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             graphSampledAt = now
             frameRates = (frameRates + menu.frames.native).takeLast(CounterGraph.SAMPLES)
         }
-        if (items.isEmpty() && !graph) {
+        // The recording's time, on a line of its own above the counters.
+        val timer = RecorderControl.running?.takeIf { it.game == owner.game && RecorderSettings.timer(values) }?.let {
+            getString(R.string.recorder_counter_time, DateUtils.formatElapsedTime(RecorderControl.elapsedMs / 1000))
+        }
+        if (items.isEmpty() && !graph && timer == null) {
             counter.hide()
             return
         }
-        counter.show(floatingCounterText(this, items, menu.frames, menu.stats, OverlayItems.colored(values)), OverlayItems.cornerDp(values), OverlayItems.blur(values), frameRates.takeIf { graph })
+        val counters = floatingCounterText(this, items, menu.frames, menu.stats, OverlayItems.colored(values))
+        val text = when {
+            timer == null -> counters
+            items.isEmpty() -> timer
+            else -> TextUtils.concat(timer, "\n", counters)
+        }
+        counter.show(text, OverlayItems.cornerDp(values), OverlayItems.blur(values), frameRates.takeIf { graph })
     }
 
     private fun readStats(now: Long, withPing: Boolean) {
