@@ -71,8 +71,9 @@ sources each run.
 - Everything else stays at its byte offset. The old signature goes.
 
 Settings are kept for each game in its private files (`files/robian/config`). The menu's
-look, theme and color, and the sizes of the menu and of its icon, are the same in every game: where the app is installed, the
-menu reads them from it and keeps a change there (`MenuSettingsProvider`).
+look, theme and color, the sizes of the menu and of its icon, and the icon's picture, are the same in every game: where the app is installed, the
+menu reads them from it and keeps a change there (`MenuSettingsProvider`). A picture for the
+icon is chosen in the app's own file picker (`IconPickerActivity`), so only there.
 
 ## Limits
 

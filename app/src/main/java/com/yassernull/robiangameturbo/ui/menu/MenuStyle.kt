@@ -2,7 +2,6 @@
 package com.yassernull.robiangameturbo.ui.menu
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
@@ -21,7 +20,7 @@ internal enum class MenuLook(@param:StringRes val label: Int) { MATERIAL(R.strin
 /**
  * Saved for all games. [mode] and [primary] are Material's own; the other looks follow the app's theme.
  * [menuSize] scales all of the menu, [iconSize] and [iconTransparency] are the floating icon's; [changed]
- * hears of these three. In a patched game, whose files are its own, all but the open tab are the
+ * hears of these three and of [iconPicture]. In a patched game, whose files are its own, all but the open tab are the
  * app's installed as [app] (MenuSettingsProvider): read from it as the menu starts, and kept there
  * when changed, so they are the same in every game.
  */
@@ -67,12 +66,15 @@ internal class MenuStyle(private val context: Context, private val app: String? 
     fun chooseIconSize(dp: Int) = choose(ICON_SIZE, dp)
     fun chooseIconTransparency(percent: Int) = choose(ICON_TRANSPARENCY, percent)
 
-    /** A picture was chosen and kept (IconPickerActivity). */
-    fun iconPicked() = reloadIcon()
+    /** A picture was chosen and kept (IconPickerActivity): by the app, where a patched game reads it. */
+    fun iconPicked() {
+        if (app != null) readShared(app) else reloadIcon()
+    }
 
     fun resetIcon() {
         MenuIcon.drop(context)
         reloadIcon()
+        app?.let(::sendShared)
     }
 
     private fun reloadIcon() {
@@ -102,7 +104,8 @@ internal class MenuStyle(private val context: Context, private val app: String? 
         Thread {
             val shared = runCatching { context.contentResolver.call(sharedUri(app), SHARED_READ, null, null) }.getOrNull() ?: return@Thread
             main.post {
-                keep(prefs, shared)
+                keep(context, shared)
+                iconPicture = MenuIcon.read(context)
                 look = MenuLook.entries.firstOrNull { it.name == prefs.getString(LOOK, null) } ?: look
                 mode = prefs.getString(MODE, null) ?: mode
                 primary = prefs.getInt(PRIMARY, primary)
@@ -113,7 +116,7 @@ internal class MenuStyle(private val context: Context, private val app: String? 
     }
 
     private fun sendShared(app: String) {
-        val values = shared(prefs)
+        val values = shared(context)
         Thread { runCatching { context.contentResolver.call(sharedUri(app), SHARED_WRITE, null, values) } }.start()
     }
 
@@ -158,12 +161,17 @@ internal class MenuStyle(private val context: Context, private val app: String? 
         private const val LOOK = "look"
         private const val MODE = "mode"
         private const val PRIMARY = "primary"
+        private const val ICON = "icon"
+        private const val NO_ICON = "no_icon"
 
         /** Where the app installed as [app] keeps them for patched games. */
         fun sharedUri(app: String): Uri = Uri.parse("content://$app.menu")
 
-        /** What is the same in every game: the look, its theme and color, and the sizes. */
-        fun shared(prefs: SharedPreferences): Bundle = Bundle().apply {
+        /** What is the same in every game: the look, its theme and color, the sizes and the icon's picture. */
+        fun shared(context: Context): Bundle = Bundle().apply {
+            val prefs = prefs(context)
+            val picture = MenuIcon.bytes(context)
+            if (picture != null) putByteArray(ICON, picture) else putBoolean(NO_ICON, true)
             prefs.getString(LOOK, null)?.let { putString(LOOK, it) }
             prefs.getString(MODE, null)?.let { putString(MODE, it) }
             if (prefs.contains(PRIMARY)) putInt(PRIMARY, prefs.getInt(PRIMARY, 0))
@@ -171,8 +179,10 @@ internal class MenuStyle(private val context: Context, private val app: String? 
         }
 
         /** Keeps those of [values] that are valid; the others stay as they are. */
-        fun keep(prefs: SharedPreferences, values: Bundle) {
-            val edit = prefs.edit()
+        fun keep(context: Context, values: Bundle) {
+            values.getByteArray(ICON)?.let { MenuIcon.keepBytes(context, it) }
+            if (values.getBoolean(NO_ICON)) MenuIcon.drop(context)
+            val edit = prefs(context).edit()
             values.getString(LOOK)?.takeIf { name -> MenuLook.entries.any { it.name == name } }?.let { edit.putString(LOOK, it) }
             values.getString(MODE)?.takeIf { it in ThemeSetting.modes }?.let { edit.putString(MODE, it) }
             if (values.containsKey(PRIMARY)) edit.putInt(PRIMARY, values.getInt(PRIMARY))

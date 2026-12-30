@@ -10,8 +10,8 @@ import android.os.Bundle
 import com.yassernull.robiangameturbo.ui.menu.MenuStyle
 
 /**
- * A patched game keeps its menu's settings in its own files, but its look, theme, color and the
- * sizes of the menu and the icon are the same in every game: it reads them from here as its menu
+ * A patched game keeps its menu's settings in its own files, but its look, theme, color, the
+ * sizes of the menu and the icon and the icon's picture are the same in every game: it reads them from here as its menu
  * starts and keeps a change here. Only a patched game, which has the menu's service, may call it.
  */
 class MenuSettingsProvider : ContentProvider() {
@@ -20,10 +20,9 @@ class MenuSettingsProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         val context = context ?: return null
         if (!fromPatchedGame()) return null
-        val prefs = MenuStyle.prefs(context)
         return when (method) {
-            MenuStyle.SHARED_READ -> MenuStyle.shared(prefs)
-            MenuStyle.SHARED_WRITE -> extras?.let { values -> runCatching { MenuStyle.keep(prefs, values) }.getOrNull()?.let { Bundle() } }
+            MenuStyle.SHARED_READ -> MenuStyle.shared(context)
+            MenuStyle.SHARED_WRITE -> extras?.let { values -> runCatching { MenuStyle.keep(context, values) }.getOrNull()?.let { Bundle() } }
             else -> null
         }
     }

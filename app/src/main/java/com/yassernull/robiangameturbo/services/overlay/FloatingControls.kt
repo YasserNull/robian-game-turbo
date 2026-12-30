@@ -685,7 +685,8 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
 
         override fun close() = dismissPanel()
 
-        override val canPickIcon: Boolean get() = !owner.patched
+        // In a patched game, the app keeps the picture: only where it is installed.
+        override val canPickIcon: Boolean by lazy { owner.app?.let { app -> runCatching { packageManager.getPackageInfo(app, 0) }.isSuccess } ?: !owner.patched }
 
         // Android's file picker is an activity: the menu goes so that it shows.
         override fun pickIcon() {
@@ -695,7 +696,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
                     if (resultCode == Activity.RESULT_OK) menuStyle.iconPicked()
                 }
             }
-            runCatching { startActivity(IconPickerActivity.intent(packageName, done)) }
+            runCatching { startActivity(IconPickerActivity.intent(owner.app ?: packageName, done)) }
                 .onFailure { android.util.Log.w(TAG, "The file picker could not be opened", it) }
         }
     }
