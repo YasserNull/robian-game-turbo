@@ -7,9 +7,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.hardware.display.DisplayManager
-import android.hardware.input.InputManager
 import android.hardware.display.VirtualDisplay
 import android.hardware.display.VirtualDisplayConfig
+import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
