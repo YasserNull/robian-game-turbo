@@ -400,7 +400,7 @@
     <string name="unit_ms_short" translatable="false">ms</string>
     <string name="section_recorder">Recorder</string>
     <string name="recorder_title">Screen recorder</string>
-    <string name="recorder_note">Records the game with every frame it shows or generates, or the whole screen as you see it.</string>
+    <string name="recorder_note">One recorder for every game and for the whole phone: start it here, from the home screen or from the Screen recorder tile in Quick Settings.</string>
     <string name="recorder_capture">Capture</string>
     <string name="recorder_capture_fps">Capture frame rate</string>
     <string name="recorder_capture_fps_note">Max keeps every frame that is shown or generated.</string>
@@ -432,7 +432,6 @@
     <string name="recorder_folder">Folder</string>
     <string name="recorder_folder_choose">Choose a folder</string>
     <string name="recorder_folder_reset">Use the default</string>
-    <string name="recorder_folder_in_settings">The folder is chosen in the game\'s settings.</string>
     <string name="recorder_limit_minutes">Stop after (minutes)</string>
     <string name="recorder_limit_mb">Stop at a size of (MB)</string>
     <string name="recorder_controls">Controls</string>
@@ -486,9 +485,8 @@
     <string name="recorder_mode">What to record</string>
     <string name="option_game_frames">Every game frame</string>
     <string name="option_screen">Whole screen</string>
-    <string name="recorder_mode_game_note">Every frame the engine shows or generates, above the screen\'s rate too. Only the game: the floating menu and other apps are not in it. Turn the recorder on before the game starts.</string>
+    <string name="recorder_mode_game_note">Every frame the engine shows or generates, above the screen\'s rate too. Only the game: the floating menu and other apps are not in it. A game reads this when it starts: restart a running game after choosing it.</string>
     <string name="recorder_mode_screen_note">Everything on the screen, the floating menu and other apps too, at the screen\'s own rate. Android asks before each recording.</string>
-    <string name="recorder_mode_screen_patched">A patched game records its own frames only: choose Every game frame to record it.</string>
     <string name="recorder_orientation">Orientation</string>
     <string name="recorder_orientation_note">Turns the saved video to stand the way you pick. Auto keeps it as recorded.</string>
     <string name="option_landscape">Landscape</string>
@@ -522,4 +520,5 @@
     <string name="recorder_screen_label">Screen recording</string>
     <string name="recorder_notification_starting">Recording starts in a moment</string>
     <string name="recorder_tile_recording">Recording</string>
+    <string name="recorder_mode_game_outside">Outside a game, and in a patched game, the whole screen is recorded.</string>
 </resources>

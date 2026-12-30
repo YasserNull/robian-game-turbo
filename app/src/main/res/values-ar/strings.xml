@@ -374,7 +374,7 @@
     <string name="resolution_custom_size">مخصص · %1$d×%2$d</string>
     <string name="section_recorder">المسجل</string>
     <string name="recorder_title">مسجل الشاشة</string>
-    <string name="recorder_note">يسجل اللعبة بكل إطار تعرضه أو تولده، أو الشاشة كاملة زي ما تشوفها.</string>
+    <string name="recorder_note">مسجل واحد لكل الألعاب وللجوال كله: شغّله من هنا، أو من الشاشة الرئيسية، أو من زر مسجل الشاشة في الإعدادات السريعة.</string>
     <string name="recorder_capture">الالتقاط</string>
     <string name="recorder_capture_fps">معدل الالتقاط</string>
     <string name="recorder_capture_fps_note">الأقصى يحتفظ بكل إطار يُعرض أو يتولد.</string>
@@ -406,7 +406,6 @@
     <string name="recorder_folder">المجلد</string>
     <string name="recorder_folder_choose">اختر مجلد</string>
     <string name="recorder_folder_reset">المجلد الافتراضي</string>
-    <string name="recorder_folder_in_settings">المجلد يتحدد من إعدادات اللعبة.</string>
     <string name="recorder_limit_minutes">يوقف بعد (دقائق)</string>
     <string name="recorder_limit_mb">يوقف عند حجم (ميجابايت)</string>
     <string name="recorder_controls">التحكم</string>
@@ -450,9 +449,8 @@
     <string name="recorder_mode">وش يسجل</string>
     <string name="option_game_frames">كل إطارات اللعبة</string>
     <string name="option_screen">الشاشة كاملة</string>
-    <string name="recorder_mode_game_note">كل إطار يعرضه المحرك أو يولده، حتى فوق معدل الشاشة. اللعبة بس: القائمة العائمة والتطبيقات الثانية ما تطلع فيه. شغّل المسجل قبل ما تبدأ اللعبة.</string>
+    <string name="recorder_mode_game_note">كل إطار يعرضه المحرك أو يولده، حتى فوق معدل الشاشة. اللعبة بس: القائمة العائمة والتطبيقات الثانية ما تطلع فيه. اللعبة تقرأ هذا الخيار لما تبدأ: أعد تشغيل اللعبة المفتوحة بعد ما تختاره.</string>
     <string name="recorder_mode_screen_note">كل شي على الشاشة، حتى القائمة العائمة والتطبيقات الثانية، بمعدل الشاشة نفسه. أندرويد يسألك قبل كل تسجيل.</string>
-    <string name="recorder_mode_screen_patched">اللعبة المعدّلة تسجل إطاراتها بس: اختر كل إطارات اللعبة عشان تسجلها.</string>
     <string name="recorder_orientation">الاتجاه</string>
     <string name="recorder_orientation_note">يدوّر المقطع المحفوظ للاتجاه اللي تختاره. تلقائي يخليه زي ما انسجل.</string>
     <string name="option_landscape">أفقي</string>
@@ -486,4 +484,5 @@
     <string name="recorder_screen_label">تسجيل الشاشة</string>
     <string name="recorder_notification_starting">التسجيل يبدأ بعد لحظة</string>
     <string name="recorder_tile_recording">جاري التسجيل</string>
+    <string name="recorder_mode_game_outside">برا اللعبة، وفي اللعبة المعدّلة، تتسجل الشاشة كاملة.</string>
 </resources>

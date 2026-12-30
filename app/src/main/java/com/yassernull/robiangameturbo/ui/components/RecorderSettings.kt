@@ -14,6 +14,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -33,12 +34,10 @@ private val LIMIT_MB_OPTIONS = listOf("none", "500", "1000", "4000", "16000")
 private const val CUSTOM = "Custom"
 
 /**
- * The screen recorder: on or off, then what a recording takes, its frame blending, its sound,
- * where it is saved and how it is started. The same in a game's settings and in the in-game menu.
- * [askText] asks for a value typed in; [onPickFolder] is null where no folder can be picked (the
- * in-game menu, a window of its own), and [onMicrophone], called when the microphone is chosen, asks
- * for its permission where that can be asked; [onTurnedOn] likewise asks to post the recording's
- * notifications.
+ * The screen recorder's settings, in the app's settings: one set for every game and for the screen
+ * outside them. What is recorded, what a recording takes, its frame blending, its sound, where it is
+ * saved and how it is controlled. [askText] asks for a value typed in, [onPickFolder] picks the
+ * folder, and [onMicrophone] and [onCamera], called when either is chosen, ask for its permission.
  */
 @Composable
 fun recorderSettings(
@@ -48,12 +47,9 @@ fun recorderSettings(
     askText: (title: String, current: String, onDone: (String) -> Unit) -> Unit,
     onPickFolder: (() -> Unit)? = null,
     onMicrophone: (() -> Unit)? = null,
-    onTurnedOn: (() -> Unit)? = null,
-    screenAvailable: Boolean = true,
     onCamera: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val on = RecorderSettings.enabled(values)
     val (screenWidth, screenHeight) = remember { screenSize(context) }
     val codecs = remember { RecorderCodecs.available }
     val codec = RecorderSettings.codec(values[RecorderSettings.CODEC_KEY]).let { if (codecs.isEmpty() || it in codecs) it else codecs.first() }
@@ -65,65 +61,56 @@ fun recorderSettings(
         onSettingChange(RecorderSettings.ENCODE_LIMIT_KEY, limit.toString())
     }
 
-    switchRow(
-        title = stringResource(R.string.recorder_title),
-        checked = on,
-        enabled = enabled,
-        note = stringResource(R.string.recorder_note),
-    ) {
-        onSettingChange(RecorderSettings.KEY, it.toString())
-        if (it) {
-            saveSize(codec, values[RecorderSettings.RESOLUTION_KEY])
-            onTurnedOn?.invoke()
-        }
+    // Known once, for the size the engine is told of before the first recording.
+    LaunchedEffect(codec) {
+        if (values[RecorderSettings.ENCODE_LIMIT_KEY] == null) saveSize(codec, values[RecorderSettings.RESOLUTION_KEY])
     }
-    AnimatedVisibility(visible = on) {
-        Column(Modifier.fillMaxWidth()) {
-            modeSettings(values, enabled, screenAvailable) { key, value ->
-                onSettingChange(key, value)
-                // Android takes the screen's sound only for an app that may use the microphone.
-                if (value == RecorderSettings.SCREEN_MODE && RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY]) != RecorderSettings.MUTE) onMicrophone?.invoke()
-            }
-            captureSettings(values, codec, codecs, screenWidth, screenHeight, enabled, onSettingChange, askText, ::saveSize)
-            blendingSettings(values, enabled, onSettingChange, askText)
-            soundSettings(values, enabled) { key, value ->
-                onSettingChange(key, value)
-                if (key == RecorderSettings.AUDIO_KEY && (value == RecorderSettings.MIC || value == RecorderSettings.BOTH)) onMicrophone?.invoke()
-            }
-            cameraSettings(values, enabled && screenAvailable, onSettingChange, onCamera)
-            savingSettings(values, enabled, onSettingChange, askText, onPickFolder)
-            heading(stringResource(R.string.recorder_controls))
-            val countdown = RecorderSettings.countdownSeconds(values[RecorderSettings.COUNTDOWN_KEY]).toString()
-            choiceRow(
-                title = stringResource(R.string.recorder_countdown),
-                options = RecorderSettings.countdownOptions,
-                selected = countdown.takeIf { it in RecorderSettings.countdownOptions } ?: RecorderSettings.countdownOptions.first(),
-                enabled = enabled,
-                labels = RecorderSettings.countdownOptions.map { if (it == "0") optionLabel("none") else stringResource(R.string.recorder_seconds, it.toInt()) },
-            ) { onSettingChange(RecorderSettings.COUNTDOWN_KEY, it) }
-            switchRow(
-                title = stringResource(R.string.recorder_timer),
-                checked = RecorderSettings.timer(values),
-                enabled = enabled,
-            ) { onSettingChange(RecorderSettings.TIMER_KEY, it.toString()) }
-            choiceRow(
-                title = stringResource(R.string.recorder_leave_game),
-                options = RecorderSettings.leaveGameOptions,
-                selected = RecorderSettings.leaveGame(values),
-                enabled = enabled,
-                note = stringResource(R.string.recorder_leave_game_note),
-            ) { onSettingChange(RecorderSettings.LEAVE_GAME_KEY, it) }
-            switchRow(
-                title = stringResource(R.string.recorder_stop_screen_off),
-                checked = RecorderSettings.stopOnScreenOff(values),
-                enabled = enabled,
-            ) { onSettingChange(RecorderSettings.STOP_SCREEN_OFF_KEY, it.toString()) }
+    Column(Modifier.fillMaxWidth()) {
+        settingNote(stringResource(R.string.recorder_note))
+        modeSettings(values, enabled) { key, value ->
+            onSettingChange(key, value)
+            // Android takes the screen's sound only for an app that may use the microphone.
+            if (value == RecorderSettings.SCREEN_MODE && RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY]) != RecorderSettings.MUTE) onMicrophone?.invoke()
         }
+        captureSettings(values, codec, codecs, screenWidth, screenHeight, enabled, onSettingChange, askText, ::saveSize)
+        blendingSettings(values, enabled, onSettingChange, askText)
+        soundSettings(values, enabled) { key, value ->
+            onSettingChange(key, value)
+            if (key == RecorderSettings.AUDIO_KEY && (value == RecorderSettings.MIC || value == RecorderSettings.BOTH)) onMicrophone?.invoke()
+        }
+        cameraSettings(values, enabled, onSettingChange, onCamera)
+        savingSettings(values, enabled, onSettingChange, askText, onPickFolder)
+        heading(stringResource(R.string.recorder_controls))
+        val countdown = RecorderSettings.countdownSeconds(values[RecorderSettings.COUNTDOWN_KEY]).toString()
+        choiceRow(
+            title = stringResource(R.string.recorder_countdown),
+            options = RecorderSettings.countdownOptions,
+            selected = countdown.takeIf { it in RecorderSettings.countdownOptions } ?: RecorderSettings.countdownOptions.first(),
+            enabled = enabled,
+            labels = RecorderSettings.countdownOptions.map { if (it == "0") optionLabel("none") else stringResource(R.string.recorder_seconds, it.toInt()) },
+        ) { onSettingChange(RecorderSettings.COUNTDOWN_KEY, it) }
+        switchRow(
+            title = stringResource(R.string.recorder_timer),
+            checked = RecorderSettings.timer(values),
+            enabled = enabled,
+        ) { onSettingChange(RecorderSettings.TIMER_KEY, it.toString()) }
+        choiceRow(
+            title = stringResource(R.string.recorder_leave_game),
+            options = RecorderSettings.leaveGameOptions,
+            selected = RecorderSettings.leaveGame(values),
+            enabled = enabled,
+            note = stringResource(R.string.recorder_leave_game_note),
+        ) { onSettingChange(RecorderSettings.LEAVE_GAME_KEY, it) }
+        switchRow(
+            title = stringResource(R.string.recorder_stop_screen_off),
+            checked = RecorderSettings.stopOnScreenOff(values),
+            enabled = enabled,
+        ) { onSettingChange(RecorderSettings.STOP_SCREEN_OFF_KEY, it.toString()) }
     }
 }
 
 @Composable
-private fun modeSettings(values: Map<String, String>, enabled: Boolean, screenAvailable: Boolean, onSettingChange: (String, String) -> Unit) {
+private fun modeSettings(values: Map<String, String>, enabled: Boolean, onSettingChange: (String, String) -> Unit) {
     val screen = RecorderSettings.screenMode(values)
     choiceRow(
         title = stringResource(R.string.recorder_mode),
@@ -132,7 +119,7 @@ private fun modeSettings(values: Map<String, String>, enabled: Boolean, screenAv
         enabled = enabled,
         note = stringResource(if (screen) R.string.recorder_mode_screen_note else R.string.recorder_mode_game_note),
     ) { onSettingChange(RecorderSettings.MODE_KEY, it) }
-    if (screen && !screenAvailable) settingNote(stringResource(R.string.recorder_mode_screen_patched))
+    if (!screen) settingNote(stringResource(R.string.recorder_mode_game_outside))
     if (screen) {
         switchRow(
             title = stringResource(R.string.recorder_show_touches),
@@ -407,7 +394,6 @@ private fun savingSettings(
             TextButton(onClick = onPickFolder, enabled = enabled) { Text(stringResource(R.string.recorder_folder_choose)) }
         }
     }
-    if (onPickFolder == null) settingNote(stringResource(R.string.recorder_folder_in_settings))
     dropdownWithCustom(
         title = stringResource(R.string.recorder_file_name),
         stored = values[RecorderSettings.FILE_NAME_KEY],
