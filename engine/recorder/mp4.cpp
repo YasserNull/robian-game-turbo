@@ -100,7 +100,13 @@ void Mp4::put(Track track, const uint8_t* data, const BufferInfo& info) {
 void Mp4::write(Track track, const uint8_t* data, const BufferInfo& info) {
     if (info.size <= 0 || (info.flags & kFlagCodecConfig)) return;
     std::lock_guard<std::mutex> lock(lock_);
-    if (closed_ || failed_) return;
+    if (closed_ || failed_ || (track == Audio && !audio_)) return;
+    if (audio_ && formats_[Video] && !formats_[Audio] && waitingBytes_ + size_t(info.size) > kMostWaiting) {
+        // The sound's encoder never said its format: the picture goes on without it.
+        MP4_LOG(ANDROID_LOG_WARN, "No sound format: recording without sound");
+        audio_ = false;
+        for (auto at = waiting_.begin(); at != waiting_.end();) at = at->track == Audio ? waiting_.erase(at) : std::next(at);
+    }
     const bool ready = formats_[Video] && (!audio_ || formats_[Audio]);
     if (!ready) {
         // The other encoder has not said its format yet: held, up to a limit.
@@ -119,6 +125,12 @@ void Mp4::write(Track track, const uint8_t* data, const BufferInfo& info) {
         waitingBytes_ = 0;
     }
     put(track, data + info.offset, info);
+}
+
+void Mp4::withoutAudio() {
+    std::lock_guard<std::mutex> lock(lock_);
+    audio_ = false;
+    for (auto at = waiting_.begin(); at != waiting_.end();) at = at->track == Audio ? waiting_.erase(at) : std::next(at);
 }
 
 void Mp4::close() {

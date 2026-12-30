@@ -1,5 +1,6 @@
 // The recorder's settings and the life of a recording.
 #include "recorder.h"
+#include "audio.h"
 #include "mp4.h"
 #include "video.h"
 #include <android/log.h>
@@ -36,6 +37,7 @@ struct Recording {
     int64_t startNs = 0;
     std::unique_ptr<Mp4> mp4;
     std::unique_ptr<Video> video;
+    std::shared_ptr<Audio> audio;  // null without the game's sound
     std::atomic<int64_t> nextSpaceCheckNs{0};
 };
 
@@ -80,6 +82,7 @@ void finish(const std::shared_ptr<Recording>& recording, const char* reason) {
     // Away from the thread that stopped it: the encoders may need a moment.
     std::thread([recording, reason] {
         recording->video->finish();
+        if (recording->audio) recording->audio->finish();
         recording->mp4->close();
         char lines[256];
         std::snprintf(lines, sizeof(lines),
@@ -102,6 +105,7 @@ void stopLocked(const char* reason) {
     std::shared_ptr<Recording> recording = std::atomic_load(&gRecording);
     if (!recording) return;
     std::atomic_store(&gRecording, std::shared_ptr<Recording>());
+    setAudio(nullptr);
     gCopiesLeft = true;
     finish(recording, reason);
 }
@@ -122,14 +126,21 @@ void startLocked(const Settings& settings) {
         RECORDER_LOG(ANDROID_LOG_ERROR, "Cannot make %s", recording->folder.c_str());
         return;
     }
+    recording->mp4 = std::make_unique<Mp4>(recording->folder, settings.internalAudio);
+    if (settings.internalAudio) {
+        recording->audio = std::make_shared<Audio>(*recording->mp4, recording->startNs);
+        if (!recording->audio->start()) {
+            recording->audio.reset();
+            recording->mp4->withoutAudio();
+        }
+    }
     char lines[512];
     std::snprintf(lines, sizeof(lines),
                   "id=%s\nstart_wall_ms=%lld\nstart_ns=%" PRId64
-                  "\naudio=0\ncodec=%d\ncapture_fps=%d\nencode_limit=%d\n",
+                  "\naudio=%d\ncodec=%d\ncapture_fps=%d\nencode_limit=%d\n",
                   settings.session.c_str(), (long long)(clockNs(CLOCK_REALTIME) / 1000000LL), recording->startNs,
-                  settings.codec, settings.captureFps, settings.encodeLimit);
+                  recording->audio ? 1 : 0, settings.codec, settings.captureFps, settings.encodeLimit);
     appendMeta(recording->folder, lines);
-    recording->mp4 = std::make_unique<Mp4>(recording->folder, false);
     VideoSettings video;
     video.resolution = settings.resolution;
     video.codec = settings.codec;
@@ -139,6 +150,7 @@ void startLocked(const Settings& settings) {
     video.encodeLimit = settings.encodeLimit;
     recording->video = std::make_unique<Video>(video, *recording->mp4, recording->startNs, ++gSerial);
     std::atomic_store(&gRecording, recording);
+    setAudio(recording->audio);
     RECORDER_LOG(ANDROID_LOG_INFO, "Recording %s into %s", settings.session.c_str(), recording->folder.c_str());
 }
 
@@ -186,6 +198,8 @@ void configure(const Settings& read) {
     if (settings == gSettings) return;
     gSettings = settings;
     gWanted.store(settings.enabled, std::memory_order_relaxed);
+    // In place before the game opens its sound, so its streams are seen from the start.
+    if (settings.enabled && settings.internalAudio) installAudioTaps();
     std::shared_ptr<Recording> running = std::atomic_load(&gRecording);
     if (running && running->id != settings.session) stopLocked("stopped");
     if (settings.session.empty() || gSeen.count(settings.session)) return;

@@ -26,6 +26,8 @@ public:
     void write(Track track, const uint8_t* data, const BufferInfo& info);
     // Closes the last part. Idempotent.
     void close();
+    // The sound could not be recorded: the parts have no sound track.
+    void withoutAudio();
 
     uint64_t bytes() const { return bytes_.load(std::memory_order_relaxed); }
     int64_t videoUs() const { return lastVideoUs_.load(std::memory_order_relaxed); }
@@ -46,7 +48,7 @@ private:
     static constexpr size_t kMostWaiting = 64 * 1024 * 1024;  // bytes held before the formats are known
 
     const std::string folder_;
-    const bool audio_;
+    bool audio_;  // under lock_
     std::mutex lock_;
     Format* formats_[2] = {nullptr, nullptr};
     Muxer* muxer_ = nullptr;
