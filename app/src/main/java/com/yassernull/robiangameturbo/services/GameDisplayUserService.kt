@@ -7,12 +7,16 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.hardware.display.DisplayManager
+import android.hardware.input.InputManager
 import android.hardware.display.VirtualDisplay
 import android.hardware.display.VirtualDisplayConfig
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
+import android.view.InputEvent
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.Surface
 import androidx.annotation.RequiresApi
 
@@ -125,6 +129,44 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
         return startActivity(context.packageName, intent, options)
     }
 
+    override fun injectMotion(event: MotionEvent?) {
+        if (event != null) inject(event)
+    }
+
+    override fun injectKey(event: KeyEvent?) {
+        if (event != null) inject(event)
+    }
+
+    /**
+     * InputManager.injectInputEvent with the screen's id set on the event (InputEvent.setDisplayId),
+     * without waiting for the game: a touch never holds the app's thread. Needs INJECT_EVENTS, which
+     * shell and root have.
+     */
+    private fun inject(event: InputEvent) {
+        val id = synchronized(this) { display?.display?.displayId } ?: return
+        val injector = input ?: return
+        try {
+            injector.setDisplayId.invoke(event, id)
+            injector.inject.invoke(injector.manager, event, INJECT_ASYNC)
+        } catch (error: ReflectiveOperationException) {
+            if (!injectFailed) Log.e(TAG, "Could not pass input to the game", error)
+            injectFailed = true
+        }
+    }
+
+    private class Injector(val manager: InputManager) {
+        val inject = InputManager::class.java.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
+        val setDisplayId = InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
+    }
+
+    @Volatile private var injectFailed = false
+
+    private val input: Injector? by lazy {
+        runCatching { Injector(shell!!.getSystemService(InputManager::class.java)) }
+            .onFailure { Log.e(TAG, "No InputManager", it) }
+            .getOrNull()
+    }
+
     override fun destroy() {
         releaseDisplay()
     }
@@ -197,6 +239,7 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
         private const val ROOT_UID = 0
         private const val SHELL_PACKAGE = "com.android.shell"
         private const val USER_CURRENT = -2
+        private const val INJECT_ASYNC = 0
 
         // DisplayManager.VIRTUAL_DISPLAY_FLAG_*; the hidden ones as frameworks/base main defines them.
         private const val FLAG_PUBLIC = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC

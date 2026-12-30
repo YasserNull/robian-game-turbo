@@ -1,5 +1,7 @@
 package com.yassernull.robiangameturbo.services;
 
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.Surface;
 
 /**
@@ -25,5 +27,9 @@ interface IGameDisplayUserService {
      * 3 when it was started or brought forward), or a negative code.
      */
     int launch(String packageName) = 6;
+    /** A touch on the app's view, already in the screen's pixels; it is given to the screen's windows. */
+    oneway void injectMotion(in MotionEvent event) = 7;
+    /** A key or gamepad button the app received while the game had no focus on the phone's screen. */
+    oneway void injectKey(in KeyEvent event) = 8;
     void destroy() = 16777114;
 }
