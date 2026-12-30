@@ -329,6 +329,8 @@ public:
     void stop();
     ANativeWindow* readerWindow() const { return readerWindow_; }
     void queued();
+    // Counts each frame as it reaches the reader (countArrivals in framegen.h).
+    void countArrivals(void (*onArrival)());
     // Game thread: wall time its last present call and the acquire before it took.
     void gameWaits(int64_t acquireNs, int64_t presentNs);
     void setOutputScale(const OutputScale& scale);
@@ -406,6 +408,8 @@ private:
     State state_ = State::Starting;
     int wakeFd_ = -1;  // an eventfd, written by wake()
     std::atomic<uint64_t> queued_{0};
+    std::atomic<void (*)()> onArrival_{nullptr};
+    std::atomic<bool> countsArrivals_{false};
     // The game's own frame period, from its presents (game thread writes).
     // The frames the presenter takes cannot give it: while a batch is spread
     // over the period, frames the game queues meanwhile are replaced, so a

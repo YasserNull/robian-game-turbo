@@ -78,7 +78,20 @@ void Session::wake() {
     if (wakeFd_ >= 0) (void)!write(wakeFd_, &one, sizeof(one));
 }
 
-void Session::onImage(void* context, AImageReader*) { static_cast<Session*>(context)->wake(); }
+// Reader thread. With no hook in the game (countArrivals) a frame counts when it arrives here.
+void Session::onImage(void* context, AImageReader*) {
+    auto* session = static_cast<Session*>(context);
+    if (session->countsArrivals_.load()) {
+        session->queued();
+        if (auto arrived = session->onArrival_.load()) arrived();
+    }
+    session->wake();
+}
+
+void Session::countArrivals(void (*onArrival)()) {
+    onArrival_.store(onArrival);
+    countsArrivals_.store(true);
+}
 
 // Game thread, after its present returned. Never waits: the game runs at its
 // own rate and the presenter takes the newest frame, skipping any it could

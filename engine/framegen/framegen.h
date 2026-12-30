@@ -111,6 +111,10 @@ ANativeWindow* sessionWindow(const std::shared_ptr<Session>& session);
 // Called on the game thread right after a frame was queued to sessionWindow().
 // Counts it; never blocks.
 void sourceQueued(const std::shared_ptr<Session>& session);
+// For a source with no hook in the game (a separate screen the app owns): each frame counts when it
+// reaches the reader, in place of sourceQueued, and |onArrival| (may be null) is called for it on
+// the reader's thread. Its waits stay unknown.
+void countArrivals(const std::shared_ptr<Session>& session, void (*onArrival)());
 // Wall time the game's last acquire and present calls took (diagnostics).
 void sourceWaits(const std::shared_ptr<Session>& session, int64_t acquireNs, int64_t presentNs);
 

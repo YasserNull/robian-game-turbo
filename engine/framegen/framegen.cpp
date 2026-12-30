@@ -212,6 +212,10 @@ void sourceQueued(const std::shared_ptr<Session>& session) {
     if (session) session->queued();
 }
 
+void countArrivals(const std::shared_ptr<Session>& session, void (*onArrival)()) {
+    if (session) session->countArrivals(onArrival);
+}
+
 void sourceWaits(const std::shared_ptr<Session>& session, int64_t acquireNs, int64_t presentNs) {
     if (session) session->gameWaits(acquireNs, presentNs);
 }
