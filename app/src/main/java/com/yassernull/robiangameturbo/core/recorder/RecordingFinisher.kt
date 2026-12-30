@@ -22,11 +22,12 @@ internal object RecordingFinisher {
     private const val SOUND = "sound.m4a"
     private const val BLENDED = "blended.mp4"
     private const val WITH_CAMERA = "with_camera.mp4"
+    private const val COMPOSED = "composed.mp4"
 
     /**
      * The saved video, or null when nothing could be saved. [progress] goes from 0 to 1. The screen's
-     * recording is the master: its clock is the video's, the game's sound the engine's where it
-     * recorded the game. Without the screen's, the engine's alone.
+     * recording is the master: its clock is the video's, and the engine's frames of the game, where
+     * it recorded them, are put into it (ScreenComposer). Without the screen's, the engine's alone.
      */
     fun finish(context: Context, folder: File, game: String?, values: Map<String, String>, allowTree: Boolean, progress: (Float) -> Unit): Uri? {
         val engine = RecordingMeta.read(folder)
@@ -46,8 +47,8 @@ internal object RecordingFinisher {
         return try {
             val sound = sound(folder, meta, gameFrames, values)
             progress(.2f)
-            val recorded = meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }
-            val video = camera(folder, meta, values, video(folder, recorded, values, step(.2f, .7f)), step(.7f, .8f))
+            val recorded = gameFrames?.let { composed(folder, meta, it, values, step(.2f, .45f)) } ?: meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }
+            val video = camera(folder, meta, values, video(folder, recorded, values, if (gameFrames != null) step(.45f, .7f) else step(.2f, .7f)), step(.7f, .8f))
             val tracks = buildList {
                 add(TrackPieces("video/", video))
                 if (sound != null) for (ordinal in 0 until audioTracks(sound)) add(TrackPieces("audio/", listOf(TimedPiece(sound, 0L)), ordinal))
@@ -100,6 +101,17 @@ internal object RecordingFinisher {
         val output = File(folder, SOUND)
         val bitrate = RecorderSettings.audioBitrateKbps(values[RecorderSettings.AUDIO_BITRATE_KEY]) * 1000
         return output.takeIf { writeSound(it, sources, separate, rate, channels, bitrate) }
+    }
+
+    // The engine's frames of the game put into the screen's; the screen's as they came when that cannot be done.
+    private fun composed(folder: File, screen: RecordingMeta, game: RecordingMeta, values: Map<String, String>, progress: (Long) -> Unit): List<TimedPiece> {
+        val screenPieces = screen.parts.map { TimedPiece(it.file, it.firstVideoUs) }
+        val mime = RecorderCodecs.mime(RecorderSettings.codec(values[RecorderSettings.CODEC_KEY]).let { if (it in RecorderCodecs.available) it else RecorderSettings.HEVC })
+        val output = File(folder, COMPOSED)
+        val first = ScreenComposer(
+            screenPieces, game.parts.map { TimedPiece(it.file, it.firstVideoUs) }, { game.timeOn(screen, it) }, mime, output, progress,
+        ).run()
+        return if (first != null) listOf(TimedPiece(output, first)) else screenPieces
     }
 
     private fun video(folder: File, recorded: List<TimedPiece>, values: Map<String, String>, progress: (Long) -> Unit): List<TimedPiece> {
