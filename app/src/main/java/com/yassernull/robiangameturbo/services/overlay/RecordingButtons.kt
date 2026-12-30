@@ -23,7 +23,7 @@ import kotlin.math.sin
 
 /**
  * Pause or resume, mute the microphone (or the game's sound, when the microphone is not recorded)
- * and stop, fanned out around the icon toward the middle of the screen. A tap anywhere else, or a
+ * and stop, on a slanted arc around the icon: around the diagonal toward the middle of the screen. A tap anywhere else, or a
  * few seconds untouched, puts them away. Their window lies over the icon: a tap on the icon goes
  * to [onIconTap], as if the icon had it, so two quick taps still open the menu. [context] is the
  * one whose files hold the game's profile.
@@ -52,7 +52,7 @@ internal class RecordingButtons(
         val button = dp(BUTTON_DP)
         val radius = dp(RADIUS_DP)
         val half = radius + button / 2
-        val toward = atan2((screenHeight / 2 - centerY).toDouble(), (screenWidth / 2 - centerX).toDouble())
+        val toward = diagonal(centerX, centerY, screenWidth, screenHeight)
         val root = FrameLayout(context).apply {
             // A tap on the icon is the icon's; one between the buttons, or outside them, puts them away.
             setOnTouchListener { _, event ->
@@ -115,6 +115,13 @@ internal class RecordingButtons(
         }
     }
 
+    // The diagonal from the icon toward the middle of the screen: down and right from the top left, and so on.
+    private fun diagonal(centerX: Int, centerY: Int, screenWidth: Int, screenHeight: Int): Double {
+        val right = centerX <= screenWidth / 2
+        val down = centerY <= screenHeight / 2
+        return atan2(if (down) 1.0 else -1.0, if (right) 1.0 else -1.0)
+    }
+
     fun hide() {
         handler.removeCallbacks(hideLater)
         view?.let { runCatching { window.removeView(it) } }
@@ -126,7 +133,7 @@ internal class RecordingButtons(
     private companion object {
         const val BUTTON_DP = 44
         const val RADIUS_DP = 64
-        const val SPREAD_DEGREES = 52.0
+        const val SPREAD_DEGREES = 45.0
         const val SHOWN_MS = 4_000L
         val STOP_COLOR = Color.rgb(198, 40, 40)
     }
