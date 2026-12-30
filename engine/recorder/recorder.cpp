@@ -203,12 +203,15 @@ void configure(const Settings& read) {
     std::shared_ptr<Recording> running = std::atomic_load(&gRecording);
     if (running && running->id != settings.session) stopLocked("stopped");
     if (settings.session.empty() || gSeen.count(settings.session)) return;
-    gSeen.insert(settings.session);
     if (!fresh(settings.session)) {
+        gSeen.insert(settings.session);
         RECORDER_LOG(ANDROID_LOG_INFO, "Recording %s is not recent: not started", settings.session.c_str());
         return;
     }
-    if (!settings.enabled) return;
+    // Settings can arrive before the folder is known (the profile is read before its path is
+    // set), so the session is only spent once the recorder is on and has a folder to write to.
+    if (!settings.enabled || settings.folder.empty()) return;
+    gSeen.insert(settings.session);
     startLocked(settings);
 }
 
