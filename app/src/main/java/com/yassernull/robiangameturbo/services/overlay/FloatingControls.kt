@@ -87,6 +87,27 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
     private var statsReadAt = 0L
     private val menu by lazy { Menu() }
 
+    // While a recording runs: a tap shows its buttons, two quick taps open the menu (in the game).
+    private val recordingButtons by lazy { RecordingButtons(this, window, owner.windowType, owner.windowToken) }
+    private val singleTap = Runnable { showRecordingButtons() }
+    private var tapWaiting = false
+
+    // The game went behind another app while it records: the icon stays, over every app (not in a
+    // patched game, whose windows are its own), until the recording ends.
+    private var outsideGame = false
+    private val recordingWatch = object : Runnable {
+        override fun run() {
+            if (!outsideGame) return
+            if (recordingThisGame()) {
+                handler.postDelayed(this, RECORDING_WATCH_MS)
+            } else {
+                outsideGame = false
+                recordingButtons.hide()
+                removeBubble()
+            }
+        }
+    }
+
     // The graph's readings, one a second.
     private var frameRates = emptyList<Int>()
     private var graphSampledAt = 0L
@@ -134,7 +155,10 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
     /** The game is still shown: its icon and its counters follow. */
     fun refresh(now: Long) {
         owner.game?.let { RecorderControl.shown(this, it, recorderHost()) }
+        outsideGame = false
+        handler.removeCallbacks(recordingWatch)
         showBubble()
+        showRecordingLook()
         syncCounters(now)
     }
 
@@ -251,7 +275,9 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (moved) saveIconHome()
-                    if (!moved && event.action == MotionEvent.ACTION_UP) {
+                    if (!moved && event.action == MotionEvent.ACTION_UP && recordingThisGame() && panel == null) {
+                        recordingTap()
+                    } else if (!moved && event.action == MotionEvent.ACTION_UP) {
                         togglePanel()
                     } else if (panel == null) {
                         cancelPicture()
@@ -264,6 +290,63 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             }
             return true
         }
+    }
+
+    private fun recordingThisGame(): Boolean = owner.game != null && RecorderControl.running?.game == owner.game
+
+    // The first tap waits a moment for a second one: two open the menu, where the game is shown.
+    private fun recordingTap() {
+        if (tapWaiting) {
+            tapWaiting = false
+            handler.removeCallbacks(singleTap)
+            recordingButtons.hide()
+            if (outsideGame) {
+                cancelPicture()
+                returnIcon()
+            } else {
+                togglePanel()
+            }
+            return
+        }
+        tapWaiting = true
+        handler.postDelayed(singleTap, DOUBLE_TAP_MS)
+    }
+
+    private fun showRecordingButtons() {
+        tapWaiting = false
+        cancelPicture()
+        returnIcon()
+        if (recordingButtons.shown) {
+            recordingButtons.hide()
+            return
+        }
+        val screen = window.wholeScreen(owner.windowToken)
+        val size = dp(BUBBLE_SIZE_DP)
+        val (x, y) = iconHome()
+        recordingButtons.show(x + size / 2, y + size / 2, screen.width, screen.height)
+    }
+
+    // A red ring while it records, so the icon shows it over other apps too.
+    private fun showRecordingLook() {
+        val view = bubble ?: return
+        val recording = recordingThisGame()
+        if (view.foreground != null == recording) return
+        view.foreground = if (recording) {
+            GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(3), RECORDING_COLOR)
+            }
+        } else {
+            null
+        }
+    }
+
+    private fun removeBubble() {
+        bubbleAnimator?.cancel()
+        putIconHome()
+        if (bubbleAttached) bubble?.let { runCatching { window.removeView(it) } }
+        bubbleAttached = false
     }
 
     private fun dismissPanel() {
@@ -613,10 +696,18 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         writePendingChanges()
         if (!owner.patched) inBackground { CpuTuning.restore(applicationContext) }
         counter.hide()
-        bubbleAnimator?.cancel()
-        putIconHome()
-        if (bubbleAttached) bubble?.let { runCatching { window.removeView(it) } }
-        bubbleAttached = false
+        if (!owner.patched && owner.windowToken == null && recordingThisGame()) {
+            // Over the other apps until the recording ends: its buttons stay a tap away.
+            outsideGame = true
+            bubbleAnimator?.cancel()
+            putIconHome()
+            applyIconPosition()
+            handler.removeCallbacks(recordingWatch)
+            handler.postDelayed(recordingWatch, RECORDING_WATCH_MS)
+            return
+        }
+        recordingButtons.hide()
+        removeBubble()
     }
 
     fun close() {
@@ -624,6 +715,10 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         panel?.let { dismissPanel() }
         writePendingChanges()
         owner.game?.let { RecorderControl.gone(this, it) }
+        outsideGame = false
+        handler.removeCallbacks(recordingWatch)
+        handler.removeCallbacks(singleTap)
+        recordingButtons.hide()
         // Last in the queue, after any settings still being applied.
         if (!owner.patched) inBackground { CpuTuning.restore(applicationContext) }
         background.shutdown()
@@ -646,6 +741,9 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         const val EDGE_GAP_DP = 8
         const val BUBBLE_SNAP_MS = 220L
         const val CLOSED_ALPHA = .9f
+        const val DOUBLE_TAP_MS = 280L
+        const val RECORDING_WATCH_MS = 1_000L
+        val RECORDING_COLOR = Color.rgb(198, 40, 40)
 
         // Where the icon is left while the menu is closed, as shares of the screen; at first by the top left corner.
         const val ICON_X = "icon_x"
