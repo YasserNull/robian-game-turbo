@@ -160,7 +160,6 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         outsideGame = false
         handler.removeCallbacks(recordingWatch)
         showBubble()
-        showRecordingLook()
         syncCounters(now)
     }
 
@@ -327,22 +326,6 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         val size = dp(BUBBLE_SIZE_DP)
         val (x, y) = iconHome()
         recordingButtons.show(x + size / 2, y + size / 2, screen.width, screen.height)
-    }
-
-    // A red ring while it records, so the icon shows it over other apps too.
-    private fun showRecordingLook() {
-        val view = bubble ?: return
-        val recording = recordingThisGame()
-        if (view.foreground != null == recording) return
-        view.foreground = if (recording) {
-            GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.TRANSPARENT)
-                setStroke(dp(3), RECORDING_COLOR)
-            }
-        } else {
-            null
-        }
     }
 
     private fun removeBubble() {
@@ -741,7 +724,6 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         const val CLOSED_ALPHA = .9f
         const val DOUBLE_TAP_MS = 280L
         const val RECORDING_WATCH_MS = 1_000L
-        val RECORDING_COLOR = Color.rgb(198, 40, 40)
 
         // Where the icon is left while the menu is closed, as shares of the screen; at first by the top left corner.
         const val ICON_X = "icon_x"
