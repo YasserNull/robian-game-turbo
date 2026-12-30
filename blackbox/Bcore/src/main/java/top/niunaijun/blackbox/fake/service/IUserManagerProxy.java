@@ -61,6 +61,48 @@ public class IUserManagerProxy extends BinderInvocationStub {
         }
     }
 
+    // A seed account is one a user was created with. A virtual user has none, and Android
+    // lets only system apps ask: Play services does while the sign-in screen is up.
+    @ProxyMethod("getSeedAccountName")
+    public static class GetSeedAccountName extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            return null;
+        }
+    }
+
+    @ProxyMethod("getSeedAccountType")
+    public static class GetSeedAccountType extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            return null;
+        }
+    }
+
+    @ProxyMethod("getSeedAccountOptions")
+    public static class GetSeedAccountOptions extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            return null;
+        }
+    }
+
+    @ProxyMethod("clearSeedAccountData")
+    public static class ClearSeedAccountData extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            return null;
+        }
+    }
+
+    @ProxyMethod("someUserHasSeedAccount")
+    public static class SomeUserHasSeedAccount extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            return false;
+        }
+    }
+
     @ProxyMethod("getProfileParent")
     public static class GetProfileParent extends MethodHook {
         @Override
