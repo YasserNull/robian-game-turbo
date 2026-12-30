@@ -134,6 +134,15 @@ public class NativeCore {
     public static native void setVirtualTestScene(int kind);
     /** {real fps, generated fps, tenths of a millisecond between real frames}. */
     public static native int[] getVirtualTestStats();
+    /**
+     * A game on a separate screen (Shizuku's virtual display): its frames go through frame
+     * generation in the app's process and show in output. Returns the surface the screen draws
+     * into, width x height, or null. upscaleMode as VIRTUAL_UPSCALER reads (Upscaler.mode).
+     */
+    public static native android.view.Surface startDisplayGame(android.view.Surface output, int width, int height, int upscaleMode, int outputWidth, int outputHeight);
+    public static native void stopDisplayGame();
+    /** {native, generated, displayed (-1 unknown), frame time in tenths of a ms}. */
+    public static native int[] getDisplayGameStats();
     public static native void setVirtualMotionBlur(boolean enabled);
     public static native void setVirtualMotionBlurSettings(float strength, float exposureMs, int historyScale, int timeoutMs, int memoryMb, boolean debug, boolean blurLog);
 
