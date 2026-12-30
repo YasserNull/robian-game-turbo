@@ -320,6 +320,13 @@ private fun savingSettings(
     onPickFolder: (() -> Unit)?,
 ) {
     heading(stringResource(R.string.recorder_saving))
+    choiceRow(
+        title = stringResource(R.string.recorder_orientation),
+        options = RecorderSettings.orientationOptions,
+        selected = RecorderSettings.orientation(values[RecorderSettings.ORIENTATION_KEY]),
+        enabled = enabled,
+        note = stringResource(R.string.recorder_orientation_note),
+    ) { onSettingChange(RecorderSettings.ORIENTATION_KEY, it) }
     val folder = values[RecorderSettings.FOLDER_KEY].orEmpty()
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {

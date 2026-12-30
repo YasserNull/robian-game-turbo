@@ -43,13 +43,14 @@ internal object RecordingFinisher {
                 add(TrackPieces("video/", video))
                 if (sound != null) for (ordinal in 0 until audioTracks(sound)) add(TrackPieces("audio/", listOf(TimedPiece(sound, 0L)), ordinal))
             }
-            val saved = save(context, tree, name, tracks, step(.8f, if (RecorderSettings.keepOriginal(values)) .9f else 1f))
+            val rotation = rotation(meta.parts.first().file, values)
+            val saved = save(context, tree, name, tracks, rotation, step(.8f, if (RecorderSettings.keepOriginal(values)) .9f else 1f))
             if (saved != null && RecorderSettings.keepOriginal(values)) {
                 val original = buildList {
                     add(TrackPieces("video/", meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }))
                     if (meta.audio) add(TrackPieces("audio/", meta.parts.map { TimedPiece(it.file, it.firstAudioUs) }))
                 }
-                save(context, tree, context.getString(R.string.recorder_original_name, name), original, step(.9f, 1f))
+                save(context, tree, context.getString(R.string.recorder_original_name, name), original, rotation, step(.9f, 1f))
             }
             if (saved != null) folder.deleteRecursively() else File(folder, FAILED).createNewFile()
             saved
@@ -101,9 +102,9 @@ internal object RecordingFinisher {
         return if (first != null) listOf(TimedPiece(blended, first)) else recorded
     }
 
-    private fun save(context: Context, tree: String, name: String, tracks: List<TrackPieces>, progress: (Long) -> Unit): Uri? {
+    private fun save(context: Context, tree: String, name: String, tracks: List<TrackPieces>, rotation: Int, progress: (Long) -> Unit): Uri? {
         val output = RecordingOutput.create(context, tree, name)
-        val written = runCatching { mergeTracks(output.descriptor.fileDescriptor, tracks, progress) }
+        val written = runCatching { mergeTracks(output.descriptor.fileDescriptor, tracks, rotation, progress) }
             .onFailure { Log.w(TAG, "Cannot write $name", it) }
             .getOrDefault(false)
         if (!written) {
@@ -112,6 +113,16 @@ internal object RecordingFinisher {
         }
         output.publish()
         return output.uri
+    }
+
+    // A quarter turn where the picture's sides are not the ones the setting asks for.
+    private fun rotation(file: File, values: Map<String, String>): Int {
+        val (width, height) = runCatching { size(file) }.getOrDefault(0 to 0)
+        return when (RecorderSettings.orientation(values[RecorderSettings.ORIENTATION_KEY])) {
+            RecorderSettings.LANDSCAPE -> if (height > width) 270 else 0
+            RecorderSettings.PORTRAIT -> if (width > height) 90 else 0
+            else -> 0
+        }
     }
 
     private fun audioTracks(file: File): Int = runCatching {

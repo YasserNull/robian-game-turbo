@@ -66,6 +66,12 @@ object RecorderSettings {
     const val SAMPLE_RATE_KEY = "VIRTUAL_RECORDER_SAMPLE_RATE"
     const val CHANNELS_KEY = "VIRTUAL_RECORDER_CHANNELS"
 
+    /** The saved video's sides: as recorded, or turned to stand landscape or portrait. */
+    const val ORIENTATION_KEY = "VIRTUAL_RECORDER_ORIENTATION"
+    const val LANDSCAPE = "landscape"
+    const val PORTRAIT = "portrait"
+    val orientationOptions = listOf(AUTO, LANDSCAPE, PORTRAIT)
+
     /** Empty: Movies/Robian Game Turbo. Otherwise the folder the user picked (a document tree). */
     const val FOLDER_KEY = "VIRTUAL_RECORDER_FOLDER"
     const val LIMIT_MINUTES_KEY = "VIRTUAL_RECORDER_LIMIT_MINUTES"
@@ -188,6 +194,8 @@ object RecorderSettings {
     fun sampleRate(value: String?): Int = value?.trim()?.toIntOrNull()?.takeIf { it.toString() in sampleRateOptions } ?: DEFAULT_SAMPLE_RATE
 
     fun channels(value: String?): Int = if (value?.trim() == MONO) 1 else 2
+
+    fun orientation(value: String?): String = value?.trim()?.takeIf { it in orientationOptions } ?: AUTO
 
     fun keepOriginal(values: Map<String, String>): Boolean = values[KEEP_ORIGINAL_KEY]?.trim().toBoolean()
 

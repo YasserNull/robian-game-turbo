@@ -12,14 +12,16 @@ internal class TrackPieces(val kind: String, val pieces: List<TimedPiece>, val o
 
 /**
  * Writes [tracks] into one MP4 at [output], their samples copied as they are, in the order of
- * their times on the recording's clock. False when nothing could be written.
+ * their times on the recording's clock, the picture turned by [rotation] degrees when it is played.
+ * False when nothing could be written.
  */
-internal fun mergeTracks(output: FileDescriptor, tracks: List<TrackPieces>, progress: (Long) -> Unit): Boolean {
+internal fun mergeTracks(output: FileDescriptor, tracks: List<TrackPieces>, rotation: Int = 0, progress: (Long) -> Unit): Boolean {
     val readers = tracks.mapNotNull { Reader.open(it) }
     if (readers.isEmpty()) return false
     val muxer = MediaMuxer(output, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
     var started = false
     return try {
+        if (rotation != 0) muxer.setOrientationHint(rotation)
         readers.forEach { it.muxerTrack = muxer.addTrack(it.format) }
         muxer.start()
         started = true

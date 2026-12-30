@@ -453,4 +453,8 @@
     <string name="recorder_mode_game_note">كل إطار يعرضه المحرك أو يولده، حتى فوق معدل الشاشة. اللعبة بس: القائمة العائمة والتطبيقات الثانية ما تطلع فيه. شغّل المسجل قبل ما تبدأ اللعبة.</string>
     <string name="recorder_mode_screen_note">كل شي على الشاشة، حتى القائمة العائمة والتطبيقات الثانية، بمعدل الشاشة نفسه. أندرويد يسألك قبل كل تسجيل.</string>
     <string name="recorder_mode_screen_patched">اللعبة المعدّلة تسجل إطاراتها بس: اختر كل إطارات اللعبة عشان تسجلها.</string>
+    <string name="recorder_orientation">الاتجاه</string>
+    <string name="recorder_orientation_note">يدوّر المقطع المحفوظ للاتجاه اللي تختاره. تلقائي يخليه زي ما انسجل.</string>
+    <string name="option_landscape">أفقي</string>
+    <string name="option_portrait">عمودي</string>
 </resources>
