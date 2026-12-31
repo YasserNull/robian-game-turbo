@@ -149,9 +149,29 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
         val phone = (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(Display.DEFAULT_DISPLAY)
         phoneMaxHz = phone?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f
         NativeCore.setVirtualDisplayMaxRefreshRate(phoneMaxHz)
+        phone?.let(::keepPhoneAtFastestRate)
         frameReport = DisplayFrameReport(this, game)
         applyProfile()
         followProfile()
+    }
+
+    /**
+     * Asks the phone's screen for its fastest mode while this view is in front. The separate screen's
+     * rate is a divisor of the rate the phone's screen runs at, as SurfaceFlinger rounds it, and a
+     * phone that lowers its own screen to 60 (adaptive refresh) held the game there at 60; with the
+     * game at the phone's rate, frame generation then had no refresh left to fill and made nothing.
+     * The game cannot ask for this: its windows are on the other screen.
+     */
+    private fun keepPhoneAtFastestRate(phone: Display) {
+        val current = phone.mode
+        val fastest = phone.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply {
+            preferredDisplayModeId = fastest.modeId
+            preferredRefreshRate = fastest.refreshRate
+        }
+        Log.i(TAG, "Phone screen asked for ${fastest.refreshRate} Hz (mode ${fastest.modeId})")
     }
 
     override fun onResume() {
