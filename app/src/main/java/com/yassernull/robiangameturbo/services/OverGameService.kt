@@ -63,8 +63,8 @@ class OverGameService : Service(), SurfaceHolder.Callback {
     private var reader: Surface? = null
     private var showing: ScreenSize? = null
     private var phoneSize: Pair<Int, Int>? = null
-    private var shownOverGame = true
     private var lastFront: String? = null
+    private var awayReads = 0
 
     private var controls: FloatingControls? = null
     private var frameReport: DisplayFrameReport? = null
@@ -83,7 +83,7 @@ class OverGameService : Service(), SurfaceHolder.Callback {
         }
     }
 
-    // Which app is in front, read through Shizuku: the frames and the menu hide while the game is not.
+    // Which app is in front, read through Shizuku: everything stops once the game is left.
     private val frontWatch = object : Runnable {
         override fun run() {
             if (game.isEmpty()) return
@@ -216,7 +216,7 @@ class OverGameService : Service(), SurfaceHolder.Callback {
             reader = made
             showing = size
             phoneSize = width to height
-            shownOverGame = true
+            awayReads = 0
             Log.i(TAG, "Over the game: capture ${size.width}x${size.height} shown at ${width}x$height, upscaler $upscaler, copy screen $copy")
             main.post { showMenu() }
         } catch (error: RemoteException) {
@@ -242,22 +242,22 @@ class OverGameService : Service(), SurfaceHolder.Callback {
     }
 
     /**
-     * Worker. Shows the frames while the game, or this app's own menu, is in front; hides them, stops
-     * the copy and the menu while another app or the home screen is.
+     * Worker. Once another app or the home screen is in front for AWAY_READS reads in a row (so a
+     * moment's dialog does not count), the player left the game: the menu, the frames, the engine
+     * and the copy of the screen all stop, with the service. This app's own screens keep them.
      */
     private fun followFront() {
         val service = GameDisplay.current() ?: return
         val front = runCatching { service.frontPackage() }.getOrNull()
         if (front != lastFront) Log.i(TAG, "In front: ${front ?: "unknown"}")
         lastFront = front
-        val shown = front == null || front == game || front == packageName
-        if (shown == shownOverGame || reader == null) return
-        shownOverGame = shown
-        runCatching {
-            service.setMirrorSurface(if (shown) reader else null)
-            service.setOverShown(shown)
-        }
-        main.post { if (shown) showMenu() else hideMenu() }
+        if (reader == null) return
+        val away = front != null && front != game && front != packageName
+        awayReads = if (away) awayReads + 1 else 0
+        if (awayReads < AWAY_READS) return
+        Log.i(TAG, "Left the game for $front: frames over the game stop")
+        awayReads = 0
+        main.post { close() }
     }
 
     /** Main thread. */
@@ -398,6 +398,7 @@ class OverGameService : Service(), SurfaceHolder.Callback {
         private const val FRONT_EVERY_MS = 500L
         private const val REPORT_EVERY = 2
         private const val LOG_EVERY = 10
+        private const val AWAY_READS = 2
 
         /** Starts frame generation over [game], which is being opened on the phone's screen. */
         fun start(context: Context, game: String) {

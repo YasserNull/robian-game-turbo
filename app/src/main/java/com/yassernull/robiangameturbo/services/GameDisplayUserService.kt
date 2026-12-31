@@ -62,7 +62,7 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
     private val shell: Context? by lazy { base?.let(::CallerContext) }
 
     // Over the game: the copy of the phone's screen and the layer over the game.
-    private val over by lazy { OverGameShell(::displayManager) }
+    private val over by lazy { OverGameShell(::displayManager) { shell } }
 
     override fun mirrorPhone(reader: Surface?, width: Int, height: Int, dpi: Int, refreshRate: Float): Int = over.mirrorPhone(reader, width, height, dpi, refreshRate)
 

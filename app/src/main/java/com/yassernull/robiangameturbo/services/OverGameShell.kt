@@ -29,12 +29,12 @@ import androidx.annotation.RequiresApi
  *
  * Every step logs what it managed, so one test tells which of them Android allowed.
  */
-internal class OverGameShell(private val displays: () -> DisplayManager?) {
+internal class OverGameShell(private val displays: () -> DisplayManager?, private val context: () -> Context?) {
     private var mirror: VirtualDisplay? = null
     private var layer: SurfaceControl? = null
     private var output: Surface? = null
     private val steps = linkedMapOf<String, String>()
-    private var frontFailed = false
+    private var frontWay: String? = null
 
     @Synchronized
     fun mirrorPhone(reader: Surface?, width: Int, height: Int, dpi: Int, refreshRate: Float): Int {
@@ -213,16 +213,42 @@ internal class OverGameShell(private val displays: () -> DisplayManager?) {
     @Synchronized
     fun describe(): String = steps.entries.joinToString("; ") { "${it.key}: ${it.value}" }.ifEmpty { "nothing yet" }
 
-    /** The package of the activity on top of the focused task: IActivityTaskManager.getFocusedRootTaskInfo. */
+    /**
+     * The package of the app in front: the top activity of the focused task
+     * (IActivityTaskManager.getFocusedRootTaskInfo), else of the first running task, which shell
+     * sees for every app (REAL_GET_TASKS). Logs the way that worked, once, or why none did.
+     */
+    @Synchronized
+    fun frontPackage(): String? {
+        val failures = mutableListOf<String>()
+        val front = focusedTask(failures) ?: runningTask(failures)
+        val way = if (front != null) (if (failures.isEmpty()) "focused task" else "running tasks") else "none: ${failures.joinToString("; ")}"
+        if (way != frontWay) Log.i(TAG, "App in front read by $way")
+        frontWay = way
+        return front
+    }
+
     @SuppressLint("PrivateApi")
-    fun frontPackage(): String? = try {
+    private fun focusedTask(failures: MutableList<String>): String? = try {
         val service = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
         val info = service.javaClass.getMethod("getFocusedRootTaskInfo").invoke(service)
-        val top = info?.javaClass?.getField("topActivity")?.get(info) as? android.content.ComponentName
-        top?.packageName
+        (info?.javaClass?.getField("topActivity")?.get(info) as? android.content.ComponentName)?.packageName
+            .also { if (it == null) failures += "no focused task" }
     } catch (error: ReflectiveOperationException) {
-        if (!frontFailed) Log.w(TAG, "Could not tell which app is in front", error)
-        frontFailed = true
+        failures += "focused task: ${(error.cause ?: error).let { "${it.javaClass.simpleName}: ${it.message}" }}"
+        null
+    } catch (error: RuntimeException) {
+        failures += "focused task: ${error.javaClass.simpleName}: ${error.message}"
+        null
+    }
+
+    private fun runningTask(failures: MutableList<String>): String? = try {
+        val manager = context()?.getSystemService(android.app.ActivityManager::class.java)
+        @Suppress("DEPRECATION")
+        manager?.getRunningTasks(1)?.firstOrNull()?.topActivity?.packageName
+            .also { if (it == null) failures += "no running task" }
+    } catch (error: RuntimeException) {
+        failures += "running tasks: ${error.javaClass.simpleName}: ${error.message}"
         null
     }
 
