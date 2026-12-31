@@ -49,13 +49,12 @@ import com.yassernull.robiangameturbo.data.models.customDevicePropKeys
 import com.yassernull.robiangameturbo.data.models.loadCpuTuningOptions
 import com.yassernull.robiangameturbo.data.models.loadGpuConfigOptions
 import com.yassernull.robiangameturbo.data.models.loadScreenOptions
-import com.yassernull.robiangameturbo.services.OverlayGameService
+import com.yassernull.robiangameturbo.services.OverGameService
 import com.yassernull.robiangameturbo.services.overlay.applying
 import com.yassernull.robiangameturbo.services.showFloatingControlsFor
 import com.yassernull.robiangameturbo.ui.activities.displayGame.DisplayGameActivity
 import com.yassernull.robiangameturbo.ui.activities.frameGenTest.FrameGenTestActivity
 import com.yassernull.robiangameturbo.ui.activities.main.sections.cpuSettings
-import com.yassernull.robiangameturbo.ui.activities.overlayGame.OverlayConsentActivity
 import com.yassernull.robiangameturbo.ui.activities.main.sections.deviceSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.framesSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.gpuSettings
@@ -218,21 +217,24 @@ internal fun mainContent(
             return
         }
         if (mode == LaunchMode.OVERLAY) {
-            // The installed game itself, then Android's question to capture it over the game.
+            // The installed game itself, with Shizuku's copy of the screen and its layer over it.
             val intent = context.packageManager.getLaunchIntentForPackage(packageName)
             if (intent == null) {
                 virtualAppError = context.getString(R.string.home_cannot_launch)
                 return
             }
-            // The window over the game is the accessibility service's: the user turns it on once.
-            if (OverlayGameService.current == null) {
-                Toast.makeText(context, R.string.over_game_needs_service, Toast.LENGTH_LONG).show()
-                runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            // The anchor window and the floating menu are windows over other apps. Without the
+            // permission, open that setting first; Play opens the game once it is allowed.
+            if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(context)) {
+                Toast.makeText(context, R.string.over_game_needs_overlay, Toast.LENGTH_LONG).show()
+                runCatching {
+                    context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                }
                 return
             }
             fun open() = runCatching {
                 context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                context.startActivity(OverlayConsentActivity.intent(context, packageName))
+                OverGameService.start(context, packageName)
             }.onFailure { virtualAppError = it.message ?: it.javaClass.simpleName }
             // A separate screen still open, even in the background, holds the game there and its
             // touches go to it: it closes first, and the game comes back to the phone's screen.

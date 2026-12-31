@@ -242,6 +242,15 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/overlay_game_service" />
         </service>
+        <!-- Frame generation over the game through Shizuku: its window, menu and engine. -->
+        <service
+            android:name=".services.OverGameService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Frame generation shown over the game the user opened" />
+        </service>
         <service
             android:name=".services.OverlayCaptureService"
             android:exported="false"

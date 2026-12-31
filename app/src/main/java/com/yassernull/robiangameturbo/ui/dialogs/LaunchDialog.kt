@@ -19,7 +19,7 @@ import com.yassernull.robiangameturbo.ui.components.switchRow
 
 /**
  * Without the root module the game cannot be opened as itself; without Shizuku (or below Android
- * 14) not on a separate screen; below Android 14 not with frame generation over it.
+ * 14) neither on a separate screen nor with frame generation over it.
  */
 @Composable
 internal fun launchDialog(

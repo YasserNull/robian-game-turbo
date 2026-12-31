@@ -255,8 +255,8 @@
     <string name="launch_root">فتح اللعبة (Root)</string>
     <string name="launch_display">فتح على شاشة منفصلة (Shizuku)</string>
     <string name="launch_over_game">فتح مع توليد الإطارات فوق اللعبة</string>
-    <string name="launch_over_game_note">اللعبة تبقى على شاشتك ولمسك يروح لها مباشرة. أندرويد يسألك كل مرة: اختر "تطبيق واحد" وبعدها اللعبة.</string>
-    <string name="launch_over_game_unavailable">توليد الإطارات فوق اللعبة يحتاج أندرويد 14 أو أحدث.</string>
+    <string name="launch_over_game_note">اللعبة تبقى على شاشتك ولمسك يروح لها مباشرة.</string>
+    <string name="launch_over_game_unavailable">توليد الإطارات فوق اللعبة يحتاج Shizuku شغالًا ومسموحًا للتطبيق، وأندرويد 14 أو أحدث.</string>
     <string name="launch_display_note">الشاشة المنفصلة تحتاج Shizuku شغالًا ومسموحًا للتطبيق، وأندرويد 14 أو أحدث.</string>
     <string name="launch_auto_start">تشغيل تلقائي (Root)</string>
     <string name="launch_auto_start_note">يطبق الإعدادات ويظهر القائمة من أي مكان تُفتح منه اللعبة.</string>
@@ -510,6 +510,9 @@
     <string name="over_game_needs_game_code">ما له أثر فوق اللعبة: اللعبة تشتغل بدون تعديل، وهذا يحتاج شغل داخلها.</string>
     <string name="over_game_fps_note">فوق اللعبة، اللعبة ترسم على شاشتك بالمعدل اللي تختاره هي: اضبط إطاراتها من إعدادات اللعبة نفسها.</string>
     <string name="over_game_touch_note">فوق اللعبة، لمسك يروح للعبة مباشرة، فالتطبيق ما يقدر يغيّره.</string>
+    <string name="over_game_needs_overlay">اسمح بالعرض فوق التطبيقات، وبعدها افتح اللعبة من جديد</string>
+    <string name="over_game_error_layer">ما قدر Shizuku يعرض الإطارات فوق اللعبة</string>
+    <string name="over_game_error_copy">ما قدر Shizuku ينسخ الشاشة لتوليد الإطارات</string>
     <string name="over_game_service_description">يعرض توليد الإطارات فوق اللعبة، ولمسك يروح للعبة نفسها. ما يقرأ أي شي على الشاشة.</string>
     <string name="display_needs_game_code">لا أثر له على الشاشة المنفصلة: اللعبة تعمل هناك دون تعديل، وهذا يحتاج إلى عمل داخلها.</string>
     <string name="display_game_fps_note">على الشاشة المنفصلة هذا هو معدل الشاشة نفسها، ويُضبط عند فتح اللعبة: يُقرَّب إلى أعلى قاسم لمعدل الجوال، ويعمل فقط مع الألعاب التي تنتظر الشاشة.</string>
