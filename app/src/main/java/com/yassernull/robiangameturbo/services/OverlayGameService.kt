@@ -6,7 +6,9 @@ import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import android.view.Gravity
@@ -16,12 +18,16 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import com.yassernull.robiangameturbo.core.display.DisplayFrameReport
 import com.yassernull.robiangameturbo.core.display.ProfileFollower
 import com.yassernull.robiangameturbo.core.display.ScreenSize
 import com.yassernull.robiangameturbo.core.display.screenSize
 import com.yassernull.robiangameturbo.core.graphics.Upscaler
 import com.yassernull.robiangameturbo.core.managers.LocaleManager
+import com.yassernull.robiangameturbo.core.files.GameFiles
 import com.yassernull.robiangameturbo.core.preferences.readAppConfig
+import com.yassernull.robiangameturbo.services.overlay.FloatingControls
+import com.yassernull.robiangameturbo.services.overlay.FloatingControlsOwner
 import top.niunaijun.blackbox.core.NativeCore
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -43,12 +49,30 @@ class OverlayGameService : AccessibilityService(), SurfaceHolder.Callback {
     private var view: SurfaceView? = null
     private var game = ""
     private var profile: ProfileFollower? = null
+    private var cpuTuned = false
 
     // Main thread: gets the surface the capture draws into, and its size; null once it stopped.
     private var onReader: ((Surface?, ScreenSize?) -> Unit)? = null
 
     // The worker's own.
     @Volatile private var showing: Pair<Int, Int>? = null
+
+    // The floating menu and the frame counter, over the frames.
+    private var controls: FloatingControls? = null
+    private var frameReport: DisplayFrameReport? = null
+    private var refreshes = 0
+    private val menuRefresher = object : Runnable {
+        override fun run() {
+            val shown = controls ?: return
+            if (++refreshes % REPORT_EVERY == 0) {
+                val stats = NativeCore.getDisplayGameStats()
+                frameReport?.write(stats)
+                if (refreshes % LOG_EVERY == 0) logRates(stats)
+            }
+            shown.refresh(SystemClock.elapsedRealtime())
+            if (controls != null) main.postDelayed(this, MENU_REFRESH_MS)
+        }
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleManager.wrap(newBase))
@@ -76,6 +100,7 @@ class OverlayGameService : AccessibilityService(), SurfaceHolder.Callback {
      */
     internal fun show(game: String, reader: (Surface?, ScreenSize?) -> Unit) {
         close()
+        cpuTuned = false
         this.game = game
         onReader = reader
         profile = ProfileFollower(this, game).also { it.start() }
@@ -106,28 +131,82 @@ class OverlayGameService : AccessibilityService(), SurfaceHolder.Callback {
         }
         val windows = getSystemService(WINDOW_SERVICE) as WindowManager
         runCatching { windows.addView(surfaceView, params) }
-            .onSuccess { view = surfaceView }
+            .onSuccess {
+                view = surfaceView
+                showMenu()
+            }
             .onFailure {
                 Log.e(TAG, "Could not show frames over the game", it)
                 close()
             }
     }
 
-    /** Main thread. The game is out of sight (another app, the home screen): its frames go, the engine stops. */
+    /** Main thread. The game is out of sight (another app, the home screen): its frames go, the engine stops, the menu hides. */
     fun setShown(shown: Boolean) {
-        view?.visibility = if (shown) View.VISIBLE else View.GONE
+        val surfaceView = view ?: return
+        surfaceView.visibility = if (shown) View.VISIBLE else View.GONE
+        if (shown) showMenu() else hideMenu()
     }
 
     /** Main thread. Takes the window away and stops the engine. */
     fun close() {
         val shown = view
         view = null
+        hideMenu()
+        frameReport?.remove()
+        frameReport = null
         profile?.stop()
         profile = null
         if (shown != null) {
             runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).removeViewImmediate(shown) }
         }
         onReader = null
+    }
+
+    private fun showMenu() {
+        if (controls != null || game.isEmpty()) return
+        if (frameReport == null) frameReport = DisplayFrameReport(this, game)
+        val tuned = cpuTuned
+        controls = FloatingControls(this, MenuOwner()).also {
+            // The game's CPU settings, once a session (they need root and change the phone, not the game).
+            if (!tuned) it.tuneCpu()
+        }
+        cpuTuned = true
+        main.post(menuRefresher)
+    }
+
+    private fun hideMenu() {
+        main.removeCallbacks(menuRefresher)
+        controls?.close()
+        controls = null
+    }
+
+    /** The game's frames that reached the reader, the frames generated and the phone screen's rate. */
+    private fun logRates(stats: IntArray?) {
+        if (stats == null || stats.size < 4) return
+        val phoneRate = (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate ?: 0f
+        val shown = if (stats[2] >= 0) ", ${stats[2]} shown" else ""
+        Log.i(TAG, "Rates over the game: game ${stats[0]} fps into the reader, ${stats[1]} generated$shown, phone at $phoneRate Hz")
+    }
+
+    /** The floating menu as accessibility overlays over the frames: no permission to draw over other apps needed. */
+    private inner class MenuOwner : FloatingControlsOwner {
+        override val windowType = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        override val windowToken: IBinder? = null
+        override val game: String get() = this@OverlayGameService.game
+        override val virtualMode = false
+        override val patched = false
+        override val displayMode = true
+        override val overGame = true
+
+        override fun translated(context: Context): Context = LocaleManager.wrap(context)
+
+        override fun sessionLog() = ""
+
+        // Nothing runs inside the game, so it has no switches or logs of its own.
+        override fun gameFiles(): GameFiles? = null
+
+        override fun failed() = hideMenu()
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) = Unit
@@ -180,6 +259,9 @@ class OverlayGameService : AccessibilityService(), SurfaceHolder.Callback {
     companion object {
         private const val TAG = "OverlayGame"
         private const val STOP_WAIT_SECONDS = 2L
+        private const val MENU_REFRESH_MS = 500L
+        private const val REPORT_EVERY = 2
+        private const val LOG_EVERY = 10
 
         /** The connected service, while the user has it turned on in Accessibility. Main thread. */
         @Volatile var current: OverlayGameService? = null
