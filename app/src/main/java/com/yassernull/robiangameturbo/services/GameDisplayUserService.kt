@@ -173,7 +173,10 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
         }
         val sent = withoutFocusChange(event)
         try {
-            if (!inject(sent)) touchDelay.refuse(event.actionMasked)
+            if (!inject(sent)) {
+                touchDelay.refuse(event.actionMasked)
+                findRefusalReason()
+            }
         } finally {
             if (sent !== event) sent.recycle()
         }
@@ -183,6 +186,31 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
     }
 
     private val touchDelay = TouchDelay("passed to the game's screen")
+
+    @Volatile private var reasonLookedAt = 0L
+
+    /**
+     * Logs why Android refused a touch: InputDispatcher writes it to the system log
+     * ("Inconsistent event: ... reason: ..."), which the service, as shell or root, may read.
+     * Once every REASON_EVERY_MS at most, on a thread of its own.
+     */
+    private fun findRefusalReason() {
+        val now = SystemClock.uptimeMillis()
+        if (now - reasonLookedAt < REASON_EVERY_MS) return
+        reasonLookedAt = now
+        Thread({
+            val line = runCatching {
+                val process = ProcessBuilder("logcat", "-d", "-v", "brief", "-t", "400", "-s", "InputDispatcher").redirectErrorStream(true).start()
+                val text = process.inputStream.bufferedReader().use { it.readText() }
+                process.waitFor()
+                text.lineSequence().lastOrNull { "Inconsistent" in it || "njection" in it }
+            }.getOrNull()
+            Log.i(TAG, "Touch refused: ${line?.take(REASON_MOST_CHARS) ?: "no reason in InputDispatcher's log"}")
+        }, "TouchRefusal").apply {
+            isDaemon = true
+            start()
+        }
+    }
 
     /**
      * A first touch of a finger, marked so it does not move focus. A touch that lands on a window
@@ -381,6 +409,8 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
         private const val TAG = "GameDisplayService"
         private const val PLACE_EVERY_MS = 5000L
         private const val FLAG_NO_FOCUS_CHANGE = 0x40
+        private const val REASON_EVERY_MS = 5000L
+        private const val REASON_MOST_CHARS = 600
         private const val NAME = "robian-game"
         private const val SHELL_UID = 2000
         private const val ROOT_UID = 0
