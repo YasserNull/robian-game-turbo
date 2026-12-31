@@ -543,6 +543,9 @@
     <string name="over_game_error_frames">Frame generation could not start over the game</string>
     <string name="over_game_running">Frame generation is shown over the game</string>
     <string name="over_game_stop">Stop</string>
+    <string name="over_game_needs_game_code">No effect over the game: the game runs untouched, and this needs code inside it.</string>
+    <string name="over_game_fps_note">Over the game, the game draws on your screen at the rate it chooses: set its frame rate in the game\'s own settings.</string>
+    <string name="over_game_touch_note">Over the game, your touches go straight to the game, so the app cannot change them.</string>
     <string name="over_game_service_description">Shows frame generation over the game while your touches go to the game itself. It reads nothing on the screen.</string>
     <string name="display_needs_game_code">No effect on a separate screen: the game runs untouched there, and this needs code inside it.</string>
     <string name="display_game_fps_note">On a separate screen this is the screen\'s own rate, set when the game opens: rounded up to a divisor of the phone\'s rate, and only for games that wait for the screen.</string>

@@ -24,6 +24,12 @@ internal interface FloatingControlsOwner {
      * picture: what needs code inside the game has no effect.
      */
     val displayMode: Boolean get() = false
+
+    /**
+     * Frame generation is shown over the game, which runs untouched on the phone's screen: as
+     * [displayMode], and touches go to the game directly, never through the app.
+     */
+    val overGame: Boolean get() = false
     fun translated(context: Context): Context
     fun sessionLog(): String
 

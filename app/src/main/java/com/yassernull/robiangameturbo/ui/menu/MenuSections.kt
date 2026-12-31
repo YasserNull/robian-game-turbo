@@ -89,7 +89,7 @@ internal fun screenSection(menu: MenuActions) {
     ) { menu.save(Upscaler.KEY, it) }
     screenFpsSlider(storedValue = values["SCREEN_FPS"].orEmpty()) { menu.save("SCREEN_FPS", it) }
     // On a separate screen the density follows the resolution, so the game's interface keeps its size.
-    needsGameCode(menu.host.displayMode) {
+    needsGameCode(menu.host.displayMode, menu.host.overGame) {
         dpiSlider(
             storedValue = values["SCREEN_DPI"].orEmpty(),
             onCustomClick = { menu.askText(dpi, values["SCREEN_DPI"].custom()) { menu.save("SCREEN_DPI", it.ifBlank { "Default" }) } },

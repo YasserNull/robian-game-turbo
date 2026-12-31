@@ -134,6 +134,9 @@ internal interface GameMenuHost {
     /** The game is on a separate screen: settings that need code inside it are grayed (FloatingControlsOwner.displayMode). */
     val displayMode: Boolean get() = false
 
+    /** Frame generation is shown over the game, which gets touches directly (FloatingControlsOwner.overGame). */
+    val overGame: Boolean get() = false
+
     /** The game's switches and logs (a patched or module game), null in the virtual environment. */
     val gameFiles: GameFiles?
 
@@ -380,15 +383,20 @@ private fun ColumnScope.menuSection(tab: MenuTab, menu: MenuActions) {
     when (tab) {
         MenuTab.OVERVIEW -> overviewSection(menu)
         // The device the game is told of and the memory it sees are answered inside it.
-        MenuTab.DEVICE -> needsGameCode(menu.host.displayMode) { deviceSection(menu) }
+        MenuTab.DEVICE -> needsGameCode(menu.host.displayMode, menu.host.overGame) { deviceSection(menu) }
         MenuTab.CPU -> cpuSettings(menu.host.values, remember { loadCpuTuningOptions() }, menu.host.rooted, menu::save)
-        MenuTab.RAM -> needsGameCode(menu.host.displayMode) { ramSettings(menu.host.values, onSettingChange = menu::save) }
+        MenuTab.RAM -> needsGameCode(menu.host.displayMode, menu.host.overGame) { ramSettings(menu.host.values, onSettingChange = menu::save) }
         MenuTab.FRAMES -> if (menu.host.displayMode) displayFramesSection(menu) else framesSettings(menu.host.values, enabled = true, menu::save)
         MenuTab.GRAPHICS -> if (menu.host.displayMode) displayGraphicsSection(menu) else graphicsSettings(menu.host.values, enabled = true, menu::save)
         MenuTab.FILTERS -> filterProfilesSettings(menu.host.values, menu::save, menu::askText)
         MenuTab.SCREEN -> screenSection(menu)
         MenuTab.HUD -> hudSection(menu)
-        MenuTab.TOUCH -> touchSettings(menu.host.values, enabled = true, menu::save)
+        // Over the game, touches go straight to the game, never through the app.
+        MenuTab.TOUCH -> if (menu.host.overGame) {
+            grayed(stringResource(R.string.over_game_touch_note)) { touchSettings(menu.host.values, enabled = true, menu::save) }
+        } else {
+            touchSettings(menu.host.values, enabled = true, menu::save)
+        }
         MenuTab.INTERFACE -> interfaceSection(menu)
         MenuTab.MORE -> moreSection(menu)
         MenuTab.LOGS -> logsSection(menu)

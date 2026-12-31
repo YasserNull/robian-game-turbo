@@ -94,7 +94,8 @@ internal class CounterWindow(context: Context, private val window: WindowManager
     private fun open(): Dialog? {
         @Suppress("DEPRECATION")
         val windowContext = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && windowToken == null) {
+            // An accessibility overlay comes from the service's own window manager, never a window context.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && windowToken == null && type != WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY) {
                 createDisplayContext(window.defaultDisplay).createWindowContext(type, null)
             } else {
                 this

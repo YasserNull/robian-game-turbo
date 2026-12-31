@@ -508,7 +508,8 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
 
         @Suppress("DEPRECATION")
         val panelContext = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && owner.windowToken == null) {
+            // An accessibility overlay comes from the service's own window manager, never a window context.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && owner.windowToken == null && panelParams.type != WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY) {
                 createDisplayContext(window.defaultDisplay).createWindowContext(panelParams.type, null)
             } else {
                 this
@@ -623,6 +624,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         override val virtualMode: Boolean get() = owner.virtualMode
         override val patched: Boolean get() = owner.patched
         override val displayMode: Boolean get() = owner.displayMode
+        override val overGame: Boolean get() = owner.overGame
         override val gameFiles: GameFiles? get() = runCatching { owner.gameFiles() }.getOrNull()
 
         fun open() {

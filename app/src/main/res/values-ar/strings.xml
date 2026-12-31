@@ -507,6 +507,9 @@
     <string name="over_game_error_frames">ما قدر توليد الإطارات يبدأ فوق اللعبة</string>
     <string name="over_game_running">توليد الإطارات معروض فوق اللعبة</string>
     <string name="over_game_stop">إيقاف</string>
+    <string name="over_game_needs_game_code">ما له أثر فوق اللعبة: اللعبة تشتغل بدون تعديل، وهذا يحتاج شغل داخلها.</string>
+    <string name="over_game_fps_note">فوق اللعبة، اللعبة ترسم على شاشتك بالمعدل اللي تختاره هي: اضبط إطاراتها من إعدادات اللعبة نفسها.</string>
+    <string name="over_game_touch_note">فوق اللعبة، لمسك يروح للعبة مباشرة، فالتطبيق ما يقدر يغيّره.</string>
     <string name="over_game_service_description">يعرض توليد الإطارات فوق اللعبة، ولمسك يروح للعبة نفسها. ما يقرأ أي شي على الشاشة.</string>
     <string name="display_needs_game_code">لا أثر له على الشاشة المنفصلة: اللعبة تعمل هناك دون تعديل، وهذا يحتاج إلى عمل داخلها.</string>
     <string name="display_game_fps_note">على الشاشة المنفصلة هذا هو معدل الشاشة نفسها، ويُضبط عند فتح اللعبة: يُقرَّب إلى أعلى قاسم لمعدل الجوال، ويعمل فقط مع الألعاب التي تنتظر الشاشة.</string>
