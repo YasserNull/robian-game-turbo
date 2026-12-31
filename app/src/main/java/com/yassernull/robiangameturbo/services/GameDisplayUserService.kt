@@ -160,15 +160,6 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
         return startActivity(context.packageName, intent, options).also { if (it >= 0) watchPlace(packageName) }
     }
 
-    @Synchronized
-    override fun launchActivity(packageName: String?, className: String?): Int {
-        val screen = display ?: return GameDisplayCodes.NO_SURFACE
-        val context = shell ?: return GameDisplayCodes.FAILED
-        if (packageName.isNullOrEmpty() || className.isNullOrEmpty()) return GameDisplayCodes.FAILED
-        val intent = Intent().setClassName(packageName, className).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(screen.display.displayId).toBundle()
-        return startActivity(context.packageName, intent, options)
-    }
 
     // Logs where the system runs the game, every PLACE_EVERY_MS while the screen stays.
     private var placeWatch: Thread? = null

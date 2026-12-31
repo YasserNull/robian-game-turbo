@@ -30,8 +30,6 @@ interface IGameDisplayUserService {
     int launch(String packageName) = 6;
     /** A touch on the app's view, already in the screen's pixels; it is given to the screen's windows. */
     oneway void injectMotion(in MotionEvent event) = 7;
-    /** Opens the activity |className| of |packageName| on the screen, as launch does; for the test picture. */
-    int launchActivity(String packageName, String className) = 18;
     /** A key or gamepad button the app received while the game had no focus on the phone's screen. */
     oneway void injectKey(in KeyEvent event) = 8;
 
