@@ -29,4 +29,16 @@ class TouchDelayTest {
         delay.add(MotionEvent.ACTION_CANCEL, 2000L, 1990L)
         assertEquals("Touch: 1 events, sent 0 ms on average, 0 ms at most; 0 down, 0 up, 1 cancelled", delay.report(7000L))
     }
+
+    @Test
+    fun countsTouchesAndroidRefused() {
+        val delay = TouchDelay("sent")
+        delay.add(MotionEvent.ACTION_DOWN, 1000L, 1001L)
+        delay.refuse(MotionEvent.ACTION_DOWN)
+        delay.refuse(MotionEvent.ACTION_MOVE)
+        assertEquals(
+            "Touch: 1 events, sent 1 ms on average, 1 ms at most; 1 down, 0 up, 0 cancelled; 2 refused by Android, the last ACTION_MOVE",
+            delay.report(6001L),
+        )
+    }
 }

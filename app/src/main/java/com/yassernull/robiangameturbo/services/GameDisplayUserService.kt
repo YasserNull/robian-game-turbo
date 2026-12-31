@@ -171,7 +171,7 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
         ) {
             return
         }
-        inject(event)
+        if (!inject(event)) touchDelay.refuse(event.actionMasked)
         // After injectInputEvent returns: the time the touch took to reach the game's screen.
         touchDelay.add(event)
         touchDelay.report()?.let { Log.i(TAG, it) }
@@ -206,12 +206,12 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
             gesture.metaState, gesture.buttonState, gesture.xPrecision, gesture.yPrecision, gesture.deviceId,
             gesture.edgeFlags, gesture.source, flags,
         )
-        try {
+        val sent = try {
             inject(cancel)
         } finally {
             cancel.recycle()
         }
-        Log.i(TAG, "Touch: $count fingers lifted on the game's screen as it went")
+        Log.i(TAG, "Touch: $count fingers lifted on the game's screen as it went${if (sent) "" else ", refused by Android"}")
     }
 
     private fun gestureOf(event: MotionEvent) = HeldTouches.Gesture(
@@ -230,7 +230,7 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
     )
 
     override fun injectKey(event: KeyEvent?) {
-        if (event != null) inject(event)
+        if (event != null && !inject(event)) Log.w(TAG, "Android refused ${KeyEvent.keyCodeToString(event.keyCode)} on the game's screen")
     }
 
     /**
@@ -238,15 +238,17 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
      * without waiting for the game: a touch never holds the app's thread. Needs INJECT_EVENTS, which
      * shell and root have.
      */
-    private fun inject(event: InputEvent) {
-        val id = synchronized(this) { display?.display?.displayId } ?: return
-        val injector = input ?: return
-        try {
+    /** False when Android refused the event; true when it took it, or there is no screen to take it. */
+    private fun inject(event: InputEvent): Boolean {
+        val id = synchronized(this) { display?.display?.displayId } ?: return true
+        val injector = input ?: return true
+        return try {
             injector.setDisplayId.invoke(event, id)
-            injector.inject.invoke(injector.manager, event, INJECT_ASYNC)
+            injector.inject.invoke(injector.manager, event, INJECT_ASYNC) != false
         } catch (error: ReflectiveOperationException) {
             if (!injectFailed) Log.e(TAG, "Could not pass input to the game", error)
             injectFailed = true
+            true
         }
     }
 
