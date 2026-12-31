@@ -171,13 +171,44 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
         ) {
             return
         }
-        if (!inject(event)) touchDelay.refuse(event.actionMasked)
+        val sent = withoutFocusChange(event)
+        try {
+            if (!inject(sent)) touchDelay.refuse(event.actionMasked)
+        } finally {
+            if (sent !== event) sent.recycle()
+        }
         // After injectInputEvent returns: the time the touch took to reach the game's screen.
         touchDelay.add(event)
         touchDelay.report()?.let { Log.i(TAG, it) }
     }
 
     private val touchDelay = TouchDelay("passed to the game's screen")
+
+    /**
+     * A first touch of a finger, marked so it does not move focus. A touch that lands on a window
+     * other than the focused one moves focus to it (InputDispatcher's pointer down outside focus),
+     * so each tap moved focus from the app's view to the game's screen and the next real touch on
+     * the view moved it back: the phone switched its game mode on and off and Android refused the
+     * touches injected meanwhile. FLAG_NO_FOCUS_CHANGE (hidden, 0x40) skips that for trusted
+     * events, which an injection with INJECT_EVENTS is. Other events go as they are.
+     */
+    private fun withoutFocusChange(event: MotionEvent): MotionEvent {
+        val action = event.actionMasked
+        if (!event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) ||
+            (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_POINTER_DOWN) ||
+            (event.flags and FLAG_NO_FOCUS_CHANGE) != 0
+        ) {
+            return event
+        }
+        val count = event.pointerCount
+        val properties = Array(count) { index -> MotionEvent.PointerProperties().also { event.getPointerProperties(index, it) } }
+        val coords = Array(count) { index -> MotionEvent.PointerCoords().also { event.getPointerCoords(index, it) } }
+        return MotionEvent.obtain(
+            event.downTime, event.eventTime, event.action, count, properties, coords, event.metaState,
+            event.buttonState, event.xPrecision, event.yPrecision, event.deviceId, event.edgeFlags, event.source,
+            event.flags or FLAG_NO_FOCUS_CHANGE,
+        )
+    }
 
     private val held = HeldTouches()
 
@@ -349,6 +380,7 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
     companion object {
         private const val TAG = "GameDisplayService"
         private const val PLACE_EVERY_MS = 5000L
+        private const val FLAG_NO_FOCUS_CHANGE = 0x40
         private const val NAME = "robian-game"
         private const val SHELL_UID = 2000
         private const val ROOT_UID = 0
