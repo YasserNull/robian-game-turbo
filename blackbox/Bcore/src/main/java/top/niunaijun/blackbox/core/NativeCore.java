@@ -132,6 +132,11 @@ public class NativeCore {
     /** Frame cap of the scene (0 = none) and a CPU load of 0..100 that makes each frame slower. */
     public static native void setVirtualTestLoad(int fps, int cpuPercent);
     public static native void setVirtualTestScene(int kind);
+    /**
+     * For the next startVirtualTestScene: drawn straight into its surface with no frame generation of
+     * its own, on a virtual display whose picture startDisplayGame's session generates frames from.
+     */
+    public static native void setVirtualTestDirect(boolean direct);
     /** {real fps, generated fps, tenths of a millisecond between real frames}. */
     public static native int[] getVirtualTestStats();
     /**

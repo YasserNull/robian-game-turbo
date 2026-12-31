@@ -295,11 +295,15 @@ public:
     std::atomic<float> yaw{0.f}, pitch{0.f};
     std::atomic<int> fpsCap{0}, cpuLoad{0}, kind{0};
 
+    // Drawn straight into the window, with no frame generation of its own: on a virtual display,
+    // whose picture the display's own session (DisplayGameHost) generates frames from and counts.
+    bool direct = false;
+
 private:
     void run() {
         std::shared_ptr<framegen::Session> session;
         ANativeWindow* target = window_;
-        if (framegen::multiplier() > 1) {
+        if (!direct && framegen::multiplier() > 1) {
             session = framegen::createSession(window_, width_, height_);
             if (session) target = framegen::sessionWindow(session);
         }
@@ -468,7 +472,7 @@ private:
                     framegen::sourceQueued(session);
                     framegen::sourceWaits(session, 0, nowNs() - swapStart);
                 }
-                robian::engine::recordNativeFrame();
+                if (!direct) robian::engine::recordNativeFrame();
             }
             const int cap = fpsCap.load();
             if (cap > 0) {
@@ -499,6 +503,7 @@ private:
 
 std::unique_ptr<Scene> scene;
 std::atomic<int> sceneFps{0}, sceneLoad{0}, sceneKind{0};
+std::atomic<bool> sceneDirect{false};
 }  // namespace
 
 extern "C" {
@@ -510,9 +515,14 @@ Java_top_niunaijun_blackbox_core_NativeCore_startVirtualTestScene(JNIEnv* env, j
         if (window) ANativeWindow_release(window);
         return JNI_FALSE;
     }
-    robian::engine::setFpsPublisher(publish);
-    robian::engine::startFrameGenerationOutput();
+    const bool direct = sceneDirect.load();
+    // On a virtual display the display's session publishes the counts and runs the output.
+    if (!direct) {
+        robian::engine::setFpsPublisher(publish);
+        robian::engine::startFrameGenerationOutput();
+    }
     scene = std::make_unique<Scene>(window, width, height);
+    scene->direct = direct;
     scene->yaw = cameraYaw.load();
     scene->pitch = cameraPitch.load();
     scene->fpsCap = sceneFps.load();
@@ -546,6 +556,12 @@ Java_top_niunaijun_blackbox_core_NativeCore_setVirtualTestLoad(JNIEnv*, jclass, 
         scene->fpsCap = fps;
         scene->cpuLoad = cpuPercent;
     }
+}
+
+// For the next startVirtualTestScene: drawn straight into its surface, with no frame generation.
+JNIEXPORT void JNICALL
+Java_top_niunaijun_blackbox_core_NativeCore_setVirtualTestDirect(JNIEnv*, jclass, jboolean direct) {
+    sceneDirect = direct == JNI_TRUE;
 }
 
 JNIEXPORT void JNICALL
