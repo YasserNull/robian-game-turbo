@@ -177,14 +177,18 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     /**
-     * The separate screen's rate as Android runs it (the game on it is paced by it) beside the game's
-     * frames that reached the reader and the frames shown, for a slow game to be told apart: a game
-     * at the screen's rate is held by the screen, one below it by its own work or by the reader.
+     * The separate screen's rate as Android runs it (the game on it is paced by it), the game's frames
+     * that reached the reader, the frames generated and the phone screen's rate. Generated frames
+     * above the phone's rate are merged into its refreshes by frame blending; the presenter's own
+     * FrameGen lines tell how many came on their refresh.
      */
     private fun logRates(stats: IntArray?) {
         if (stats == null || stats.size < 4 || screenId < 0) return
-        val rate = (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(screenId)?.refreshRate ?: 0f
-        Log.i(TAG, "Rates: screen $screenId at $rate Hz, game ${stats[0]} fps into the reader, ${stats[1]} generated, ${stats[2]} shown (-1 unknown)")
+        val displays = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        val screenRate = displays?.getDisplay(screenId)?.refreshRate ?: 0f
+        val phoneRate = displays?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate ?: 0f
+        val shown = if (stats[2] >= 0) ", ${stats[2]} shown" else ""
+        Log.i(TAG, "Rates: screen $screenId at $screenRate Hz, game ${stats[0]} fps into the reader, ${stats[1]} generated$shown, phone at $phoneRate Hz")
     }
 
     private fun hideMenu() {
