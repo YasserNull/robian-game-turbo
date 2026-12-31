@@ -534,6 +534,8 @@
     <string name="display_error_android">The separate screen needs Android 14 or later</string>
     <string name="display_error_screen">Android did not make the separate screen</string>
     <string name="display_error_frames">Frame generation could not start for the separate screen</string>
+    <string name="over_game_title">Over the game</string>
+    <string name="over_game_service_description">Shows frame generation over the game while your touches go to the game itself. It reads nothing on the screen.</string>
     <string name="display_needs_game_code">No effect on a separate screen: the game runs untouched there, and this needs code inside it.</string>
     <string name="display_game_fps_note">On a separate screen this is the screen\'s own rate, set when the game opens: rounded up to a divisor of the phone\'s rate, and only for games that wait for the screen.</string>
 </resources>

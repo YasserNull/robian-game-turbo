@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Frame generation over the game: only its window over the game, which touches pass through.
+     It reads nothing on the screen, so it asks for no event worth reading. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeAnnouncement"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/over_game_service_description"
+    android:notificationTimeout="1000" />
