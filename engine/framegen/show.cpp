@@ -7,6 +7,7 @@ namespace framegen {
 void Session::showNext() {
     int64_t stamp = next_.stamp;
     const int64_t readyNs = next_.readyNs;
+    const RealSource source{next_.stamp, next_.takenNs};
     next_ = {};
     gpu_.advance();
     if (surfaceLost_) return;
@@ -140,6 +141,7 @@ void Session::showNext() {
         gpu_.drawCurrent(outputWidth, outputHeight);
         submitNs_ += nowNs() - submitStart;
         timer_.end();
+        realSource_ = source;
         if (realOnly) {
             const int64_t target = realOnly_.next(nowNs(), vsyncRef_, refresh);
             present(target, refresh);
@@ -247,6 +249,7 @@ void Session::showNext() {
         }
         gpu_.setWeight(1.f);
         submitNs_ += nowNs() - submitStart;
+        if (real) realSource_ = source;
         if (!present(target, refresh, frame == 1)) return;
         pollVsync();
         guessedNs_ = !real && slots.phase(frame) > 1.f ? target : 0;

@@ -192,6 +192,16 @@ void Session::run() {
             pairs_ = pairsGuessed_ = 0;
             leadNs_ = 0;
             readyStat_.clear();
+            if (pathStat_.count > 0)
+                FRAMEGEN_LOG(ANDROID_LOG_INFO,
+                             "path ms mean/max: queued to taken in %.1f/%.1f, taken in to present %.1f/%.1f, present to "
+                             "display %.1f/%.1f, queued to display %.1f/%.1f, %llu real frames",
+                             inStat_.mean(), inStat_.max, holdStat_.mean(), holdStat_.max, showStat_.mean(),
+                             showStat_.max, pathStat_.mean(), pathStat_.max, (unsigned long long)pathStat_.count);
+            inStat_.clear();
+            holdStat_.clear();
+            showStat_.clear();
+            pathStat_.clear();
             framesOnTime_ = framesLate_ = framesLost_ = framesCaughtUp_ = 0;
             const uint64_t queuedNow = queued_.load();
             const double presents = double(framesIn_ + framesGenerated_);

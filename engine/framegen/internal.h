@@ -349,6 +349,7 @@ private:
         int fence;
         int64_t stamp;    // when the game queued it, 0 = unknown
         int64_t readyNs;  // when it was seen to have finished rendering, 0 = not yet
+        int64_t takenNs;  // when it was taken from the reader
     };
 
     static void onImage(void* context, AImageReader* reader);
@@ -439,11 +440,16 @@ private:
     PFNEGLGETCOMPOSITORTIMINGANDROIDPROC compositorTiming_ = nullptr;
     PFNEGLGETFRAMETIMESTAMPSANDROIDPROC frameTimestamps_ = nullptr;
     bool timestamps_ = false;
+    struct RealSource {
+        int64_t stamp = 0, takenNs = 0;
+    };
     struct Presented {
         EGLuint64KHR id;
         int64_t target;  // refresh it was queued for, 0 = none
         int64_t refreshNs;
         bool first;
+        RealSource source;  // the real frame it shows, if any
+        int64_t presentNs;  // when it was presented
     };
     std::deque<Presented> pendingFrames_;
     int64_t vsyncRef_ = 0;
@@ -492,8 +498,13 @@ private:
     // The frame after the current pair, copied (Gpu::prepare).
     struct Next {
         bool taken = false;
-        int64_t stamp = 0, readyNs = 0;
+        int64_t stamp = 0, readyNs = 0, takenNs = 0;
     } next_;
+    // The real frame the next present() shows: its queue time and when it was taken in, 0 = none.
+    RealSource realSource_;
+    // Ms per real frame shown: queued to taken in, taken in to its present, its present to the
+    // display, and all of it (EGL_ANDROID_get_frame_timestamps).
+    Stat inStat_, holdStat_, showStat_, pathStat_;
     int packedFence_ = -1;      // signals when the CPU can read what Gpu::pack() asked for
     bool searchAhead_ = false;  // the last pair got in-between frames made from its motion
     CpuSearch cpuSearch_;

@@ -144,6 +144,11 @@ These open-source frame generators were compared for use on Android:
      longer pairs had also raised the delay, from 124 to 136 ms. What stays of
      the delay is mostly the game's own GPU time (`game frames drawn ... ms
      after their present` in the `playout` log line).
+   - The `path ms` log line splits the time of each real frame shown, from
+     its queue time (the image's timestamp) to when it was taken from the
+     reader, to its present, to the display (`EGL_DISPLAY_PRESENT_TIME`). On a
+     separate screen the queue time is the system's, once it has composed the
+     screen, not the game's.
    - By the log, Android shows these frames in order, one a refresh, so with
      a frame for every refresh a late one pushes all after it back for good
      (GTA at x9 and x16: 38 frames a second on their refresh, 81 one later,

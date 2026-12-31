@@ -259,10 +259,11 @@ bool Session::present(int64_t when, int64_t refreshNs, bool first) {
     if (timestamps_) {
         EGLuint64KHR id = 0;
         if (nextFrameId_(display_, surface_, &id) == EGL_TRUE) {
-            pendingFrames_.push_back({id, refreshNs > 0 ? when : 0, refreshNs, first});
+            pendingFrames_.push_back({id, refreshNs > 0 ? when : 0, refreshNs, first, realSource_, nowNs()});
             while (pendingFrames_.size() > 16) pendingFrames_.pop_front();
         }
     }
+    realSource_ = {};
     const int64_t swapStart = nowNs();
     const EGLBoolean swapped = eglSwapBuffers(display_, surface_);
     const int64_t swapTook = nowNs() - swapStart;
@@ -325,6 +326,14 @@ void Session::pollVsync() {
         }
         if (value == EGL_TIMESTAMP_PENDING_ANDROID) break;
         if (value > 0) vsyncRef_ = int64_t(value);
+        const RealSource& source = frame.source;
+        if (value > 0 && source.stamp > 0 && source.takenNs >= source.stamp && frame.presentNs >= source.takenNs &&
+            int64_t(value) >= frame.presentNs && int64_t(value) - source.stamp < 1000000000LL) {
+            inStat_.add(double(source.takenNs - source.stamp) / 1e6);
+            holdStat_.add(double(frame.presentNs - source.takenNs) / 1e6);
+            showStat_.add(double(int64_t(value) - frame.presentNs) / 1e6);
+            pathStat_.add(double(int64_t(value) - source.stamp) / 1e6);
+        }
         if (frame.target > 0) {
             const bool late = value <= 0 || int64_t(value) - frame.target > frame.refreshNs / 2;
             if (value <= 0)
