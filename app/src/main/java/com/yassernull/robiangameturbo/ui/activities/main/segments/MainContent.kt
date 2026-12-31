@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,11 +48,13 @@ import com.yassernull.robiangameturbo.data.models.customDevicePropKeys
 import com.yassernull.robiangameturbo.data.models.loadCpuTuningOptions
 import com.yassernull.robiangameturbo.data.models.loadGpuConfigOptions
 import com.yassernull.robiangameturbo.data.models.loadScreenOptions
+import com.yassernull.robiangameturbo.services.OverlayGameService
 import com.yassernull.robiangameturbo.services.overlay.applying
 import com.yassernull.robiangameturbo.services.showFloatingControlsFor
 import com.yassernull.robiangameturbo.ui.activities.displayGame.DisplayGameActivity
 import com.yassernull.robiangameturbo.ui.activities.frameGenTest.FrameGenTestActivity
 import com.yassernull.robiangameturbo.ui.activities.main.sections.cpuSettings
+import com.yassernull.robiangameturbo.ui.activities.overlayGame.OverlayConsentActivity
 import com.yassernull.robiangameturbo.ui.activities.main.sections.deviceSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.framesSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.gpuSettings
@@ -195,7 +198,10 @@ internal fun mainContent(
         activePackage?.let { writeCpuModelConfig(context, it, socModel, socManufacturer, cpuInfo) }
     }
 
-    /** Starts the game in the virtual environment, as itself (root module), or on a separate screen (Shizuku). */
+    /**
+     * Starts the game in the virtual environment, as itself (root module), on a separate screen
+     * (Shizuku), or as itself with frame generation over it.
+     */
     fun launchGame(packageName: String, mode: LaunchMode) {
         virtualAppError = null
         // The engine reads the recorder's settings from the game's profile when the game starts.
@@ -204,6 +210,25 @@ internal fun mainContent(
             // The installed game on a screen of its own; the app shows it, through frame generation.
             runCatching { context.startActivity(DisplayGameActivity.intent(context, packageName)) }
                 .onFailure { virtualAppError = it.message ?: it.javaClass.simpleName }
+            return
+        }
+        if (mode == LaunchMode.OVERLAY) {
+            // The installed game itself, then Android's question to capture it over the game.
+            val intent = context.packageManager.getLaunchIntentForPackage(packageName)
+            if (intent == null) {
+                virtualAppError = context.getString(R.string.home_cannot_launch)
+                return
+            }
+            // The window over the game is the accessibility service's: the user turns it on once.
+            if (OverlayGameService.current == null) {
+                Toast.makeText(context, R.string.over_game_needs_service, Toast.LENGTH_LONG).show()
+                runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                return
+            }
+            runCatching {
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                context.startActivity(OverlayConsentActivity.intent(context, packageName))
+            }.onFailure { virtualAppError = it.message ?: it.javaClass.simpleName }
             return
         }
         if (mode == LaunchMode.ROOT) {

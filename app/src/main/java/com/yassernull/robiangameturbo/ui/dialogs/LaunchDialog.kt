@@ -19,13 +19,14 @@ import com.yassernull.robiangameturbo.ui.components.switchRow
 
 /**
  * Without the root module the game cannot be opened as itself; without Shizuku (or below Android
- * 14) not on a separate screen.
+ * 14) not on a separate screen; below Android 14 not with frame generation over it.
  */
 @Composable
 internal fun launchDialog(
     title: String,
     modulePresent: Boolean,
     displayAvailable: Boolean,
+    overGameAvailable: Boolean,
     autoStart: Boolean,
     onAutoStart: (Boolean) -> Unit,
     onOpen: (LaunchMode) -> Unit,
@@ -52,6 +53,14 @@ internal fun launchDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                FilledTonalButton(onClick = { onOpen(LaunchMode.OVERLAY) }, enabled = overGameAvailable, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.launch_over_game))
+                }
+                Text(
+                    stringResource(if (overGameAvailable) R.string.launch_over_game_note else R.string.launch_over_game_unavailable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 switchRow(
                     title = stringResource(R.string.launch_auto_start),
                     checked = autoStart && modulePresent,

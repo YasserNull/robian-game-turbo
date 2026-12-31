@@ -254,6 +254,9 @@
     <string name="launch_virtual">فتح في البيئة الافتراضية</string>
     <string name="launch_root">فتح اللعبة (Root)</string>
     <string name="launch_display">فتح على شاشة منفصلة (Shizuku)</string>
+    <string name="launch_over_game">فتح مع توليد الإطارات فوق اللعبة</string>
+    <string name="launch_over_game_note">اللعبة تبقى على شاشتك ولمسك يروح لها مباشرة. أندرويد يسألك كل مرة: اختر "تطبيق واحد" وبعدها اللعبة.</string>
+    <string name="launch_over_game_unavailable">توليد الإطارات فوق اللعبة يحتاج أندرويد 14 أو أحدث.</string>
     <string name="launch_display_note">الشاشة المنفصلة تحتاج Shizuku شغالًا ومسموحًا للتطبيق، وأندرويد 14 أو أحدث.</string>
     <string name="launch_auto_start">تشغيل تلقائي (Root)</string>
     <string name="launch_auto_start_note">يطبق الإعدادات ويظهر القائمة من أي مكان تُفتح منه اللعبة.</string>
