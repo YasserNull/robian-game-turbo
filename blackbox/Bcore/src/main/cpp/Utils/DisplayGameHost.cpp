@@ -15,6 +15,12 @@
 namespace {
 constexpr const char* kTag = "DisplayGame";
 
+// SurfaceFlinger composes the screen into the reader and must find a free image each time: with the
+// game's own two, the presenter held both while it worked on a pair, the screen's frames waited, and
+// the game on it slowed to half (60 to 30 with frame generation on). The presenter holds up to three
+// at once (two whose rendering runs, one taken in), so five leave two for SurfaceFlinger.
+constexpr int kReaderImages = 5;
+
 std::mutex hostMutex;
 std::shared_ptr<framegen::Session> session;
 
@@ -68,7 +74,7 @@ Java_top_niunaijun_blackbox_core_NativeCore_startDisplayGame(JNIEnv* env, jclass
         scale.width = outputWidth;
         scale.height = outputHeight;
     }
-    session = framegen::createSession(window, width, height, scale);
+    session = framegen::createSession(window, width, height, scale, kReaderImages);
     // The session holds its own reference to the window.
     ANativeWindow_release(window);
     if (!session) {

@@ -323,7 +323,7 @@ private:
 
 class Session {
 public:
-    Session(ANativeWindow* window, int width, int height);
+    Session(ANativeWindow* window, int width, int height, int readerImages);
     ~Session();
     bool start();
     void stop();
@@ -397,6 +397,7 @@ private:
 
     ANativeWindow* window_;
     int width_, height_;
+    int readerImages_;
     AImageReader* reader_ = nullptr;
     ANativeWindow* readerWindow_ = nullptr;
     ImageListener listener_{};

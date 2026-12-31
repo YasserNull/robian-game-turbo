@@ -7,7 +7,8 @@
 
 namespace framegen {
 
-Session::Session(ANativeWindow* window, int width, int height) : window_(window), width_(width), height_(height) {
+Session::Session(ANativeWindow* window, int width, int height, int readerImages)
+    : window_(window), width_(width), height_(height), readerImages_(readerImages) {
     ANativeWindow_acquire(window_);
 }
 
@@ -21,9 +22,10 @@ Session::~Session() { stop(); }
 
 bool Session::start() {
     const Ndk& api = ndk();
+    if (readerImages_ < kReaderImages || readerImages_ > kMaxReaderImages) readerImages_ = kReaderImages;
     wakeFd_ = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     if (wakeFd_ < 0) return false;
-    if (api.readerNew(width_, height_, kFormatPrivate, kUsageSampled | kUsageColorOutput, kReaderImages, &reader_) !=
+    if (api.readerNew(width_, height_, kFormatPrivate, kUsageSampled | kUsageColorOutput, readerImages_, &reader_) !=
             0 ||
         !reader_) {
         reader_ = nullptr;
@@ -51,7 +53,7 @@ bool Session::start() {
         stop();
         return false;
     }
-    FRAMEGEN_LOG(ANDROID_LOG_INFO, "Session %dx%d started", width_, height_);
+    FRAMEGEN_LOG(ANDROID_LOG_INFO, "Session %dx%d started, %d reader images", width_, height_, readerImages_);
     return true;
 }
 

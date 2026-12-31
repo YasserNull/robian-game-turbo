@@ -28,6 +28,7 @@ constexpr uint64_t kUsageColorOutput = 1ULL << 9;  // AHARDWAREBUFFER_USAGE_GPU_
 // keeps two images, as before: with four, the screen turned green with
 // frame generation on (Minecraft through Starling).
 constexpr int32_t kReaderImages = 2;
+constexpr int32_t kMaxReaderImages = 6;
 constexpr size_t kInFlight = 2;
 // Above about 250 fps the motion between two game frames is a pixel or two and a
 // cross-fade replaces the optical flow, which costs more than such a game frame.

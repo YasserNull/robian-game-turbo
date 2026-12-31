@@ -102,8 +102,12 @@ void setOutputScale(const std::shared_ptr<Session>& session, const OutputScale& 
 // Creates a redirect for |window| at the given buffer size. Returns nullptr
 // when the device lacks the required APIs (Android 8.0+, GLES 3 and
 // EGL_ANDROID_get_native_client_buffer) or the presenter could not start; the
-// caller then renders to |window| as usual.
-std::shared_ptr<Session> createSession(ANativeWindow* window, int width, int height, const OutputScale& scale = {});
+// caller then renders to |window| as usual. |readerImages| 0 keeps the
+// reader's default (2), enough for a game that renders into it itself; a
+// producer that must always find a free buffer, as SurfaceFlinger composing a
+// virtual display, asks for more (up to 6).
+std::shared_ptr<Session> createSession(ANativeWindow* window, int width, int height, const OutputScale& scale = {},
+                                       int readerImages = 0);
 
 // The window the game must render into instead of the real one.
 ANativeWindow* sessionWindow(const std::shared_ptr<Session>& session);
