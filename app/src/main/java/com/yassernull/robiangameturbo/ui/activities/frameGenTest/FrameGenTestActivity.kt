@@ -2,12 +2,14 @@
 package com.yassernull.robiangameturbo.ui.activities.frameGenTest
 
 import android.content.Context
+import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.view.Display
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -71,11 +73,14 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.yassernull.robiangameturbo.R
+import com.yassernull.robiangameturbo.core.display.GameDisplay
 import com.yassernull.robiangameturbo.core.framegen.BenchmarkRun
 import com.yassernull.robiangameturbo.core.framegen.BenchmarkVariant
 import com.yassernull.robiangameturbo.core.framegen.FrameGenBenchmark
 import com.yassernull.robiangameturbo.core.framegen.FrameGenTest
 import com.yassernull.robiangameturbo.core.framegen.FrameGenTestSettings
+import com.yassernull.robiangameturbo.core.recorder.RecorderConfig
+import com.yassernull.robiangameturbo.ui.activities.displayGame.DisplayGameActivity
 import com.yassernull.robiangameturbo.ui.components.appDialog
 import com.yassernull.robiangameturbo.ui.components.frameGenTestPanel
 import com.yassernull.robiangameturbo.ui.components.screenPadding
@@ -105,11 +110,32 @@ class FrameGenTestActivity : ComponentActivity() {
         }
         val display = (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(Display.DEFAULT_DISPLAY)
         NativeCore.setVirtualDisplayMaxRefreshRate(display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f)
+        // The game picked on the home screen, for the separate screen; none without Shizuku.
+        val game = intent.getStringExtra(EXTRA_GAME)?.takeIf { it.isNotEmpty() && GameDisplay.available() }
+        val onVirtualScreen: (() -> Unit)? = game?.let { { openVirtualScreen(it) } }
         setContent {
             robianGameTurboTheme {
-                MaterialTheme(colorScheme = darkColorScheme()) { frameGenTestScreen(onBack = { finish() }) }
+                MaterialTheme(colorScheme = darkColorScheme()) { frameGenTestScreen(onBack = { finish() }, onVirtualScreen = onVirtualScreen) }
             }
         }
+    }
+
+    /**
+     * The game on the separate screen, with frame generation, as Open on a separate screen opens it.
+     * This screen closes first: its test scene and the separate screen use the same engine.
+     */
+    private fun openVirtualScreen(game: String) {
+        runCatching { RecorderConfig.sync(this, game) }
+        runCatching { startActivity(DisplayGameActivity.intent(this, game)) }
+            .onSuccess { finish() }
+            .onFailure { Toast.makeText(this, it.message ?: it.javaClass.simpleName, Toast.LENGTH_LONG).show() }
+    }
+
+    companion object {
+        private const val EXTRA_GAME = "game"
+
+        /** The test screen; [game] is the one picked on the home screen, for the separate screen. */
+        fun intent(context: Context, game: String?): Intent = Intent(context, FrameGenTestActivity::class.java).putExtra(EXTRA_GAME, game)
     }
 
     override fun onDestroy() {
@@ -147,7 +173,7 @@ private class SceneSurface : SurfaceHolder.Callback {
 }
 
 @Composable
-private fun frameGenTestScreen(onBack: () -> Unit) {
+private fun frameGenTestScreen(onBack: () -> Unit, onVirtualScreen: (() -> Unit)?) {
     val scope = rememberCoroutineScope()
     val surface = remember { SceneSurface() }
     var settings by remember { mutableStateOf(FrameGenTestSettings()) }
@@ -278,6 +304,7 @@ private fun frameGenTestScreen(onBack: () -> Unit) {
                         }
                     }
                 },
+                onVirtualScreen = onVirtualScreen,
             )
         }
         AnimatedVisibility(

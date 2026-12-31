@@ -277,6 +277,9 @@
     <string name="frame_test_cpu">CPU load</string>
     <string name="frame_test_cpu_value" formatted="false">%d%%</string>
     <string name="frame_test_benchmark">Benchmark test</string>
+    <string name="frame_test_virtual_screen">Virtual screen</string>
+    <string name="frame_test_virtual_screen_note">Opens the game picked on the home screen on a separate screen through Shizuku, with frame generation, as long-press Play does.</string>
+    <string name="frame_test_virtual_screen_unavailable">Pick a game on the home screen, with Shizuku running and allowed.</string>
     <string name="frame_test_benchmark_running" formatted="false">Benchmark %1$d / %2$d</string>
     <string name="frame_test_benchmark_results">Benchmark results</string>
     <string name="frame_test_benchmark_best">Best overall</string>

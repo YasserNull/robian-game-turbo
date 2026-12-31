@@ -61,6 +61,7 @@ fun frameGenTestPanel(
     onChange: (FrameGenTestSettings) -> Unit,
     onClose: () -> Unit,
     onBenchmark: () -> Unit,
+    onVirtualScreen: (() -> Unit)?,
 ) {
     Surface(
         color = Color(0xF2101018),
@@ -152,6 +153,16 @@ fun frameGenTestPanel(
             Button(onClick = onBenchmark, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
                 Text(stringResource(R.string.frame_test_benchmark))
             }
+            // The separate screen (Shizuku) with frame generation, for the game picked on the home screen.
+            Button(onClick = { onVirtualScreen?.invoke() }, enabled = onVirtualScreen != null, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text(stringResource(R.string.frame_test_virtual_screen))
+            }
+            Text(
+                stringResource(if (onVirtualScreen != null) R.string.frame_test_virtual_screen_note else R.string.frame_test_virtual_screen_unavailable),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.padding(top = 4.dp),
+            )
             Text(
                 stringResource(R.string.frame_test_benchmark_note),
                 style = MaterialTheme.typography.bodySmall,
