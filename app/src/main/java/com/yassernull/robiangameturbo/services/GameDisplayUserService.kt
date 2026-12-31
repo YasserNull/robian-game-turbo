@@ -61,6 +61,25 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
 
     private val shell: Context? by lazy { base?.let(::CallerContext) }
 
+    // Over the game: the copy of the phone's screen and the layer over the game.
+    private val over by lazy { OverGameShell(::displayManager) }
+
+    override fun mirrorPhone(reader: Surface?, width: Int, height: Int, dpi: Int, refreshRate: Float): Int = over.mirrorPhone(reader, width, height, dpi, refreshRate)
+
+    override fun setMirrorSurface(reader: Surface?) = over.setMirrorSurface(reader)
+
+    override fun resizeMirror(width: Int, height: Int, dpi: Int) = over.resizeMirror(width, height, dpi)
+
+    override fun showOver(anchor: Bundle?, width: Int, height: Int): Surface? = over.showOver(anchor, width, height)
+
+    override fun setOverShown(shown: Boolean) = over.setShown(shown)
+
+    override fun releaseOver() = over.release()
+
+    override fun frontPackage(): String? = over.frontPackage()
+
+    override fun describeOver(): String = over.describe()
+
     @Synchronized
     override fun createDisplay(surface: Surface?, width: Int, height: Int, dpi: Int, refreshRate: Float, secure: Boolean): Int {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return GameDisplayCodes.UNSUPPORTED
@@ -326,6 +345,7 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
 
     override fun destroy() {
         releaseDisplay()
+        over.release()
     }
 
     /**

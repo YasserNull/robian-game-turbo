@@ -1,5 +1,6 @@
 package com.yassernull.robiangameturbo.services;
 
+import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
@@ -31,5 +32,30 @@ interface IGameDisplayUserService {
     oneway void injectMotion(in MotionEvent event) = 7;
     /** A key or gamepad button the app received while the game had no focus on the phone's screen. */
     oneway void injectKey(in KeyEvent event) = 8;
+
+    // Over the game: the game stays on the phone's screen, and the app shows its frames over it.
+
+    /**
+     * A screen that copies the phone's screen into |reader|, made as shell: Android asks nothing.
+     * |refreshRate| 0 keeps the phone's own rate. Returns its display id, or a negative code.
+     */
+    int mirrorPhone(in Surface reader, int width, int height, int dpi, float refreshRate) = 9;
+    /** null stops the copy drawing; the copy stays. */
+    void setMirrorSurface(in Surface reader) = 10;
+    void resizeMirror(int width, int height, int dpi) = 11;
+    /**
+     * A layer over the phone's screen, |width| x |height|, just above the layer |anchor| holds under
+     * "anchor" (a SurfaceControl of one of the app's windows), marked trusted so touches pass to
+     * the game, and left out of screen copies. Returns the surface the app draws into, or null.
+     */
+    Surface showOver(in Bundle anchor, int width, int height) = 12;
+    void setOverShown(boolean shown) = 13;
+    /** The copy and the layer go. */
+    void releaseOver() = 14;
+    /** The package of the app in front on the phone's screen, or null. */
+    String frontPackage() = 15;
+    /** What mirrorPhone and showOver managed, for the app's log. */
+    String describeOver() = 17;
+
     void destroy() = 16777114;
 }
