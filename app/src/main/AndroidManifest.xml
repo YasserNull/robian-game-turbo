@@ -193,6 +193,13 @@
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Android's question to capture the game for frame generation over it: no screen of its own. -->
+        <activity
+            android:name=".ui.activities.overlayGame.OverlayConsentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Exported: a patched game's menu opens it to choose its icon's picture. -->
         <activity
             android:name=".ui.activities.iconPicker.IconPickerActivity"
@@ -235,6 +242,10 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/overlay_game_service" />
         </service>
+        <service
+            android:name=".services.OverlayCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
         <service
             android:name=".services.RecordingService"
             android:exported="false"
