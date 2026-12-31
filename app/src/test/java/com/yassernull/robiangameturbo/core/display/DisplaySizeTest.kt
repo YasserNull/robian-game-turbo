@@ -72,9 +72,11 @@ class DisplaySizeTest {
     }
 
     @Test
-    fun noCapKeepsThePhonesRate() {
+    fun noCapAsksForThePhonesFastestRate() {
+        // A virtual display asked for nothing runs at 60.
         for (value in listOf(null, "", "0", "max", "Max", "Default", "-5", "NaN", "120", "144")) {
-            assertEquals(value.toString(), 0f, screenRefreshRate(value, 120f), 0f)
+            assertEquals(value.toString(), 120f, screenRefreshRate(value, 120f), 0f)
         }
+        assertEquals(0f, screenRefreshRate("max", 0f), 0f)
     }
 }

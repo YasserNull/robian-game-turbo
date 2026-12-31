@@ -240,7 +240,7 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
             val reader = NativeCore.startDisplayGame(output, size.width, size.height, upscaler, width, height)
                 ?: return fail(R.string.display_error_frames)
             if (screenId < 0) {
-                // The game's frame cap is the screen's own rate: nothing in the game can hold it back.
+                // The screen's rate paces the game: its frame cap, or the phone's fastest rate.
                 val rate = screenRefreshRate(profile.getProperty("GAME_FPS"), phoneMaxHz)
                 val id = service.createDisplay(reader, size.width, size.height, size.dpi, rate, GameDisplay.runsAsRoot())
                 if (id < 0) return fail(if (id == GameDisplayCodes.UNSUPPORTED) R.string.display_error_android else R.string.display_error_screen)

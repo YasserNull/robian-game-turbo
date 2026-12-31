@@ -62,14 +62,14 @@ internal fun viewOrientation(gameOrientation: Int): Int = when (gameOrientation)
 }
 
 /**
- * The rate to ask of the separate screen for the game's frame cap ([gameFps] as GAME_FPS stores it):
- * a game that waits for the screen then draws at most that often. 0 keeps the phone's own rate:
- * no cap, max, a bad value or one at or above [phoneMaxHz] (when known). Android rounds it up to a
- * divisor of the phone's rate (VirtualDisplayConfig.Builder.setRequestedRefreshRate).
+ * The rate to ask of the separate screen, which the game on it is paced by: the game's frame cap
+ * ([gameFps] as GAME_FPS stores it) where it is below [phoneMaxHz], else the phone's own fastest
+ * rate. A virtual display asked for none runs at 60 (VirtualDisplayAdapter.REFRESH_RATE in
+ * frameworks/base), which held every game there to 60. 0 when neither is known. Android rounds it
+ * to a divisor of the rate the phone's screen runs at (VirtualDisplayConfig.Builder.setRequestedRefreshRate).
  */
 internal fun screenRefreshRate(gameFps: String?, phoneMaxHz: Float): Float {
-    val fps = gameFps?.trim()?.toFloatOrNull() ?: return 0f
-    if (!fps.isFinite() || fps <= 0f) return 0f
-    if (phoneMaxHz > 0f && fps >= phoneMaxHz) return 0f
-    return fps
+    val phone = phoneMaxHz.takeIf { it.isFinite() && it > 0f } ?: 0f
+    val fps = gameFps?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: return phone
+    return if (phone > 0f && fps >= phone) phone else fps
 }
