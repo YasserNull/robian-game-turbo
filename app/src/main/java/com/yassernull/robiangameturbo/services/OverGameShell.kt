@@ -46,7 +46,10 @@ internal class OverGameShell(private val displays: () -> DisplayManager?, privat
             ?: return GameDisplayCodes.REFUSED
         mirror = made
         val id = made.display.displayId
-        Log.i(TAG, "Copy of the phone's screen: screen $id, ${width}x$height/$dpi, ${steps["copy"]}")
+        // Its rate bounds the game frames the engine gets: a copy at 60 Hz gives 60 at most.
+        val rate = made.display.refreshRate
+        steps["copy rate"] = "$rate Hz"
+        Log.i(TAG, "Copy of the phone's screen: screen $id, ${width}x$height/$dpi at $rate Hz, ${steps["copy"]}")
         return id
     }
 
