@@ -508,8 +508,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
 
         @Suppress("DEPRECATION")
         val panelContext = runCatching {
-            // An accessibility overlay comes from the service's own window manager, never a window context.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && owner.windowToken == null && panelParams.type != WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && owner.windowToken == null) {
                 createDisplayContext(window.defaultDisplay).createWindowContext(panelParams.type, null)
             } else {
                 this

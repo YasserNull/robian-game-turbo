@@ -502,8 +502,6 @@
     <string name="display_error_screen">لم ينشئ أندرويد الشاشة المنفصلة</string>
     <string name="display_error_frames">تعذر بدء توليد الإطارات للشاشة المنفصلة</string>
     <string name="over_game_title">فوق اللعبة</string>
-    <string name="over_game_needs_service">فعّل Robian Game Turbo في إمكانية الوصول، وبعدها افتح اللعبة من جديد</string>
-    <string name="over_game_refused">أندرويد ما سمح بتصوير اللعبة</string>
     <string name="over_game_error_frames">ما قدر توليد الإطارات يبدأ فوق اللعبة</string>
     <string name="over_game_running">توليد الإطارات معروض فوق اللعبة</string>
     <string name="over_game_stop">إيقاف</string>
@@ -513,7 +511,6 @@
     <string name="over_game_needs_overlay">اسمح بالعرض فوق التطبيقات، وبعدها افتح اللعبة من جديد</string>
     <string name="over_game_error_layer">ما قدر Shizuku يعرض الإطارات فوق اللعبة</string>
     <string name="over_game_error_copy">ما قدر Shizuku ينسخ الشاشة لتوليد الإطارات</string>
-    <string name="over_game_service_description">يعرض توليد الإطارات فوق اللعبة، ولمسك يروح للعبة نفسها. ما يقرأ أي شي على الشاشة.</string>
     <string name="display_needs_game_code">لا أثر له على الشاشة المنفصلة: اللعبة تعمل هناك دون تعديل، وهذا يحتاج إلى عمل داخلها.</string>
     <string name="display_game_fps_note">على الشاشة المنفصلة هذا هو معدل الشاشة نفسها، ويُضبط عند فتح اللعبة: يُقرَّب إلى أعلى قاسم لمعدل الجوال، ويعمل فقط مع الألعاب التي تنتظر الشاشة.</string>
 </resources>

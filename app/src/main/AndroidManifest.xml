@@ -193,13 +193,6 @@
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <!-- Android's question to capture the game for frame generation over it: no screen of its own. -->
-        <activity
-            android:name=".ui.activities.overlayGame.OverlayConsentActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Exported: a patched game's menu opens it to choose its icon's picture. -->
         <activity
             android:name=".ui.activities.iconPicker.IconPickerActivity"
@@ -228,20 +221,6 @@
                 android:name="android.service.quicksettings.TOGGLEABLE_TILE"
                 android:value="true" />
         </service>
-        <!-- Frame generation over the game: its window over the game takes no touch, and only an
-             accessibility overlay may let touches through to the app below. Only Android binds it. -->
-        <service
-            android:name=".services.OverlayGameService"
-            android:exported="true"
-            android:label="@string/over_game_title"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/overlay_game_service" />
-        </service>
         <!-- Frame generation over the game through Shizuku: its window, menu and engine. -->
         <service
             android:name=".services.OverGameService"
@@ -251,10 +230,6 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Frame generation shown over the game the user opened" />
         </service>
-        <service
-            android:name=".services.OverlayCaptureService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
         <service
             android:name=".services.RecordingService"
             android:exported="false"
