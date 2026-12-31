@@ -178,6 +178,8 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
         window.attributes = window.attributes.apply {
             preferredDisplayModeId = fastest.modeId
             preferredRefreshRate = fastest.refreshRate
+            // Also as the least rate: a mode asked for alone let the phone drop to 60 after a few seconds.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) preferredMinDisplayRefreshRate = fastest.refreshRate
         }
         Log.i(TAG, "Phone screen asked for ${fastest.refreshRate} Hz (mode ${fastest.modeId})")
     }
