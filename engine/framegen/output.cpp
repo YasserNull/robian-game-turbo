@@ -269,6 +269,7 @@ bool Session::present(int64_t when, int64_t refreshNs, bool first) {
     const int64_t swapTook = nowNs() - swapStart;
     swapNs_ += swapTook;
     swapStat_.add(double(swapTook) / 1e6);
+    if (when > 0 && refreshNs > 0 && swapTook > refreshNs / 2) ++swapWaits_;
     if (swapped == EGL_TRUE) return true;
     const EGLint error = eglGetError();
     if (error == EGL_BAD_SURFACE || error == EGL_BAD_NATIVE_WINDOW || error == EGL_CONTEXT_LOST) {
@@ -343,7 +344,7 @@ void Session::pollVsync() {
             else
                 ++framesOnTime_;
             const bool pushed = backlog_.shown(frame.target, value > 0 && late, frame.refreshNs);
-            if (frame.first && !pushed) playout_.firstShown(late, frame.refreshNs);
+            if (frame.first && !pushed) playout_.firstShown(late, frame.refreshNs, aheadMost_);
         }
         pendingFrames_.pop_front();
     }

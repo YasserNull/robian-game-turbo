@@ -203,7 +203,7 @@ void Session::showNext() {
     for (int frame = 1; frame <= shown; ++frame) {
         const bool real = slots.real(frame);
         const int64_t target = batch.realNs - (batch.refreshes - slots.refresh(frame)) * refresh;
-        if (!waitUntil(target - Playout::aheadRefreshes(refresh) * refresh)) return;
+        if (!waitUntil(target - std::min(Playout::aheadRefreshes(refresh), aheadMost_) * refresh)) return;
         // Merged frames lie evenly around their refresh's time, so its picture
         // does not move; otherwise the last one drawn is the one shown. Alone on
         // its refresh, the real frame has the extra ones drawn before it.
@@ -217,12 +217,12 @@ void Session::showNext() {
         }
         // Too late for its refresh: it would only replace the next one.
         if (!real && (!found || nowNs() > target - refresh)) {
-            if (frame == 1) playout_.firstShown(true, refresh);
+            if (frame == 1) playout_.firstShown(true, refresh, aheadMost_);
             continue;
         }
         if (!real && backlog_.skip(target)) {
             ++framesCaughtUp_;
-            if (backlog_.again) playout_.startEarlier(refresh);
+            if (backlog_.again) playout_.startEarlier(refresh, aheadMost_);
             continue;
         }
         if (!found) parts = 1;

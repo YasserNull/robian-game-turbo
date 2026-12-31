@@ -292,6 +292,16 @@ void Session::run() {
                 scenesTaken_ = scenesUsed_ = 0;
                 sceneText_.clear();
             }
+            // A window without a free buffer for frames this far ahead holds the presenter in
+            // its swap, and the frames after it come late; one refresh less fits.
+            const double waits = double(swapWaits_) / seconds;
+            if (waits > kSwapWaits && aheadMost_ > 2) {
+                aheadMost_ = 2;
+                FRAMEGEN_LOG(ANDROID_LOG_INFO,
+                             "Frames queued 2 refreshes ahead at most: %.1f swaps a second waited for a free buffer",
+                             waits);
+            }
+            swapWaits_ = 0;
             framesProbed_ = 0;
             busyNs_ = swapNs_ = fenceNs_ = 0;
             framesIn_ = framesGenerated_ = framesSkipped_ = framesCapped_ = 0;

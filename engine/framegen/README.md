@@ -126,6 +126,11 @@ These open-source frame generators were compared for use on Android:
      so the display got the first two or three and the last. In the pacing
      test a 15 fps game gets a new picture on 25% of the refreshes from
      bursts and on all of them this way.
+   - A window with too few buffers for three frames ahead holds the presenter
+     in its swap until the display frees one, and the frames after it come
+     late. Once more than two timed swaps a second wait over half a refresh,
+     frames go two refreshes ahead at most for the rest of the session (the
+     log says `Frames queued 2 refreshes ahead at most`).
    - The rate is the one the display really runs at (`DisplayRate`, read from
      `EGL_COMPOSITE_INTERVAL_ANDROID`), up to the one asked for. Android may
      run a 120 Hz display at 60. On a real layer of an Adreno 750 phone, 120

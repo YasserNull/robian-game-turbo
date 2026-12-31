@@ -512,6 +512,13 @@ private:
     GpuTimer timer_;
     // Presenter wall time per real frame: busy in total, blocked in swaps.
     int64_t busyNs_ = 0, swapNs_ = 0, fenceNs_ = 0;
+    // Timed presents whose swap waited over half a refresh, since the last report: the window had
+    // no free buffer for one more frame ahead.
+    uint64_t swapWaits_ = 0;
+    // Refreshes a frame may be queued ahead of its own at most: Playout::aheadRefreshes(), or
+    // fewer once swaps wait (kSwapWaits).
+    int aheadMost_ = Playout::kAheadRefreshes;
+    static constexpr double kSwapWaits = 2.0;  // a second
     int64_t waitedNs_ = 0;                // of the current real frame, for its refreshes
     Stat readyStat_;                      // ms from a game frame's present to its end on the GPU, where that was seen
     Stat busyStat_, swapStat_, gapStat_;  // ms: one frame processed, one swap, between two frames processed

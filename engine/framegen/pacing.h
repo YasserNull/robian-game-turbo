@@ -630,18 +630,20 @@ struct Playout {
     // At most as far ahead as frames are queued, and three quarters of a refresh
     // for the work: on a slow display, where frames go two refreshes ahead, one
     // more refresh was only delay (62.5 ms instead of 45.8 at 60 Hz).
-    void startEarlier(int64_t refreshNs) {
-        startNs = std::min(startNs + refreshNs / 4, aheadRefreshes(refreshNs) * refreshNs + refreshNs * 3 / 4);
+    // |ahead|: the most refreshes frames are queued ahead, below aheadRefreshes().
+    void startEarlier(int64_t refreshNs, int ahead = kAheadRefreshes) {
+        startNs = std::min(startNs + refreshNs / 4,
+                           std::min(aheadRefreshes(refreshNs), ahead) * refreshNs + refreshNs * 3 / 4);
         lateHistory = 0;
         clean = 0;
         calm = std::min(calm * 2, kMaxCalm);
     }
 
     // The first in-between frame of a pair reached the display, on time or not.
-    void firstShown(bool late, int64_t refreshNs) {
+    void firstShown(bool late, int64_t refreshNs, int ahead = kAheadRefreshes) {
         lateHistory = (lateHistory << 1) | (late ? 1u : 0u);
         if (__builtin_popcount(lateHistory) >= kLateFirsts) {
-            startEarlier(refreshNs);
+            startEarlier(refreshNs, ahead);
         } else if (late) {
             clean = 0;
         } else if (++clean >= calm) {
