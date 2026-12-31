@@ -24,4 +24,12 @@ class TouchScaleTest {
         assertEquals(TouchScale(1f, 1f), TouchScale.of(0, 1080, 1782, 810))
         assertEquals(TouchScale(1f, 1f), TouchScale.of(2376, 1080, 1782, 0))
     }
+
+    @Test
+    fun swipesGoFasterOnASmallerScreen() {
+        assertEquals(1f, TouchScale.of(2376, 1080, 2376, 1080).swipeSpeed, 0f)
+        assertEquals(2f, TouchScale.of(2376, 1080, 1188, 540).swipeSpeed, 1e-3f)
+        assertEquals(4f, TouchScale.of(2376, 1080, 400, 182).swipeSpeed, 0f)
+        assertEquals(1f, TouchScale(1f, 1f).swipeSpeed, 0f)
+    }
 }

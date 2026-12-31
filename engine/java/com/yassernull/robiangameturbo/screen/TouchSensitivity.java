@@ -33,10 +33,19 @@ public final class TouchSensitivity {
      * window's width in pixels.
      */
     public MotionEvent adjust(MotionEvent event, int adjustment, int width) {
+        return adjust(event, adjustment, width, 1f);
+    }
+
+    /**
+     * As {@link #adjust(MotionEvent, int, int)}, with the right half's swipes also multiplied by
+     * {@code speed}, read at a gesture's first touch: on a separate screen smaller than the view the
+     * game sees each swipe that much shorter. 1 keeps them.
+     */
+    public MotionEvent adjust(MotionEvent event, int adjustment, int width, float speed) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             pointers.clear();
-            gestureScale = 1f + adjustment / 10f;
+            gestureScale = gestureScale(adjustment, speed);
             addPointer(event, event.getActionIndex());
             updatePointerScales(event, width);
         } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
@@ -68,6 +77,11 @@ public final class TouchSensitivity {
 
     public float gestureScale() {
         return gestureScale;
+    }
+
+    /** The right half's swipe multiplier for {@code adjustment} and a further {@code speed}. */
+    public static float gestureScale(int adjustment, float speed) {
+        return (1f + adjustment / 10f) * (speed > 0f ? speed : 1f);
     }
 
     private void addPointer(MotionEvent event, int index) {
