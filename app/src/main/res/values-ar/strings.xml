@@ -278,8 +278,9 @@
     <string name="frame_test_cpu_value" formatted="false">%d%%</string>
     <string name="frame_test_benchmark">اختبار الأداء</string>
     <string name="frame_test_virtual_screen">الشاشة الافتراضية</string>
-    <string name="frame_test_virtual_screen_note">يفتح شاشة افتراضية فاضية عبر Shizuku داخل التطبيق، فيها صورة اختبار متحركة بدون لعبة، وتمر على مولد الإطارات. تستخدم إعدادات اللعبة المختارة في الشاشة الرئيسية.</string>
-    <string name="frame_test_virtual_screen_unavailable">الشاشة الافتراضية تحتاج Shizuku شغالًا ومسموحًا للتطبيق.</string>
+    <string name="frame_test_virtual_screen_stop">إيقاف الشاشة الافتراضية</string>
+    <string name="frame_test_virtual_screen_note">يشغّل هذا المشهد على شاشة افتراضية، وصورتها ترجع هنا عبر مولد الإطارات بهالإعدادات، زي اللعبة على الشاشة المنفصلة.</string>
+    <string name="frame_test_virtual_screen_failed">ما قدرت الشاشة الافتراضية تشتغل</string>
     <string name="frame_test_benchmark_running" formatted="false">اختبار الأداء %1$d / %2$d</string>
     <string name="frame_test_benchmark_results">نتائج اختبار الأداء</string>
     <string name="frame_test_benchmark_best">الأفضل إجمالاً</string>

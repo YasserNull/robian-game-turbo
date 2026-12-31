@@ -367,7 +367,7 @@ internal fun mainContent(
                     showPicker = true
                 },
                 onExit = onExit,
-                onTestScreen = { context.startActivity(FrameGenTestActivity.intent(context, activePackage)) },
+                onTestScreen = { context.startActivity(Intent(context, FrameGenTestActivity::class.java)) },
                 // The library that signs games needs Android 8.
                 onPatchGame = if (Build.VERSION.SDK_INT >= 26) ({ context.startActivity(Intent(context, PatchGameActivity::class.java)) }) else null,
                 onAppSettings = onSettings,

@@ -2,7 +2,6 @@
 package com.yassernull.robiangameturbo.ui.activities.frameGenTest
 
 import android.content.Context
-import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.view.Display
@@ -62,6 +61,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -73,13 +73,11 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.yassernull.robiangameturbo.R
-import com.yassernull.robiangameturbo.core.display.GameDisplay
 import com.yassernull.robiangameturbo.core.framegen.BenchmarkRun
 import com.yassernull.robiangameturbo.core.framegen.BenchmarkVariant
 import com.yassernull.robiangameturbo.core.framegen.FrameGenBenchmark
 import com.yassernull.robiangameturbo.core.framegen.FrameGenTest
 import com.yassernull.robiangameturbo.core.framegen.FrameGenTestSettings
-import com.yassernull.robiangameturbo.ui.activities.displayGame.DisplayGameActivity
 import com.yassernull.robiangameturbo.ui.components.appDialog
 import com.yassernull.robiangameturbo.ui.components.frameGenTestPanel
 import com.yassernull.robiangameturbo.ui.components.screenPadding
@@ -109,31 +107,11 @@ class FrameGenTestActivity : ComponentActivity() {
         }
         val display = (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(Display.DEFAULT_DISPLAY)
         NativeCore.setVirtualDisplayMaxRefreshRate(display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f)
-        // The settings of the game picked on the home screen, else the app's own; nothing without Shizuku.
-        val settings = intent.getStringExtra(EXTRA_GAME)?.takeIf { it.isNotEmpty() } ?: packageName
-        val onVirtualScreen: (() -> Unit)? = if (GameDisplay.available()) ({ openVirtualScreen(settings) }) else null
         setContent {
             robianGameTurboTheme {
-                MaterialTheme(colorScheme = darkColorScheme()) { frameGenTestScreen(onBack = { finish() }, onVirtualScreen = onVirtualScreen) }
+                MaterialTheme(colorScheme = darkColorScheme()) { frameGenTestScreen(onBack = { finish() }) }
             }
         }
-    }
-
-    /**
-     * An empty separate screen through Shizuku, with the app's moving test picture on it and no game,
-     * shown through frame generation with [settings]' profile. Back comes here again; this screen's
-     * test scene stops while it is hidden, so the two never share the engine.
-     */
-    private fun openVirtualScreen(settings: String) {
-        runCatching { startActivity(DisplayGameActivity.testIntent(this, settings)) }
-            .onFailure { Toast.makeText(this, it.message ?: it.javaClass.simpleName, Toast.LENGTH_LONG).show() }
-    }
-
-    companion object {
-        private const val EXTRA_GAME = "game"
-
-        /** The test screen; [game] is the one picked on the home screen, whose settings its empty separate screen uses. */
-        fun intent(context: Context, game: String?): Intent = Intent(context, FrameGenTestActivity::class.java).putExtra(EXTRA_GAME, game)
     }
 
     override fun onDestroy() {
@@ -142,15 +120,50 @@ class FrameGenTestActivity : ComponentActivity() {
     }
 }
 
-private class SceneSurface : SurfaceHolder.Callback {
+/**
+ * The test screen's view: the scene drawn into it through frame generation, or, while [virtualOn],
+ * the scene on a virtual display whose picture comes here through frame generation.
+ */
+private class SceneSurface(context: Context) : SurfaceHolder.Callback {
+    private val virtual = TestVirtualDisplay(context)
     private var holder: SurfaceHolder? = null
     private var width = 0
     private var height = 0
 
+    var virtualOn by mutableStateOf(false)
+        private set
+
     fun restart() {
+        // On the virtual display the session follows the settings as they change.
+        if (virtualOn) return
         NativeCore.stopVirtualTestScene()
         val current = holder ?: return
         if (width > 0 && height > 0 && current.surface.isValid) NativeCore.startVirtualTestScene(current.surface, width, height)
+    }
+
+    /** Main thread. Moves the scene onto a virtual display, or back into the view. False when it could not start. */
+    fun setVirtual(on: Boolean): Boolean {
+        if (on == virtualOn) return true
+        if (!on) {
+            virtual.stop()
+            virtualOn = false
+            restart()
+            return true
+        }
+        val current = holder?.takeIf { width > 0 && height > 0 && it.surface.isValid } ?: return false
+        NativeCore.stopVirtualTestScene()
+        if (!virtual.start(current.surface, width, height)) {
+            restart()
+            return false
+        }
+        virtualOn = true
+        return true
+    }
+
+    fun release() {
+        virtual.stop()
+        virtualOn = false
+        NativeCore.stopVirtualTestScene()
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -159,21 +172,33 @@ private class SceneSurface : SurfaceHolder.Callback {
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         this.holder = holder
+        val resized = width != this.width || height != this.height
         this.width = width
         this.height = height
-        restart()
+        if (!virtualOn) {
+            restart()
+        } else if (resized) {
+            // The display is remade at the view's new size.
+            virtual.stop()
+            if (!virtual.start(holder.surface, width, height)) {
+                virtualOn = false
+                restart()
+            }
+        }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        NativeCore.stopVirtualTestScene()
+        // The view hidden or gone: the virtual display stops with it, and the button shows so.
+        release()
         this.holder = null
     }
 }
 
 @Composable
-private fun frameGenTestScreen(onBack: () -> Unit, onVirtualScreen: (() -> Unit)?) {
+private fun frameGenTestScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val surface = remember { SceneSurface() }
+    val context = LocalContext.current
+    val surface = remember { SceneSurface(context) }
     var settings by remember { mutableStateOf(FrameGenTestSettings()) }
     var panelOpen by remember { mutableStateOf(false) }
     var yaw by remember { mutableFloatStateOf(0f) }
@@ -198,16 +223,26 @@ private fun frameGenTestScreen(onBack: () -> Unit, onVirtualScreen: (() -> Unit)
     LaunchedEffect(Unit) { FrameGenTest.apply(settings) }
     LaunchedEffect(Unit) {
         while (true) {
-            val stats = NativeCore.getVirtualTestStats()
-            if (stats != null && stats.size >= 3) {
-                realFps = stats[0]
-                generatedFps = stats[1]
-                frameMs = stats[2] / 10f
+            // On the virtual display its session counts the frames: {native, generated, shown, tenths of a ms}.
+            if (surface.virtualOn) {
+                val stats = NativeCore.getDisplayGameStats()
+                if (stats != null && stats.size >= 4) {
+                    realFps = stats[0]
+                    generatedFps = stats[1]
+                    frameMs = stats[3] / 10f
+                }
+            } else {
+                val stats = NativeCore.getVirtualTestStats()
+                if (stats != null && stats.size >= 3) {
+                    realFps = stats[0]
+                    generatedFps = stats[1]
+                    frameMs = stats[2] / 10f
+                }
             }
             delay(STATS_INTERVAL_MS)
         }
     }
-    DisposableEffect(Unit) { onDispose { NativeCore.stopVirtualTestScene() } }
+    DisposableEffect(Unit) { onDispose { surface.release() } }
     BackHandler(enabled = panelOpen) { panelOpen = false }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -302,7 +337,12 @@ private fun frameGenTestScreen(onBack: () -> Unit, onVirtualScreen: (() -> Unit)
                         }
                     }
                 },
-                onVirtualScreen = onVirtualScreen,
+                virtualOn = surface.virtualOn,
+                onVirtual = {
+                    if (!surface.setVirtual(!surface.virtualOn)) {
+                        Toast.makeText(context, R.string.frame_test_virtual_screen_failed, Toast.LENGTH_LONG).show()
+                    }
+                },
             )
         }
         AnimatedVisibility(
