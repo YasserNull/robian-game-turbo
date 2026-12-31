@@ -13,13 +13,16 @@ import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
 import android.view.InputEvent
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import androidx.annotation.RequiresApi
 import com.yassernull.robiangameturbo.core.display.GamePlace
+import com.yassernull.robiangameturbo.core.display.HeldTouches
 import com.yassernull.robiangameturbo.core.display.TouchDelay
 
 /** What createDisplay answers instead of a display id. */
@@ -100,7 +103,10 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
 
     @Synchronized
     override fun setSurface(surface: Surface?) {
-        display?.surface = surface?.takeIf { it.isValid }
+        val shown = surface?.takeIf { it.isValid }
+        // Before the screen turns off, while the game's window still takes touches.
+        if (shown == null) releaseTouches()
+        display?.surface = shown
     }
 
     @Synchronized
@@ -110,6 +116,7 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
 
     @Synchronized
     override fun releaseDisplay() {
+        releaseTouches()
         display?.release()
         display = null
         placeWatch?.interrupt()
@@ -159,6 +166,11 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
 
     override fun injectMotion(event: MotionEvent?) {
         if (event == null) return
+        if (event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) &&
+            !held.pass(event.actionMasked, event.actionIndex, gestureOf(event))
+        ) {
+            return
+        }
         inject(event)
         // After injectInputEvent returns: the time the touch took to reach the game's screen.
         touchDelay.add(event)
@@ -166,6 +178,56 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
     }
 
     private val touchDelay = TouchDelay("passed to the game's screen")
+
+    private val held = HeldTouches()
+
+    /** One ACTION_CANCEL for the fingers still down on the game's screen, if any. */
+    private fun releaseTouches() {
+        val gesture = held.release() ?: return
+        val count = gesture.pointers.size
+        val properties = Array(count) { index ->
+            MotionEvent.PointerProperties().apply {
+                id = gesture.pointers[index].id
+                toolType = gesture.pointers[index].toolType
+            }
+        }
+        val coords = Array(count) { index ->
+            MotionEvent.PointerCoords().apply {
+                x = gesture.pointers[index].x
+                y = gesture.pointers[index].y
+                pressure = 1f
+                size = 1f
+            }
+        }
+        // Android's checks of injected touches take a cancel only with FLAG_CANCELED.
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) gesture.flags or MotionEvent.FLAG_CANCELED else gesture.flags
+        val cancel = MotionEvent.obtain(
+            gesture.downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, count, properties, coords,
+            gesture.metaState, gesture.buttonState, gesture.xPrecision, gesture.yPrecision, gesture.deviceId,
+            gesture.edgeFlags, gesture.source, flags,
+        )
+        try {
+            inject(cancel)
+        } finally {
+            cancel.recycle()
+        }
+        Log.i(TAG, "Touch: $count fingers lifted on the game's screen as it went")
+    }
+
+    private fun gestureOf(event: MotionEvent) = HeldTouches.Gesture(
+        downTime = event.downTime,
+        deviceId = event.deviceId,
+        source = event.source,
+        metaState = event.metaState,
+        buttonState = event.buttonState,
+        xPrecision = event.xPrecision,
+        yPrecision = event.yPrecision,
+        edgeFlags = event.edgeFlags,
+        flags = event.flags,
+        pointers = List(event.pointerCount) { index ->
+            HeldTouches.Pointer(event.getPointerId(index), event.getToolType(index), event.getX(index), event.getY(index))
+        },
+    )
 
     override fun injectKey(event: KeyEvent?) {
         if (event != null) inject(event)
