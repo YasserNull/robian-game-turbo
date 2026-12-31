@@ -279,7 +279,9 @@
     <string name="frame_test_benchmark">اختبار الأداء</string>
     <string name="frame_test_virtual_screen">الشاشة الافتراضية</string>
     <string name="frame_test_virtual_screen_stop">إيقاف الشاشة الافتراضية</string>
-    <string name="frame_test_virtual_screen_note">يشغّل هذا المشهد على شاشة افتراضية، وصورتها ترجع هنا عبر مولد الإطارات بهالإعدادات، زي اللعبة على الشاشة المنفصلة.</string>
+    <string name="frame_test_virtual_screen_note">يشغّل هذا المشهد على شاشة افتراضية، وصورتها ترجع هنا عبر مولد الإطارات بهالإعدادات، زي اللعبة على الشاشة المنفصلة. ولو طلعت من التطبيق وهي شغالة، توليد الإطارات يكمل فوق الجوال كله بنفس الإعدادات ومع القائمة العائمة، لين ترجع أو تضغط إيقاف في إشعاره.</string>
+    <string name="frame_test_whole_phone_needs_shizuku">عشان يكمل فوق الجوال كله، لازم Shizuku يكون شغالًا ومسموحًا للتطبيق</string>
+    <string name="frame_test_whole_phone_needs_overlay">عشان يكمل فوق الجوال كله، اسمح بالعرض فوق التطبيقات</string>
     <string name="frame_test_virtual_screen_failed">ما قدرت الشاشة الافتراضية تشتغل</string>
     <string name="frame_test_benchmark_running" formatted="false">اختبار الأداء %1$d / %2$d</string>
     <string name="frame_test_benchmark_results">نتائج اختبار الأداء</string>

@@ -4,6 +4,7 @@ package com.yassernull.robiangameturbo.ui.activities.frameGenTest
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Bundle
+import android.util.Log
 import android.view.Display
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -73,6 +74,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.yassernull.robiangameturbo.R
+import com.yassernull.robiangameturbo.core.display.GameDisplay
+import com.yassernull.robiangameturbo.core.preferences.writeAppConfig
+import com.yassernull.robiangameturbo.services.OverGameService
 import com.yassernull.robiangameturbo.core.framegen.BenchmarkRun
 import com.yassernull.robiangameturbo.core.framegen.BenchmarkVariant
 import com.yassernull.robiangameturbo.core.framegen.FrameGenBenchmark
@@ -97,6 +101,8 @@ private const val MAX_PITCH = 1.0f
 private const val STATS_INTERVAL_MS = 400L
 
 class FrameGenTestActivity : ComponentActivity() {
+    private val scene by lazy { SceneSurface(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -109,7 +115,36 @@ class FrameGenTestActivity : ComponentActivity() {
         NativeCore.setVirtualDisplayMaxRefreshRate(display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f)
         setContent {
             robianGameTurboTheme {
-                MaterialTheme(colorScheme = darkColorScheme()) { frameGenTestScreen(onBack = { finish() }) }
+                MaterialTheme(colorScheme = darkColorScheme()) { frameGenTestScreen(scene, onBack = { finish() }) }
+            }
+        }
+    }
+
+    // Back here: frame generation over the whole phone stops at once, before this screen's own
+    // virtual display starts again with the view, since the engine runs one display session.
+    override fun onStart() {
+        OverGameService.stopNow()
+        // The whole phone ran with the app's own profile; this screen's settings are the engine's again.
+        FrameGenTest.apply(scene.settings)
+        super.onStart()
+    }
+
+    // Left for another app with the virtual display on: it goes on over the whole phone.
+    override fun onStop() {
+        super.onStop()
+        if (isFinishing || isChangingConfigurations || !scene.virtualWanted) return
+        scene.release()
+        when {
+            !GameDisplay.available() -> Toast.makeText(this, R.string.frame_test_whole_phone_needs_shizuku, Toast.LENGTH_LONG).show()
+            !android.provider.Settings.canDrawOverlays(this) -> Toast.makeText(this, R.string.frame_test_whole_phone_needs_overlay, Toast.LENGTH_LONG).show()
+            else -> {
+                // These settings become the whole phone's, which the floating menu then changes.
+                val settings = scene.settings.configText().lineSequence()
+                    .mapNotNull { line -> line.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }
+                    .toMap()
+                runCatching { writeAppConfig(this, packageName, settings) }
+                runCatching { OverGameService.startWholePhone(this) }
+                    .onFailure { Log.w("FrameGenTest", "Could not go on over the whole phone", it) }
             }
         }
     }
@@ -133,6 +168,14 @@ private class SceneSurface(context: Context) : SurfaceHolder.Callback {
     var virtualOn by mutableStateOf(false)
         private set
 
+    // The button's choice: kept while the view is hidden, so the display comes back with it and goes
+    // on over the whole phone meanwhile.
+    var virtualWanted = false
+        private set
+
+    // The test screen's settings as they are now.
+    var settings = FrameGenTestSettings()
+
     fun restart() {
         // On the virtual display the session follows the settings as they change.
         if (virtualOn) return
@@ -145,6 +188,7 @@ private class SceneSurface(context: Context) : SurfaceHolder.Callback {
     fun setVirtual(on: Boolean): Boolean {
         if (on == virtualOn) return true
         if (!on) {
+            virtualWanted = false
             virtual.stop()
             virtualOn = false
             restart()
@@ -153,10 +197,12 @@ private class SceneSurface(context: Context) : SurfaceHolder.Callback {
         val current = holder?.takeIf { width > 0 && height > 0 && it.surface.isValid } ?: return false
         NativeCore.stopVirtualTestScene()
         if (!virtual.start(current.surface, width, height)) {
+            virtualWanted = false
             restart()
             return false
         }
         virtualOn = true
+        virtualWanted = true
         return true
     }
 
@@ -175,7 +221,10 @@ private class SceneSurface(context: Context) : SurfaceHolder.Callback {
         val resized = width != this.width || height != this.height
         this.width = width
         this.height = height
-        if (!virtualOn) {
+        if (!virtualOn && virtualWanted) {
+            // Back from another app: the virtual display again, as the button left it.
+            if (!setVirtual(true)) restart()
+        } else if (!virtualOn) {
             restart()
         } else if (resized) {
             // The display is remade at the view's new size.
@@ -195,10 +244,9 @@ private class SceneSurface(context: Context) : SurfaceHolder.Callback {
 }
 
 @Composable
-private fun frameGenTestScreen(onBack: () -> Unit) {
+private fun frameGenTestScreen(surface: SceneSurface, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val surface = remember { SceneSurface(context) }
     var settings by remember { mutableStateOf(FrameGenTestSettings()) }
     var panelOpen by remember { mutableStateOf(false) }
     var yaw by remember { mutableFloatStateOf(0f) }
@@ -216,6 +264,7 @@ private fun frameGenTestScreen(onBack: () -> Unit) {
     fun change(next: FrameGenTestSettings) {
         val restart = next.enabled != settings.enabled
         settings = next
+        surface.settings = next
         FrameGenTest.apply(next)
         if (restart) surface.restart()
     }

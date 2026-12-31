@@ -279,7 +279,9 @@
     <string name="frame_test_benchmark">Benchmark test</string>
     <string name="frame_test_virtual_screen">Virtual screen</string>
     <string name="frame_test_virtual_screen_stop">Stop virtual screen</string>
-    <string name="frame_test_virtual_screen_note">Runs this scene on a virtual screen, whose picture comes back here through frame generation with these settings, as a game on the separate screen does.</string>
+    <string name="frame_test_virtual_screen_note">Runs this scene on a virtual screen, whose picture comes back here through frame generation with these settings, as a game on the separate screen does. Leave the app while it runs and frame generation goes on over the whole phone, with these settings and the floating menu, until you come back or press Stop in its notification.</string>
+    <string name="frame_test_whole_phone_needs_shizuku">To go on over the whole phone, Shizuku has to be running with the app allowed</string>
+    <string name="frame_test_whole_phone_needs_overlay">To go on over the whole phone, allow display over other apps</string>
     <string name="frame_test_virtual_screen_failed">The virtual screen could not start</string>
     <string name="frame_test_benchmark_running" formatted="false">Benchmark %1$d / %2$d</string>
     <string name="frame_test_benchmark_results">Benchmark results</string>
