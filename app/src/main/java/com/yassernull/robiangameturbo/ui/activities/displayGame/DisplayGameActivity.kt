@@ -178,10 +178,20 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
         window.attributes = window.attributes.apply {
             preferredDisplayModeId = fastest.modeId
             preferredRefreshRate = fastest.refreshRate
-            // Also as the least rate: a mode asked for alone let the phone drop to 60 after a few seconds.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) preferredMinDisplayRefreshRate = fastest.refreshRate
+            askLeastRate(this, fastest.refreshRate)
         }
         Log.i(TAG, "Phone screen asked for ${fastest.refreshRate} Hz (mode ${fastest.modeId})")
+    }
+
+    /**
+     * Also as the least rate: a mode asked for alone let the phone drop to 60 after a few seconds.
+     * LayoutParams.preferredMinDisplayRefreshRate is hidden from the SDK, so it is set by name; a
+     * phone that refuses it keeps the mode alone.
+     */
+    private fun askLeastRate(attributes: WindowManager.LayoutParams, rate: Float) {
+        runCatching {
+            WindowManager.LayoutParams::class.java.getField("preferredMinDisplayRefreshRate").setFloat(attributes, rate)
+        }.onFailure { Log.w(TAG, "Could not ask the phone for a least rate", it) }
     }
 
     override fun onResume() {
