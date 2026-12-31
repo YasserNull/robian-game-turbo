@@ -137,7 +137,11 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
         view.holder.addCallback(this)
         view.isFocusable = true
         view.isFocusableInTouchMode = true
-        view.setOnTouchListener { _, event -> forwardTouch(event) }
+        view.setOnTouchListener { touched, event ->
+            // Each move as it comes, not gathered into one per frame of this view (up to a refresh late).
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) touched.requestUnbufferedDispatch(event)
+            forwardTouch(event)
+        }
         setContentView(view)
         view.requestFocus()
         // Back belongs to the game: its menus use it. Home leaves the game, paused.
