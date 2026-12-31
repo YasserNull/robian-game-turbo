@@ -125,6 +125,7 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
             finish()
             return
         }
+        open = this
         requestedOrientation = viewOrientation(gameOrientation(game))
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -261,12 +262,13 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
         if (::frameReport.isInitialized) frameReport.remove()
         profileObserver?.stopWatching()
         if (::game.isInitialized && game.isNotEmpty()) {
-            worker.execute {
+            closing = worker.submit {
                 runCatching { GameDisplay.current()?.setSurface(null) }
                 NativeCore.stopDisplayGame()
                 GameDisplay.stop()
             }
         }
+        if (open === this) open = null
         worker.shutdown()
         super.onDestroy()
     }
@@ -418,6 +420,30 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     companion object {
         private const val EXTRA_GAME = "game"
+        private const val CLOSE_WAIT_MS = 3000L
+
+        // Main thread: the separate screen still open, if any, and its engine's stop as it closes.
+        @Volatile private var open: DisplayGameActivity? = null
+        @Volatile private var closing: java.util.concurrent.Future<*>? = null
+
+        /**
+         * Main thread. Ends a separate screen still open, even in the background, as if the player
+         * closed it: its screen holds the game's task, and its engine is the one the app has.
+         */
+        fun closeOpen(): Boolean {
+            val shown = open ?: return closing?.isDone == false
+            shown.finishAndRemoveTask()
+            return true
+        }
+
+        /** Off the main thread. Waits for the separate screen that closeOpen ended to stop, at most a few seconds. */
+        fun awaitClosed() {
+            val until = SystemClock.uptimeMillis() + CLOSE_WAIT_MS
+            while (open != null && SystemClock.uptimeMillis() < until) SystemClock.sleep(50)
+            runCatching { closing?.get(maxOf(0L, until - SystemClock.uptimeMillis()), TimeUnit.MILLISECONDS) }
+            // Gone with the activity already, or left from a session that ended badly.
+            GameDisplay.stop()
+        }
 
         fun intent(context: Context, game: String): Intent = Intent(context, DisplayGameActivity::class.java)
             .putExtra(EXTRA_GAME, game)

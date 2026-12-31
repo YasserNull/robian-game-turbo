@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.yassernull.robiangameturbo.R
+import com.yassernull.robiangameturbo.core.display.GameDisplay
 import com.yassernull.robiangameturbo.core.managers.CpuTuning
 import com.yassernull.robiangameturbo.core.managers.RootLaunch
 import com.yassernull.robiangameturbo.core.managers.RootModule
@@ -75,11 +76,15 @@ import com.yassernull.robiangameturbo.ui.dialogs.appPicker
 import com.yassernull.robiangameturbo.ui.dialogs.rememberInstalledApps
 import com.yassernull.robiangameturbo.ui.dialogs.removeGamesDialog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // How long one screen takes to fade into another; res/anim/page_fade_* match it.
 private const val PAGE_FADE_MS = 220
+
+// After a separate screen closes: Android moves the game back to the phone's screen.
+private const val GAME_BACK_MS = 500L
 
 @Composable
 internal fun mainContent(
@@ -225,10 +230,25 @@ internal fun mainContent(
                 runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 return
             }
-            runCatching {
+            fun open() = runCatching {
                 context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 context.startActivity(OverlayConsentActivity.intent(context, packageName))
             }.onFailure { virtualAppError = it.message ?: it.javaClass.simpleName }
+            // A separate screen still open, even in the background, holds the game there and its
+            // touches go to it: it closes first, and the game comes back to the phone's screen.
+            if (DisplayGameActivity.closeOpen() || GameDisplay.current() != null) {
+                virtualAppStarting = true
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        DisplayGameActivity.awaitClosed()
+                        delay(GAME_BACK_MS)
+                    }
+                    virtualAppStarting = false
+                    open()
+                }
+            } else {
+                open()
+            }
             return
         }
         if (mode == LaunchMode.ROOT) {
