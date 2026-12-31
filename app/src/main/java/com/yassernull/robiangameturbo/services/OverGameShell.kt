@@ -203,7 +203,8 @@ internal class OverGameShell(private val displays: () -> DisplayManager?) {
         output?.release()
         output = null
         layer?.let { shown ->
-            runCatching { SurfaceControl.Transaction().remove(shown).apply() }
+            // Off the screen: remove() is hidden, reparent to nothing is its public form.
+            runCatching { SurfaceControl.Transaction().reparent(shown, null).apply() }
             shown.release()
         }
         layer = null
