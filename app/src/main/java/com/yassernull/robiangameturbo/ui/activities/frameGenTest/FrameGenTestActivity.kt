@@ -79,7 +79,6 @@ import com.yassernull.robiangameturbo.core.framegen.BenchmarkVariant
 import com.yassernull.robiangameturbo.core.framegen.FrameGenBenchmark
 import com.yassernull.robiangameturbo.core.framegen.FrameGenTest
 import com.yassernull.robiangameturbo.core.framegen.FrameGenTestSettings
-import com.yassernull.robiangameturbo.core.recorder.RecorderConfig
 import com.yassernull.robiangameturbo.ui.activities.displayGame.DisplayGameActivity
 import com.yassernull.robiangameturbo.ui.components.appDialog
 import com.yassernull.robiangameturbo.ui.components.frameGenTestPanel
@@ -110,9 +109,9 @@ class FrameGenTestActivity : ComponentActivity() {
         }
         val display = (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(Display.DEFAULT_DISPLAY)
         NativeCore.setVirtualDisplayMaxRefreshRate(display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f)
-        // The game picked on the home screen, for the separate screen; none without Shizuku.
-        val game = intent.getStringExtra(EXTRA_GAME)?.takeIf { it.isNotEmpty() && GameDisplay.available() }
-        val onVirtualScreen: (() -> Unit)? = game?.let { { openVirtualScreen(it) } }
+        // The settings of the game picked on the home screen, else the app's own; nothing without Shizuku.
+        val settings = intent.getStringExtra(EXTRA_GAME)?.takeIf { it.isNotEmpty() } ?: packageName
+        val onVirtualScreen: (() -> Unit)? = if (GameDisplay.available()) ({ openVirtualScreen(settings) }) else null
         setContent {
             robianGameTurboTheme {
                 MaterialTheme(colorScheme = darkColorScheme()) { frameGenTestScreen(onBack = { finish() }, onVirtualScreen = onVirtualScreen) }
@@ -121,20 +120,19 @@ class FrameGenTestActivity : ComponentActivity() {
     }
 
     /**
-     * The game on the separate screen, with frame generation, as Open on a separate screen opens it.
-     * This screen closes first: its test scene and the separate screen use the same engine.
+     * An empty separate screen through Shizuku, with the app's moving test picture on it and no game,
+     * shown through frame generation with [settings]' profile. Back comes here again; this screen's
+     * test scene stops while it is hidden, so the two never share the engine.
      */
-    private fun openVirtualScreen(game: String) {
-        runCatching { RecorderConfig.sync(this, game) }
-        runCatching { startActivity(DisplayGameActivity.intent(this, game)) }
-            .onSuccess { finish() }
+    private fun openVirtualScreen(settings: String) {
+        runCatching { startActivity(DisplayGameActivity.testIntent(this, settings)) }
             .onFailure { Toast.makeText(this, it.message ?: it.javaClass.simpleName, Toast.LENGTH_LONG).show() }
     }
 
     companion object {
         private const val EXTRA_GAME = "game"
 
-        /** The test screen; [game] is the one picked on the home screen, for the separate screen. */
+        /** The test screen; [game] is the one picked on the home screen, whose settings its empty separate screen uses. */
         fun intent(context: Context, game: String?): Intent = Intent(context, FrameGenTestActivity::class.java).putExtra(EXTRA_GAME, game)
     }
 

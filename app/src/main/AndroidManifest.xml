@@ -193,6 +193,14 @@
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- The moving test picture on the hidden test's empty separate screen. Exported only so that
+             Shizuku (shell) may open it there; it shows nothing of the user's. -->
+        <activity
+            android:name=".ui.activities.displayGame.VirtualScreenTestActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.test_picture"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
         <!-- Exported: a patched game's menu opens it to choose its icon's picture. -->
         <activity
             android:name=".ui.activities.iconPicker.IconPickerActivity"

@@ -93,6 +93,10 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
     @Volatile private var screenId = -1
     private var screen: ScreenSize? = null
     private var launched = false
+
+    // The hidden test screen's empty screen: the app's moving test picture on it, not the game,
+    // whose settings it still uses.
+    private var testPicture = false
     private var showing: Pair<Int, Int>? = null
     private var profileObserver: FileObserver? = null
 
@@ -121,6 +125,7 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         game = intent.getStringExtra(EXTRA_GAME).orEmpty()
+        testPicture = intent.getBooleanExtra(EXTRA_TEST_PICTURE, false)
         if (game.isEmpty()) {
             finish()
             return
@@ -319,7 +324,11 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
             showing = width to height
             touchScale = TouchScale.of(width, height, size.width, size.height)
             if (!launched) {
-                val started = service.launch(game)
+                val started = if (testPicture) {
+                    service.launchActivity(packageName, VirtualScreenTestActivity::class.java.name)
+                } else {
+                    service.launch(game)
+                }
                 if (started < 0) return fail(R.string.home_cannot_launch)
                 launched = true
             }
@@ -420,6 +429,7 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     companion object {
         private const val EXTRA_GAME = "game"
+        private const val EXTRA_TEST_PICTURE = "test_picture"
         private const val CLOSE_WAIT_MS = 3000L
 
         // Main thread: the separate screen still open, if any, and its engine's stop as it closes.
@@ -444,6 +454,12 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
             // Gone with the activity already, or left from a session that ended badly.
             GameDisplay.stop()
         }
+
+        /**
+         * The separate screen with the app's moving test picture on it in place of a game, and
+         * [settings]' frame generation and menu: for the hidden test screen.
+         */
+        fun testIntent(context: Context, settings: String): Intent = intent(context, settings).putExtra(EXTRA_TEST_PICTURE, true)
 
         fun intent(context: Context, game: String): Intent = Intent(context, DisplayGameActivity::class.java)
             .putExtra(EXTRA_GAME, game)

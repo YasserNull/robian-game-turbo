@@ -153,7 +153,7 @@ fun frameGenTestPanel(
             Button(onClick = onBenchmark, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
                 Text(stringResource(R.string.frame_test_benchmark))
             }
-            // The separate screen (Shizuku) with frame generation, for the game picked on the home screen.
+            // An empty separate screen (Shizuku) with a moving test picture, through frame generation.
             Button(onClick = { onVirtualScreen?.invoke() }, enabled = onVirtualScreen != null, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Text(stringResource(R.string.frame_test_virtual_screen))
             }
