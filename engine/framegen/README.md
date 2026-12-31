@@ -485,8 +485,11 @@ in-game panel), saved as `VIRTUAL_FRAMEGEN_FORCE` and applied live
 Game first (its measuring pauses and its steps down) are skipped, so the game
 can slow down for the frames of the display's refreshes; extra frames still go
 when they slow it by more than 20%. `KeepUp` never goes below a frame for every
-refresh, except in a game faster than the display: once the presenter falls
-behind it, its own frames are shown and none are generated. Above about 1.7
+refresh. Where the game alone fills the display, as on a separate screen,
+where the game gives at most one frame a refresh, and the generated cap is
+above the display's rate or off, it keeps one extra frame a refresh however far
+the presenter falls behind, so frame blending still has a frame to merge;
+without such a cap its own frames are shown and none are generated. Above about 1.7
 times the display's rate (`RealOnly`) that holds from the start, with one frame
 a refresh: drawing every one took the GPU from the game (black hole scene: 1000
 fps instead of 1800). With a cap above the display's rate, or

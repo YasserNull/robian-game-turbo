@@ -325,6 +325,9 @@ struct KeepUp {
         return force && highest >= kMostExtra ? strides(phases, periodNs, kForcedSpanNs) : 1;
     }
     static int lowest(int phases, double periodNs, int highest, bool force) {
+        // Force where the game alone fills the display: extra frames are the
+        // only generated ones, so one a refresh stays.
+        if (force && phases < 2 && highest > 0) return 1;
         const int left = strides(phases, periodNs, kMaxSpanNs) - startStride(phases, periodNs, highest, force);
         return force && phases > 1 ? -left : -left - halvings(phases) - 1;
     }
