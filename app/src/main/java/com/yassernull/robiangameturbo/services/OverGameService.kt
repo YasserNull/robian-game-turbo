@@ -47,6 +47,9 @@ import java.util.concurrent.Executors
  * shows the engine's frames on a layer over the game that touches pass through (OverGameShell). The
  * app keeps one invisible window, the anchor the layer is placed just above, and the floating menu
  * over both. No accessibility service and no capture question.
+ *
+ * Over the whole phone (started from the hidden test screen), the same runs over whatever app is in
+ * front, with the app's own profile as the settings, and stops only when asked to.
  */
 class OverGameService : Service(), SurfaceHolder.Callback {
     private val main = Handler(Looper.getMainLooper())
@@ -55,6 +58,9 @@ class OverGameService : Service(), SurfaceHolder.Callback {
     private val worker = Executors.newSingleThreadExecutor()
 
     private var game = ""
+
+    // Over every app, not one game: it does not stop when the app in front changes.
+    private var wholePhone = false
     private var profile: ProfileFollower? = null
     private var anchor: SurfaceView? = null
 
@@ -114,25 +120,34 @@ class OverGameService : Service(), SurfaceHolder.Callback {
             stopSelf()
             return START_NOT_STICKY
         }
-        val asked = intent?.getStringExtra(EXTRA_GAME)
+        val whole = intent?.getBooleanExtra(EXTRA_WHOLE_PHONE, false) == true
+        // Over the whole phone the settings are the app's own profile.
+        val asked = if (whole) packageName else intent?.getStringExtra(EXTRA_GAME)
         if (intent?.action == ACTION_STOP || asked.isNullOrEmpty()) {
             close()
             return START_NOT_STICKY
         }
-        show(asked)
+        show(asked, whole)
         return START_NOT_STICKY
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        running = this
     }
 
     override fun onDestroy() {
         tearDown()
         worker.shutdown()
+        if (running === this) running = null
         super.onDestroy()
     }
 
     /** Main thread. Shows frames over [game]: the anchor window first, the rest once its layer is there. */
-    private fun show(game: String) {
+    private fun show(game: String, whole: Boolean) {
         tearDown()
         this.game = game
+        wholePhone = whole
         cpuTuned = false
         profile = ProfileFollower(this, game).also { it.start() }
         val phone = (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(Display.DEFAULT_DISPLAY)
@@ -251,7 +266,7 @@ class OverGameService : Service(), SurfaceHolder.Callback {
         val front = runCatching { service.frontPackage() }.getOrNull()
         if (front != lastFront) Log.i(TAG, "In front: ${front ?: "unknown"}")
         lastFront = front
-        if (reader == null) return
+        if (reader == null || wholePhone) return
         val away = front != null && front != game && front != packageName
         awayReads = if (away) awayReads + 1 else 0
         if (awayReads < AWAY_READS) return
@@ -356,7 +371,7 @@ class OverGameService : Service(), SurfaceHolder.Callback {
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(getString(R.string.over_game_title))
-            .setContentText(getString(R.string.over_game_running))
+            .setContentText(getString(if (wholePhone) R.string.over_game_whole_phone_running else R.string.over_game_running))
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, getString(R.string.over_game_stop), stop).build())
             .build()
@@ -394,6 +409,10 @@ class OverGameService : Service(), SurfaceHolder.Callback {
         private const val NOTIFICATION_ID = 7303
         private const val ACTION_STOP = "stop"
         private const val EXTRA_GAME = "game"
+        private const val EXTRA_WHOLE_PHONE = "whole_phone"
+
+        // Main thread: the service while it runs, so the app can stop it at once.
+        private var running: OverGameService? = null
         private const val MENU_REFRESH_MS = 500L
         private const val FRONT_EVERY_MS = 500L
         private const val REPORT_EVERY = 2
@@ -404,6 +423,20 @@ class OverGameService : Service(), SurfaceHolder.Callback {
         fun start(context: Context, game: String) {
             val intent = Intent(context, OverGameService::class.java).putExtra(EXTRA_GAME, game)
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+        }
+
+        /** Starts frame generation over the whole phone, whatever app is in front, with the app's own profile. */
+        fun startWholePhone(context: Context) {
+            val intent = Intent(context, OverGameService::class.java).putExtra(EXTRA_WHOLE_PHONE, true)
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+        }
+
+        /**
+         * Main thread. Stops it at once, before the caller starts the engine itself: the engine runs
+         * one display session, and a stop that came later would end the caller's.
+         */
+        fun stopNow() {
+            running?.close()
         }
     }
 }

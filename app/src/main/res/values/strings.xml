@@ -544,6 +544,7 @@
     <string name="over_game_title">Over the game</string>
     <string name="over_game_error_frames">Frame generation could not start over the game</string>
     <string name="over_game_running">Frame generation is shown over the game</string>
+    <string name="over_game_whole_phone_running">Frame generation is shown over the whole phone</string>
     <string name="over_game_stop">Stop</string>
     <string name="over_game_needs_game_code">No effect over the game: the game runs untouched, and this needs code inside it.</string>
     <string name="over_game_fps_note">Over the game, the game draws on your screen at the rate it chooses: set its frame rate in the game\'s own settings.</string>

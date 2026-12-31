@@ -508,6 +508,7 @@
     <string name="over_game_title">فوق اللعبة</string>
     <string name="over_game_error_frames">ما قدر توليد الإطارات يبدأ فوق اللعبة</string>
     <string name="over_game_running">توليد الإطارات معروض فوق اللعبة</string>
+    <string name="over_game_whole_phone_running">توليد الإطارات معروض فوق الجوال كله</string>
     <string name="over_game_stop">إيقاف</string>
     <string name="over_game_needs_game_code">ما له أثر فوق اللعبة: اللعبة تشتغل بدون تعديل، وهذا يحتاج شغل داخلها.</string>
     <string name="over_game_fps_note">فوق اللعبة، اللعبة ترسم على شاشتك بالمعدل اللي تختاره هي: اضبط إطاراتها من إعدادات اللعبة نفسها.</string>
