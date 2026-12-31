@@ -19,6 +19,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import androidx.annotation.RequiresApi
+import com.yassernull.robiangameturbo.core.display.GamePlace
 import com.yassernull.robiangameturbo.core.display.TouchDelay
 
 /** What createDisplay answers instead of a display id. */
@@ -111,6 +112,8 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
     override fun releaseDisplay() {
         display?.release()
         display = null
+        placeWatch?.interrupt()
+        placeWatch = null
     }
 
     @Synchronized
@@ -128,7 +131,30 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return GameDisplayCodes.FAILED
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(screen.display.displayId).toBundle()
-        return startActivity(context.packageName, intent, options)
+        return startActivity(context.packageName, intent, options).also { if (it >= 0) watchPlace(packageName) }
+    }
+
+    // Logs where the system runs the game, every PLACE_EVERY_MS while the screen stays.
+    private var placeWatch: Thread? = null
+
+    private fun watchPlace(packageName: String) {
+        placeWatch?.interrupt()
+        placeWatch = Thread({
+            try {
+                var last: String? = null
+                while (synchronized(this) { display != null }) {
+                    val place = GamePlace.describe(packageName)
+                    if (place != null && place != last) Log.i(TAG, place)
+                    last = place
+                    Thread.sleep(PLACE_EVERY_MS)
+                }
+            } catch (_: InterruptedException) {
+                // The screen went.
+            }
+        }, "GamePlace").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     override fun injectMotion(event: MotionEvent?) {
@@ -258,6 +284,7 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
 
     companion object {
         private const val TAG = "GameDisplayService"
+        private const val PLACE_EVERY_MS = 5000L
         private const val NAME = "robian-game"
         private const val SHELL_UID = 2000
         private const val ROOT_UID = 0
