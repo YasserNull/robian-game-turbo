@@ -60,6 +60,9 @@ private const val STOP_WAIT_SECONDS = 3L
 private const val MENU_REFRESH_MS = 500L
 private const val REPORT_EVERY = 2
 
+// Every five seconds the log gives the screen's rate and the frames in and out.
+private const val LOG_EVERY = 10
+
 /**
  * Opens the game on a separate screen Shizuku makes and shows that screen here, through frame
  * generation, full screen. Touches and keys go to the game.
@@ -83,7 +86,7 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
     @Volatile private var phoneMaxHz = 0f
 
     // The worker's own.
-    private var screenId = -1
+    @Volatile private var screenId = -1
     private var screen: ScreenSize? = null
     private var launched = false
     private var showing: Pair<Int, Int>? = null
@@ -97,7 +100,11 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
     private val menuRefresher = object : Runnable {
         override fun run() {
             val shown = controls ?: return
-            if (++refreshes % REPORT_EVERY == 0) frameReport.write(NativeCore.getDisplayGameStats())
+            if (++refreshes % REPORT_EVERY == 0) {
+                val stats = NativeCore.getDisplayGameStats()
+                frameReport.write(stats)
+                if (refreshes % LOG_EVERY == 0) logRates(stats)
+            }
             shown.refresh(SystemClock.elapsedRealtime())
             if (controls != null) main.postDelayed(this, MENU_REFRESH_MS)
         }
@@ -167,6 +174,17 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
             cpuTuned = true
         }
         main.post(menuRefresher)
+    }
+
+    /**
+     * The separate screen's rate as Android runs it (the game on it is paced by it) beside the game's
+     * frames that reached the reader and the frames shown, for a slow game to be told apart: a game
+     * at the screen's rate is held by the screen, one below it by its own work or by the reader.
+     */
+    private fun logRates(stats: IntArray?) {
+        if (stats == null || stats.size < 4 || screenId < 0) return
+        val rate = (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(screenId)?.refreshRate ?: 0f
+        Log.i(TAG, "Rates: screen $screenId at $rate Hz, game ${stats[0]} fps into the reader, ${stats[1]} generated, ${stats[2]} shown (-1 unknown)")
     }
 
     private fun hideMenu() {
