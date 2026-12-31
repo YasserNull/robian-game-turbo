@@ -33,6 +33,7 @@ import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.display.DisplayFrameReport
 import com.yassernull.robiangameturbo.core.display.GameDisplay
 import com.yassernull.robiangameturbo.core.display.ScreenSize
+import com.yassernull.robiangameturbo.core.display.TouchDelay
 import com.yassernull.robiangameturbo.core.display.TouchMapper
 import com.yassernull.robiangameturbo.core.display.TouchScale
 import com.yassernull.robiangameturbo.core.display.screenRefreshRate
@@ -77,6 +78,9 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     // Binder calls and the engine's start and stop run here, in order, off the main thread.
     private val worker = Executors.newSingleThreadExecutor()
+
+    // Main thread: from the phone's screen to the call that sends a touch on.
+    private val touchDelay = TouchDelay("sent")
     private val main = Handler(Looper.getMainLooper())
     private val mapper = TouchMapper()
 
@@ -213,6 +217,7 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
         val phoneRate = displays?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate ?: 0f
         val shown = if (stats[2] >= 0) ", ${stats[2]} shown" else ""
         Log.i(TAG, "Rates: screen $screenId at $screenRate Hz, game ${stats[0]} fps into the reader, ${stats[1]} generated$shown, phone at $phoneRate Hz")
+        touchDelay.report()?.let { Log.i(TAG, it) }
     }
 
     private fun hideMenu() {
@@ -320,6 +325,7 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     private fun forwardTouch(event: MotionEvent): Boolean {
         val service = GameDisplay.current() ?: return true
+        touchDelay.add(event)
         val mapped = mapper.map(event, viewWidth, touchScale)
         try {
             service.injectMotion(mapped)

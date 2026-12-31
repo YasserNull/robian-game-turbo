@@ -19,6 +19,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import androidx.annotation.RequiresApi
+import com.yassernull.robiangameturbo.core.display.TouchDelay
 
 /** What createDisplay answers instead of a display id. */
 object GameDisplayCodes {
@@ -131,8 +132,14 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
     }
 
     override fun injectMotion(event: MotionEvent?) {
-        if (event != null) inject(event)
+        if (event == null) return
+        inject(event)
+        // After injectInputEvent returns: the time the touch took to reach the game's screen.
+        touchDelay.add(event)
+        touchDelay.report()?.let { Log.i(TAG, it) }
     }
+
+    private val touchDelay = TouchDelay("passed to the game's screen")
 
     override fun injectKey(event: KeyEvent?) {
         if (event != null) inject(event)
