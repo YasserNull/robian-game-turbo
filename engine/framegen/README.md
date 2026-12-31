@@ -153,7 +153,8 @@ These open-source frame generators were compared for use on Android:
      a frame for every refresh a late one pushes all after it back for good
      (GTA at x9 and x16: 38 frames a second on their refresh, 81 one later,
      none lost). Every pair's first frame then looked late too, and the start
-     rose to its maximum. `Backlog` leaves one in-between frame out so the
+     rose to its maximum: as many refreshes as frames are queued ahead, and
+     three quarters of one (31 ms at 120 Hz, 46 at 60). `Backlog` leaves one in-between frame out so the
      queue catches up, less often when it falls back again. In the pacing test
      a 25 to 35 fps game goes from 99% late frames or more to under 10%, with 7
      to 15 ms less delay, for a few repeated pictures a minute. A GPU too slow

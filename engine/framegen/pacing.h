@@ -627,8 +627,11 @@ struct Playout {
         return span < spacingNs * 3 / 2 ? earliest > due : earliest >= due;
     }
 
+    // At most as far ahead as frames are queued, and three quarters of a refresh
+    // for the work: on a slow display, where frames go two refreshes ahead, one
+    // more refresh was only delay (62.5 ms instead of 45.8 at 60 Hz).
     void startEarlier(int64_t refreshNs) {
-        startNs = std::min(startNs + refreshNs / 4, kAheadRefreshes * refreshNs + refreshNs * 3 / 4);
+        startNs = std::min(startNs + refreshNs / 4, aheadRefreshes(refreshNs) * refreshNs + refreshNs * 3 / 4);
         lateHistory = 0;
         clean = 0;
         calm = std::min(calm * 2, kMaxCalm);
