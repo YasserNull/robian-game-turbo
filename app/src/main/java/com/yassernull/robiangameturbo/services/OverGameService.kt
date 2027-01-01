@@ -38,9 +38,13 @@ import com.yassernull.robiangameturbo.core.files.GameFiles
 import com.yassernull.robiangameturbo.core.graphics.Upscaler
 import com.yassernull.robiangameturbo.core.managers.LocaleManager
 import com.yassernull.robiangameturbo.core.preferences.readAppConfig
+import com.yassernull.robiangameturbo.core.recorder.RecorderControl
+import com.yassernull.robiangameturbo.core.recorder.RecordingFiles
 import com.yassernull.robiangameturbo.services.overlay.FloatingControls
 import com.yassernull.robiangameturbo.services.overlay.FloatingControlsOwner
+import com.yassernull.robiangameturbo.services.overlay.MenuRecording
 import top.niunaijun.blackbox.core.NativeCore
+import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 
 /**
@@ -75,6 +79,11 @@ class OverGameService : Service(), SurfaceHolder.Callback {
     private var awayReads = 0
 
     private var controls: FloatingControls? = null
+
+    // The menu's windows as they are shown, and, while the app records, what keeps them for the video.
+    private val menuWindows = ArrayList<WeakReference<View>>()
+    private var menuRecording: MenuRecording? = null
+    private var recordingId: String? = null
     private var frameReport: DisplayFrameReport? = null
     private var cpuTuned = false
     private var refreshes = 0
@@ -87,6 +96,7 @@ class OverGameService : Service(), SurfaceHolder.Callback {
                 if (refreshes % LOG_EVERY == 0) logRates(stats)
             }
             shown.refresh(SystemClock.elapsedRealtime())
+            followRecording()
             if (controls != null) main.postDelayed(this, MENU_REFRESH_MS)
         }
     }
@@ -329,6 +339,9 @@ class OverGameService : Service(), SurfaceHolder.Callback {
 
     private fun hideMenu() {
         main.removeCallbacks(menuRefresher)
+        menuRecording?.stop()
+        menuRecording = null
+        recordingId = null
         controls?.close()
         controls = null
     }
@@ -404,7 +417,29 @@ class OverGameService : Service(), SurfaceHolder.Callback {
 
         override fun failed() = hideMenu()
 
-        override fun windowShown(root: View) = leaveOutOfCopies(root)
+        override fun windowShown(root: View) {
+            leaveOutOfCopies(root)
+            menuWindows.removeAll { it.get()?.isAttachedToWindow != true }
+            menuWindows += WeakReference(root)
+            menuRecording?.add(root)
+        }
+    }
+
+    /**
+     * Main thread. The menu's windows are left out of the screen's recording too, so while the app
+     * records, MenuRecording keeps them for the video, which gets them drawn back where they were.
+     */
+    private fun followRecording() {
+        val id = RecorderControl.running?.id
+        if (id == recordingId) return
+        menuRecording?.stop()
+        menuRecording = null
+        recordingId = id
+        if (id != null) {
+            menuRecording = runCatching { MenuRecording(this, RecordingFiles.recording(this, id), menuWindows.mapNotNull { it.get() }) }
+                .onFailure { Log.w(TAG, "The menu will not be in the recording", it) }
+                .getOrNull()
+        }
     }
 
     /**
