@@ -160,6 +160,12 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".ui.activities.recordings.RecordingsActivity"
+            android:screenOrientation="sensorLandscape"
+            android:exported="false"
+            android:label="@string/recordings_title"
+            android:theme="@style/Theme.RobianGameTurbo" />
+        <activity
             android:name=".ui.activities.settings.SettingsActivity"
             android:screenOrientation="sensorLandscape"
             android:exported="false"

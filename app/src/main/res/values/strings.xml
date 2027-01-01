@@ -556,4 +556,38 @@
     <string name="over_game_error_copy">Shizuku could not copy the screen for frame generation</string>
     <string name="display_needs_game_code">No effect on a separate screen: the game runs untouched there, and this needs code inside it.</string>
     <string name="display_game_fps_note">On a separate screen this is the screen\'s own rate, set when the game opens: rounded up to a divisor of the phone\'s rate, and only for games that wait for the screen.</string>
+    <string name="recordings_title">Recordings</string>
+    <string name="recordings_empty">No recordings yet. Recordings you make are kept here.</string>
+    <string name="recordings_selected">%1$d selected</string>
+    <string name="recordings_select_all">Select all</string>
+    <string name="recordings_more">More</string>
+    <string name="recordings_details">Details</string>
+    <string name="recordings_rename">Rename</string>
+    <string name="recordings_delete">Delete</string>
+    <string name="recordings_play">Play</string>
+    <string name="recordings_pause">Pause</string>
+    <string name="recordings_name">Name</string>
+    <string name="recordings_saving">Saving · %1$d%%</string>
+    <string name="recordings_waiting">Waiting to be saved</string>
+    <string name="recordings_failed">Could not be saved</string>
+    <string name="recordings_remove_failed">Remove</string>
+    <string name="recordings_delete_one">Delete \"%1$s\"?</string>
+    <string name="recordings_delete_many">Delete %1$d recordings?</string>
+    <string name="recordings_delete_note">They are removed from your phone, not only from this list.</string>
+    <string name="recordings_delete_failed">Some recordings could not be deleted.</string>
+    <string name="recordings_rename_failed">The recording could not be renamed.</string>
+    <string name="recordings_size">Size</string>
+    <string name="recordings_duration">Length</string>
+    <string name="recordings_resolution">Resolution</string>
+    <string name="recordings_frame_rate">Frame rate</string>
+    <string name="recordings_bitrate">Bitrate</string>
+    <string name="recordings_format">Format</string>
+    <string name="recordings_date">Recorded</string>
+    <string name="recordings_processing">Time to save</string>
+    <string name="recordings_location">Folder</string>
+    <string name="recordings_unknown">Not known</string>
+    <string name="recordings_fps_value">%1$.1f fps</string>
+    <string name="recordings_mbps_value">%1$.1f Mbps</string>
+    <string name="recordings_resolution_value" translatable="false">%1$d×%2$d</string>
+    <string name="recordings_line" translatable="false">%1$s · %2$s · %3$s</string>
 </resources>
