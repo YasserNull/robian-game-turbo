@@ -496,8 +496,11 @@ internal class ScreenRecorder(
             if (firstAudioUs < 0) firstAudioUs = at
         }
         val info = MediaCodec.BufferInfo().apply { set(0, size, at, flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG.inv()) }
+        val before = System.nanoTime()
         runCatching { target.writeSampleData(track, data, info) }.onFailure { Log.w(TAG, "A sample was not written", it) }
         bytesWritten += size
+        val tookMs = (System.nanoTime() - before) / 1_000_000
+        if (tookMs >= SLOW_WRITE_MS) Log.w(TAG, "Writing a sample took $tookMs ms, $bytesWritten bytes written")
     }
 
     // The display's whole size, as it is turned now.
@@ -512,6 +515,7 @@ internal class ScreenRecorder(
         const val TAG = "RecorderScreen"
         // How long Stop waits for a sample still being written before it leaves the file as it is.
         const val STUCK_WAIT_S = 5L
+        const val SLOW_WRITE_MS = 500L
         const val RATE = 48_000
         const val CHUNK = 1024
         const val VIDEO = 0
