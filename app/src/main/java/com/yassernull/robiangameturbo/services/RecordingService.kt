@@ -306,6 +306,7 @@ class RecordingService : Service() {
         var saved: Uri? = null
         try {
             // The screen's part, then each session of a game's engine, into the recording's folder.
+            Log.i(TAG, "Recording $id: saving starts")
             val screenReady = RecordingFiles.awaitDone(RecordingFiles.screen(this, id))
             val gamesReady = parts.map { RecordingFiles.collect(this, id, it) }.all { it }
             if (!screenReady || !gamesReady) Log.w(TAG, "Recording $id was not closed in time; what it wrote is saved")

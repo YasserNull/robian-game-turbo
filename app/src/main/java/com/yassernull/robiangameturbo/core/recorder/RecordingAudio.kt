@@ -40,6 +40,9 @@ internal class TimelineSound(
 
     private var decodedAll = false
 
+    // Tries in a row that brought nothing out of the decoder; past [MOST_EMPTY_TRIES] the piece ends.
+    private var emptyTries = 0
+
     /** Everything decoded and handed out. */
     val ended: Boolean get() = decodedAll && buffered == 0
 
@@ -88,6 +91,7 @@ internal class TimelineSound(
     }
 
     private fun finishPiece() {
+        emptyTries = 0
         decoder?.let { runCatching { it.stop() }; it.release() }
         extractor?.release()
         decoder = null
@@ -119,6 +123,16 @@ internal class TimelineSound(
             }
         }
         val index = codec.dequeueOutputBuffer(info, 10_000)
+        if (index == MediaCodec.INFO_TRY_AGAIN_LATER) {
+            // A decoder that stops answering (some never hand back the end of a cut-off file)
+            // ends its piece instead of holding the recording's saving up for good.
+            if (++emptyTries > MOST_EMPTY_TRIES) {
+                android.util.Log.w("RecorderFinish", "A sound decoder stopped answering; its piece ends there")
+                return false
+            }
+        } else {
+            emptyTries = 0
+        }
         when {
             index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> readFormat(codec.outputFormat)
             index >= 0 -> {
@@ -198,7 +212,14 @@ internal class TimelineSound(
         decoder = null
         extractor = null
     }
+
+    private companion object {
+        // 10 ms each: two seconds with nothing from the decoder.
+        const val MOST_EMPTY_TRIES = 200
+    }
 }
+
+private const val LENGTH_SLACK_SECONDS = 11L
 
 /** An AAC encoder fed float frames on the recording's clock. */
 private class AacEncoder(private val rate: Int, private val channels: Int, bitrate: Int) {
@@ -218,10 +239,13 @@ private class AacEncoder(private val rate: Int, private val channels: Int, bitra
 
     /** Queues [count] frames of [samples]; null [samples] ends the stream. */
     fun feed(samples: FloatArray?, count: Int, sink: (ByteBuffer, MediaCodec.BufferInfo) -> Unit) {
+        var tries = 0
         while (true) {
             val index = codec.dequeueInputBuffer(10_000)
             if (index < 0) {
                 drain(sink)
+                // An encoder that takes nothing for two seconds is not going to.
+                check(++tries <= MOST_FULL_TRIES) { "The sound encoder stopped taking sound" }
                 continue
             }
             val input = codec.getInputBuffer(index)!!.order(ByteOrder.nativeOrder())
@@ -266,6 +290,7 @@ private class AacEncoder(private val rate: Int, private val channels: Int, bitra
 
     companion object {
         const val CHUNK = 1024
+        private const val MOST_FULL_TRIES = 200
     }
 }
 
@@ -274,7 +299,7 @@ private class AacEncoder(private val rate: Int, private val channels: Int, bitra
  * mixed into one AAC track or kept as two, written to [output]. False when there is nothing to
  * write or it failed.
  */
-internal fun writeSound(output: File, sources: List<TimelineSound>, separate: Boolean, rate: Int, channels: Int, bitrate: Int): Boolean {
+internal fun writeSound(output: File, sources: List<TimelineSound>, separate: Boolean, rate: Int, channels: Int, bitrate: Int, lengthUs: Long, stop: () -> Unit): Boolean {
     if (sources.isEmpty()) return false
     val encoders = if (separate) sources.map { AacEncoder(rate, channels, bitrate) } else listOf(AacEncoder(rate, channels, bitrate))
     val muxer = MediaMuxer(output.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -301,8 +326,14 @@ internal fun writeSound(output: File, sources: List<TimelineSound>, separate: Bo
     }
     val chunk = AacEncoder.CHUNK
     val mixes = Array(encoders.size) { FloatArray(chunk * channels) }
+    // No longer than the recording, with room for its last key frame's gap (ten seconds at most):
+    // a piece whose time is wrong would otherwise add silence far past its end.
+    val mostFrames = lengthUs * rate / 1_000_000L + rate * LENGTH_SLACK_SECONDS
+    var written = 0L
     return try {
-        while (!sources.all { it.ended }) {
+        while (!sources.all { it.ended } && written < mostFrames) {
+            stop()
+            written += chunk
             mixes.forEach { it.fill(0f) }
             sources.forEachIndexed { i, source -> source.addTo(mixes[if (separate) i else 0], chunk) }
             encoders.forEachIndexed { i, encoder -> encoder.feed(mixes[i], chunk, sinkFor(i)) }

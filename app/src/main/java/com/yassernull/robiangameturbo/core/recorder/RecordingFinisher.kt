@@ -50,21 +50,23 @@ internal object RecordingFinisher {
         val name = name(context, game, meta.startWallMs, RecorderSettings.fileName(values[RecorderSettings.FILE_NAME_KEY]))
         val tree = if (allowTree) values[RecorderSettings.FOLDER_KEY].orEmpty() else ""
         return try {
-            val sound = sound(folder, meta, gameFrames, values)
+            val id = folder.name
+            val sound = stage(id, "sound") { sound(folder, meta, gameFrames, values, lengthUs) }
             progress(.2f)
             // The floating menu over the game, which the screen's recording could not see, where it was kept.
             val menuFile = File(folder, MenuTrack.FILE)
             MenuTrack.awaitDone(menuFile, MENU_WAIT_MS)
             val menu = if (meta === screen) MenuTrack.read(menuFile) else null
             val composes = gameFrames.isNotEmpty() || menu != null
-            val recorded = if (composes) composed(folder, meta, gameFrames, values, menu, step(.2f, .45f)) else meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }
-            val video = camera(folder, meta, values, video(folder, recorded, values, if (composes) step(.45f, .7f) else step(.2f, .7f)), step(.7f, .8f))
+            val recorded = if (composes) stage(id, "composing") { composed(folder, meta, gameFrames, values, menu, step(.2f, .45f)) } else meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }
+            val blended = stage(id, "blending") { video(folder, recorded, values, if (composes) step(.45f, .7f) else step(.2f, .7f)) }
+            val video = stage(id, "camera") { camera(folder, meta, values, blended, step(.7f, .8f)) }
             val tracks = buildList {
                 add(TrackPieces("video/", video))
                 if (sound != null) for (ordinal in 0 until audioTracks(sound)) add(TrackPieces("audio/", listOf(TimedPiece(sound, 0L)), ordinal))
             }
             val rotation = rotation(meta.parts.first().file, values)
-            val saved = save(context, tree, name, tracks, rotation, step(.8f, if (RecorderSettings.keepOriginal(values)) .9f else 1f))
+            val saved = stage(id, "writing the video") { save(context, tree, name, tracks, rotation, step(.8f, if (RecorderSettings.keepOriginal(values)) .9f else 1f)) }
             if (saved != null && RecorderSettings.keepOriginal(values)) {
                 // The frames as they came, before blending, with the same sound.
                 val original = buildList {
@@ -83,11 +85,18 @@ internal object RecordingFinisher {
         }
     }
 
+    // Each step of saving [id], in the log with how long it took: a save that seems stuck shows where.
+    private inline fun <T> stage(id: String, name: String, work: () -> T): T {
+        val began = android.os.SystemClock.elapsedRealtime()
+        Log.i(TAG, "Recording $id: $name")
+        return work().also { Log.i(TAG, "Recording $id: $name took ${android.os.SystemClock.elapsedRealtime() - began} ms") }
+    }
+
     /** The recording could not be saved before: it is not tried again by itself. */
     fun failedBefore(folder: File): Boolean = File(folder, FAILED).isFile
 
     // The phone's sound is the screen's, a game's its engine's where it recorded the game ([gameFrames]), on the screen's clock.
-    private fun sound(folder: File, meta: RecordingMeta, gameFrames: List<RecordingMeta>, values: Map<String, String>): File? {
+    private fun sound(folder: File, meta: RecordingMeta, gameFrames: List<RecordingMeta>, values: Map<String, String>, lengthUs: Long): File? {
         val audio = RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY])
         if (audio == RecorderSettings.MUTE) return null
         val rate = RecorderSettings.sampleRate(values[RecorderSettings.SAMPLE_RATE_KEY])
@@ -111,7 +120,11 @@ internal object RecordingFinisher {
         val separate = sources.size > 1 && RecorderSettings.audioTracks(values[RecorderSettings.AUDIO_TRACKS_KEY]) == RecorderSettings.SEPARATE
         val output = File(folder, SOUND)
         val bitrate = RecorderSettings.audioBitrateKbps(values[RecorderSettings.AUDIO_BITRATE_KEY]) * 1000
-        return output.takeIf { writeSound(it, sources, separate, rate, channels, bitrate) }
+        // Sound that cannot be made leaves the video without it rather than unsaved.
+        val written = runCatching { writeSound(output, sources, separate, rate, channels, bitrate, lengthUs) {} }
+            .onFailure { Log.w(TAG, "The sound of ${folder.name} could not be made; it is saved without", it) }
+            .getOrDefault(false)
+        return output.takeIf { written }
     }
 
     // The engine's frames of the game put into the screen's; the screen's as they came when that cannot be done.
