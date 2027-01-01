@@ -33,6 +33,7 @@ internal object RecordingFinisher {
      * it recorded them, are put into it (ScreenComposer). Without the screen's, the engine's alone.
      */
     fun finish(context: Context, folder: File, game: String?, values: Map<String, String>, allowTree: Boolean, progress: (Float) -> Unit): Uri? {
+        val workStart = android.os.SystemClock.elapsedRealtime()
         // Each session of a game's engine: one for each time a game came in front.
         val games = RecordingFiles.parts(folder).map(RecordingMeta::read).filter { it.parts.isNotEmpty() }
         val screen = RecordingMeta.read(File(folder, RecordingFiles.SCREEN))
@@ -72,6 +73,7 @@ internal object RecordingFinisher {
                 }
                 save(context, tree, context.getString(R.string.recorder_original_name, name), original, rotation, step(.9f, 1f))
             }
+            if (saved != null) RecordingHistory.saved(context, folder.name, saved, name, meta.startWallMs, android.os.SystemClock.elapsedRealtime() - workStart)
             if (saved != null) folder.deleteRecursively() else File(folder, FAILED).createNewFile()
             saved
         } catch (error: Exception) {

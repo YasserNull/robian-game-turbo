@@ -26,6 +26,7 @@ import com.yassernull.robiangameturbo.core.recorder.RecordingFiles
 import com.yassernull.robiangameturbo.core.recorder.RecordingFinisher
 import com.yassernull.robiangameturbo.core.recorder.RecordingNotifications
 import com.yassernull.robiangameturbo.core.recorder.ScreenRecorder
+import com.yassernull.robiangameturbo.core.recorder.RecordingHistory
 import com.yassernull.robiangameturbo.core.recorder.ShowTouches
 import com.yassernull.robiangameturbo.services.overlay.GameIcons
 import com.yassernull.robiangameturbo.services.overlay.RecorderBubble
@@ -310,7 +311,9 @@ class RecordingService : Service() {
             if (!screenReady || !gamesReady) Log.w(TAG, "Recording $id was not closed in time; what it wrote is saved")
             val values = RecorderConfig.values(this)
             var shown = -1
+            RecordingHistory.progress(id, 0f)
             saved = RecordingFinisher.finish(this, folder, game, values, allowTree = true) { done ->
+                RecordingHistory.progress(id, done)
                 val percent = (done * 100).toInt()
                 if (percent != shown) {
                     shown = percent
@@ -323,6 +326,7 @@ class RecordingService : Service() {
         } finally {
             // Saved, or kept with its failure marked: either way it is not tried again by itself.
             RecordingFiles.removeJob(this, id)
+            RecordingHistory.ended(id)
             queued.remove(id)
             notifications.show(RecordingNotifications.RESULT + id.hashCode(), notifications.result(saved))
             runCatching { getSystemService(android.app.NotificationManager::class.java).cancel(RecordingNotifications.SAVING) }
