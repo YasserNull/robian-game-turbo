@@ -78,6 +78,7 @@ internal object RecordingFinisher {
             val menuFile = File(folder, MenuTrack.FILE)
             MenuTrack.awaitDone(menuFile, MENU_WAIT_MS)
             val menu = if (meta === screen) MenuTrack.read(menuFile) else null
+            Log.i(TAG, if (menu == null) "Recording $id: no menu kept (${if (menuFile.isFile) "its track could not be read" else "no track"})" else "Recording $id: the menu's track has ${menu.windows.size} windows, ${menu.windows.sumOf { it.pictures.size }} pictures, ${menu.windows.sumOf { it.places.size }} places")
             val composes = gameFrames.isNotEmpty() || menu != null
             val asRecorded = meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }
             val recorded = if (composes) steps.piece(COMPOSED_STEP, File(folder, COMPOSED), asRecorded) { stage(id, "composing") { composed(folder, meta, gameFrames, values, menu, step(.2f, .45f)) } } else asRecorded

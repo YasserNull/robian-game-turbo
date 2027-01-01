@@ -41,6 +41,9 @@ internal class MenuRecording(private val context: Context, folder: File, windows
     private var screenHeight = 0
     private var nextId = 1
     private var running = true
+    private val name = folder.name
+    private var pictures = 0
+    private var places = 0
 
     private inner class Watched(val root: View) {
         val id = nextId++
@@ -61,6 +64,7 @@ internal class MenuRecording(private val context: Context, folder: File, windows
 
     init {
         windows.forEach(::add)
+        Log.i(TAG, "Recording $name: keeping the menu, ${watched.size} windows shown")
         Choreographer.getInstance().postFrameCallback(this)
     }
 
@@ -77,6 +81,7 @@ internal class MenuRecording(private val context: Context, folder: File, windows
         watched.clear()
         writer.close()
         copies.quitSafely()
+        Log.i(TAG, "Recording $name: the menu was kept in $pictures pictures and $places places")
     }
 
     override fun doFrame(frameTimeNanos: Long) {
@@ -118,6 +123,7 @@ internal class MenuRecording(private val context: Context, folder: File, windows
         val place = MenuTrack.Place(ns, location[0], location[1], params?.alpha ?: 1f, blurOf(root), cornerOf(root))
         if (!place.sameAs(window.last)) {
             writer.place(window.id, place)
+            places++
             window.last = place
         }
         if (window.dirty && !window.copying && window.failures < MOST_FAILURES) copy(window, ns)
@@ -150,6 +156,7 @@ internal class MenuRecording(private val context: Context, folder: File, windows
                     main.post { if (running) written(window, ns, bitmap) else bitmap.recycle() }
                 } else {
                     bitmap.recycle()
+                    Log.w(TAG, "A picture of the menu could not be copied (PixelCopy $result)")
                     main.post {
                         window.copying = false
                         window.dirty = true
@@ -171,6 +178,7 @@ internal class MenuRecording(private val context: Context, folder: File, windows
         window.copying = true
         window.failures = 0
         writer.picture(window.id, ns, bitmap) { main.post { window.copying = false } }
+        pictures++
     }
 
     // The window's own surface (ViewRootImpl.mSurface, hidden).

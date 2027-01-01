@@ -435,6 +435,7 @@ class OverGameService : Service(), SurfaceHolder.Callback {
     private fun followRecording() {
         val id = RecorderControl.running?.id
         if (id == recordingId) return
+        Log.i(TAG, if (id != null) "A recording started ($id): the menu is kept for it" else "The recording ended: the menu is no longer kept")
         menuRecording?.stop()
         menuRecording = null
         recordingId = id
