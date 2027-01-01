@@ -18,7 +18,7 @@ import java.util.Locale
  */
 internal object RecordingFinisher {
     private const val TAG = "RecorderFinish"
-    private const val FAILED = "failed"
+    const val FAILED = "failed"
     private const val SOUND = "sound.m4a"
     private const val BLENDED = "blended.mp4"
     private const val WITH_CAMERA = "with_camera.mp4"
