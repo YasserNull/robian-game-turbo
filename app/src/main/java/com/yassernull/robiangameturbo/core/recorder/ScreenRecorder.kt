@@ -19,6 +19,8 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import android.view.Display
+import com.yassernull.robiangameturbo.services.GameDisplayCodes
+import com.yassernull.robiangameturbo.services.IGameDisplayUserService
 import java.io.File
 import java.nio.ByteBuffer
 import kotlin.concurrent.thread
@@ -33,7 +35,9 @@ import kotlin.math.min
  */
 internal class ScreenRecorder(
     private val context: Context,
-    private val projection: MediaProjection,
+    // Android's screen sharing, or null where Shizuku's process copies the screen instead ([shell]).
+    private val projection: MediaProjection?,
+    private val shell: IGameDisplayUserService?,
     private val folder: File,
     private val values: Map<String, String>,
     private val withSound: Boolean,
@@ -95,13 +99,27 @@ internal class ScreenRecorder(
         val surface = encoder.createInputSurface()
         encoder.start()
         val handler = Handler(callbacks.looper)
-        projection.registerCallback(object : MediaProjection.Callback() {
-            // Stopped from the system's own controls: the recording ends, as with Stop.
-            override fun onStop() {
-                if (!stopping) RecorderControl.stopFromSystem(context)
+        val dpi = context.resources.displayMetrics.densityDpi
+        if (projection != null) {
+            projection.registerCallback(object : MediaProjection.Callback() {
+                // Stopped from the system's own controls: the recording ends, as with Stop.
+                override fun onStop() {
+                    if (!stopping) RecorderControl.stopFromSystem(context)
+                }
+            }, handler)
+            display = projection.createVirtualDisplay("RobianRecorder", width, height, dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, handler)
+        } else {
+            // Shizuku's process copies the screen into the encoder, at the rate recorded.
+            val copy = runCatching { shell?.mirrorForRecording(surface, width, height, dpi, fps.toFloat()) }
+                .onFailure { Log.w(TAG, "Shizuku could not copy the screen", it) }.getOrNull() ?: GameDisplayCodes.FAILED
+            Log.i(TAG, "Screen copied through Shizuku: ${if (copy >= 0) "screen $copy" else "refused ($copy)"}; ${runCatching { shell?.describeRecording() }.getOrNull()}")
+            if (copy < 0) {
+                runCatching { encoder.stop() }
+                encoder.release()
+                video = null
+                return false
             }
-        }, handler)
-        display = projection.createVirtualDisplay("RobianRecorder", width, height, context.resources.displayMetrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, handler)
+        }
         val audio = if (withSound && Build.VERSION.SDK_INT >= 29) runCatching { openSound() }.onFailure { Log.w(TAG, "The screen's sound cannot be recorded", it) }.getOrNull() else null
         expectsSound = audio != null
         muxer = MediaMuxer(File(folder, "video-000.mp4").path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -137,13 +155,14 @@ internal class ScreenRecorder(
         stopping = true
         display?.release()
         display = null
+        if (projection == null) runCatching { shell?.releaseRecordingMirror() }
         runCatching { video?.signalEndOfInputStream() }
         videoThread?.join(5_000)
         audioThread?.join(5_000)
         runCatching { video?.stop() }
         video?.release()
         video = null
-        runCatching { projection.stop() }
+        runCatching { projection?.stop() }
         callbacks.quitSafely()
         synchronized(lock) {
             if (muxing) runCatching { muxer?.stop() }.onFailure { Log.w(TAG, "The screen recording did not close", it) }
@@ -246,7 +265,7 @@ internal class ScreenRecorder(
     // What the phone plays, but the apps left out.
     @SuppressLint("MissingPermission")
     private fun capture(): AudioRecord? {
-        if (Build.VERSION.SDK_INT < 29) return null
+        if (Build.VERSION.SDK_INT < 29 || projection == null) return null
         val config = AudioPlaybackCaptureConfiguration.Builder(projection)
             .addMatchingUsage(AudioAttributes.USAGE_GAME)
             .addMatchingUsage(AudioAttributes.USAGE_MEDIA)

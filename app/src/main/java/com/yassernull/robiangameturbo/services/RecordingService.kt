@@ -260,7 +260,7 @@ class RecordingService : Service() {
         val values = RecorderConfig.values(this)
         val audio = RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY])
         val withSound = audio == RecorderSettings.INTERNAL || audio == RecorderSettings.BOTH
-        val recorder = ScreenRecorder(this, projection, RecordingFiles.screen(this, id), values, withSound, synchronized(leftOut) { leftOut.toSet() })
+        val recorder = ScreenRecorder(this, projection, null, RecordingFiles.screen(this, id), values, withSound, synchronized(leftOut) { leftOut.toSet() })
         val started = runCatching { recorder.start() }.onFailure { Log.e(TAG, "The screen recording did not start", it) }.getOrDefault(false)
         if (!started) {
             runCatching { projection.stop() }

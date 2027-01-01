@@ -63,5 +63,17 @@ interface IGameDisplayUserService {
      */
     String leaveOutOfCopies(in Bundle window) = 19;
 
+    // The screen recorder: the phone's screen copied as shell, with no screen sharing.
+
+    /**
+     * A copy of the phone's screen drawn into |encoder|, the recorder's encoder. |refreshRate| 0
+     * keeps a virtual display's own rate. Returns its display id, or a negative code.
+     */
+    int mirrorForRecording(in Surface encoder, int width, int height, int dpi, float refreshRate) = 20;
+    /** The recording's copy goes. */
+    void releaseRecordingMirror() = 21;
+    /** What the recording's copy managed, for the app's log. */
+    String describeRecording() = 22;
+
     void destroy() = 16777114;
 }

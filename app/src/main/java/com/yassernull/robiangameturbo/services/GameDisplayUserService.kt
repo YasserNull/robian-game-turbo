@@ -80,6 +80,15 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
 
     override fun describeOver(): String = over.describe()
 
+    // The screen recorder's copy of the phone's screen.
+    private val recorder by lazy { RecorderShell(::displayManager) { shell } }
+
+    override fun mirrorForRecording(encoder: Surface?, width: Int, height: Int, dpi: Int, refreshRate: Float): Int = recorder.mirrorScreen(encoder, width, height, dpi, refreshRate)
+
+    override fun releaseRecordingMirror() = recorder.releaseMirror()
+
+    override fun describeRecording(): String = recorder.describe()
+
     override fun leaveOutOfCopies(window: Bundle?): String = over.leaveOutOfCopies(window)
 
     @Synchronized
@@ -349,6 +358,7 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
     override fun destroy() {
         releaseDisplay()
         over.release()
+        recorder.releaseMirror()
     }
 
     /**
