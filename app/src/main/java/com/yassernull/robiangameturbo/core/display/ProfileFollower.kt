@@ -1,10 +1,9 @@
 package com.yassernull.robiangameturbo.core.display
 
 import android.content.Context
-import android.os.Build
-import android.os.FileObserver
 import android.os.Handler
 import android.os.Looper
+import com.yassernull.robiangameturbo.core.preferences.SettingsFolder
 import com.yassernull.robiangameturbo.core.preferences.appConfigFile
 import top.niunaijun.blackbox.core.NativeCore
 
@@ -14,31 +13,16 @@ import top.niunaijun.blackbox.core.NativeCore
  */
 internal class ProfileFollower(private val context: Context, private val game: String) {
     private val main = Handler(Looper.getMainLooper())
-    private var observer: FileObserver? = null
+    private var watch: AutoCloseable? = null
 
     fun start() {
         apply()
-        val dir = appConfigFile(context, game).parentFile ?: return
-        dir.mkdirs()
-        val events = FileObserver.CLOSE_WRITE or FileObserver.MOVED_TO
-        val written: (String?) -> Unit = { name -> if (name == game) main.post { apply() } }
-        val watching = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            object : FileObserver(dir, events) {
-                override fun onEvent(event: Int, path: String?) = written(path)
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            object : FileObserver(dir.path, events) {
-                override fun onEvent(event: Int, path: String?) = written(path)
-            }
-        }
-        watching.startWatching()
-        observer = watching
+        watch = SettingsFolder.watch(context) { name, _ -> if (name == game) main.post { apply() } }
     }
 
     fun stop() {
-        observer?.stopWatching()
-        observer = null
+        watch?.close()
+        watch = null
     }
 
     private fun apply() {

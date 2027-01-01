@@ -7,7 +7,6 @@ import android.content.pm.ActivityInfo
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
-import android.os.FileObserver
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -42,6 +41,7 @@ import com.yassernull.robiangameturbo.core.display.viewOrientation
 import com.yassernull.robiangameturbo.core.files.GameFiles
 import com.yassernull.robiangameturbo.core.graphics.Upscaler
 import com.yassernull.robiangameturbo.core.managers.LocaleManager
+import com.yassernull.robiangameturbo.core.preferences.SettingsFolder
 import com.yassernull.robiangameturbo.core.preferences.appConfigFile
 import com.yassernull.robiangameturbo.core.preferences.readAppConfig
 import com.yassernull.robiangameturbo.screen.TouchSensitivity
@@ -94,7 +94,7 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var screen: ScreenSize? = null
     private var launched = false
     private var showing: Pair<Int, Int>? = null
-    private var profileObserver: FileObserver? = null
+    private var profileWatch: AutoCloseable? = null
 
     // The floating menu, a window of this activity over the game; and the frame counts it reads.
     private var controls: FloatingControls? = null
@@ -260,7 +260,7 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
     override fun onDestroy() {
         hideMenu()
         if (::frameReport.isInitialized) frameReport.remove()
-        profileObserver?.stopWatching()
+        profileWatch?.close()
         if (::game.isInitialized && game.isNotEmpty()) {
             closing = worker.submit {
                 runCatching { GameDisplay.current()?.setSurface(null) }
@@ -394,22 +394,7 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun followProfile() {
-        val dir = appConfigFile(this, game).parentFile ?: return
-        dir.mkdirs()
-        val events = FileObserver.CLOSE_WRITE or FileObserver.MOVED_TO
-        val written: (String?) -> Unit = { name -> if (name == game) main.post { applyProfile() } }
-        val observer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            object : FileObserver(dir, events) {
-                override fun onEvent(event: Int, path: String?) = written(path)
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            object : FileObserver(dir.path, events) {
-                override fun onEvent(event: Int, path: String?) = written(path)
-            }
-        }
-        observer.startWatching()
-        profileObserver = observer
+        profileWatch = SettingsFolder.watch(this) { name, _ -> if (name == game) main.post { applyProfile() } }
     }
 
     /** What the game's launcher activity asks for (ActivityInfo.screenOrientation). */

@@ -454,7 +454,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         // Never 0, and not one an earlier run of the menu used a moment ago.
         val number = (SystemClock.uptimeMillis().toInt() and Int.MAX_VALUE) or 1
         pictureWait.asked(number)
-        pictureRequest = GamePictureRequest(settings, number) { reply ->
+        pictureRequest = GamePictureRequest(this, settings, number) { reply ->
             handler.post { pictureWait.arrived(reply.number, reply.takeIf { it.picture != null }) }
         }.also { it.send() }
     }
