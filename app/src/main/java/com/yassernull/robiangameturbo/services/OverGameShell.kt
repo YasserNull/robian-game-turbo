@@ -41,8 +41,11 @@ internal class OverGameShell(private val displays: () -> DisplayManager?, privat
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return GameDisplayCodes.UNSUPPORTED
         if (reader == null || !reader.isValid || width <= 0 || height <= 0 || dpi <= 0) return GameDisplayCodes.NO_SURFACE
         releaseMirror()
-        // The way scrcpy copies a screen as shell first, then a public screen that mirrors the phone's.
-        val made = hiddenMirror(reader, width, height) ?: publicMirror(reader, width, height, dpi, refreshRate)
+        steps.remove("copy")
+        // The hidden mirror at the phone's fastest rate first, then the way scrcpy copies a screen as
+        // shell (at the 60 Hz a virtual display gets by default), then a public screen that mirrors the phone's.
+        val made = ratedMirror(reader, width, height, refreshRate) ?: hiddenMirror(reader, width, height)
+            ?: publicMirror(reader, width, height, dpi, refreshRate)
             ?: return GameDisplayCodes.REFUSED
         mirror = made
         val id = made.display.displayId
@@ -51,6 +54,47 @@ internal class OverGameShell(private val displays: () -> DisplayManager?, privat
         steps["copy rate"] = "$rate Hz"
         Log.i(TAG, "Copy of the phone's screen: screen $id, ${width}x$height/$dpi at $rate Hz, ${steps["copy"]}")
         return id
+    }
+
+    /**
+     * DisplayManager.createVirtualDisplay(name, width, height, displayIdToMirror, surface), hidden, as
+     * Android writes it, with the rate asked for added: the copy is drawn at most that often, and
+     * without it a virtual display runs at 60 Hz.
+     */
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    private fun ratedMirror(reader: Surface, width: Int, height: Int, refreshRate: Float): VirtualDisplay? {
+        if (refreshRate <= 0f) return null
+        return try {
+            val builder = VirtualDisplayConfig.Builder(MIRROR_NAME, width, height, 1)
+                .setFlags(DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR)
+                .setSurface(reader)
+                .setRequestedRefreshRate(refreshRate)
+            builder.javaClass.getMethod("setDisplayIdToMirror", Int::class.javaPrimitiveType).invoke(builder, Display.DEFAULT_DISPLAY)
+            val config = builder.build()
+            val serviceManager = Class.forName("android.os.ServiceManager")
+            val binder = serviceManager.getMethod("getService", String::class.java).invoke(null, Context.DISPLAY_SERVICE)
+            val service = Class.forName("android.hardware.display.IDisplayManager\$Stub")
+                .getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder)
+                ?: error("no display service")
+            val global = Class.forName("android.hardware.display.DisplayManagerGlobal")
+            val callbackType = Class.forName("android.hardware.display.DisplayManagerGlobal\$VirtualDisplayCallback")
+            val callback = callbackType.declaredConstructors.first { it.parameterTypes.size == 2 }
+                .apply { isAccessible = true }.newInstance(null, null)
+            val create = service.javaClass.methods.first { it.name == "createVirtualDisplay" && it.parameterTypes.size == 4 }
+            val displayId = create.invoke(service, config, callback, null, context()?.packageName ?: SHELL_PACKAGE) as Int
+            val instance = global.getMethod("getInstance").invoke(null)
+            val wrap = global.methods.first { it.name == "createVirtualDisplayWrapper" && it.parameterTypes.size == 3 }
+            (wrap.invoke(instance, config, callback, displayId) as? VirtualDisplay)
+                ?.also { steps["copy"] = "DisplayManager's hidden mirror at $refreshRate Hz" }
+        } catch (error: ReflectiveOperationException) {
+            steps["copy"] = "mirror at $refreshRate Hz failed: ${(error.cause ?: error).let { "${it.javaClass.simpleName}: ${it.message}" }}"
+            Log.w(TAG, "Mirror of the phone's screen at $refreshRate Hz failed", error)
+            null
+        } catch (error: RuntimeException) {
+            steps["copy"] = "mirror at $refreshRate Hz failed: ${error.javaClass.simpleName}: ${error.message}"
+            Log.w(TAG, "Mirror of the phone's screen at $refreshRate Hz failed", error)
+            null
+        }
     }
 
     private fun hiddenMirror(reader: Surface, width: Int, height: Int): VirtualDisplay? = try {
@@ -63,9 +107,9 @@ internal class OverGameShell(private val displays: () -> DisplayManager?, privat
             Surface::class.java,
         )
         (method.invoke(null, MIRROR_NAME, width, height, Display.DEFAULT_DISPLAY, reader) as? VirtualDisplay)
-            ?.also { steps["copy"] = "DisplayManager's hidden mirror" }
+            ?.also { steps["copy"] = "${steps["copy"]?.let { "$it; " }.orEmpty()}DisplayManager's hidden mirror" }
     } catch (error: ReflectiveOperationException) {
-        steps["copy"] = "hidden mirror failed: ${(error.cause ?: error).let { "${it.javaClass.simpleName}: ${it.message}" }}"
+        steps["copy"] = "${steps["copy"]?.let { "$it; " }.orEmpty()}hidden mirror failed: ${(error.cause ?: error).let { "${it.javaClass.simpleName}: ${it.message}" }}"
         Log.w(TAG, "Hidden mirror of the phone's screen failed", error)
         null
     }
@@ -79,9 +123,9 @@ internal class OverGameShell(private val displays: () -> DisplayManager?, privat
             .apply { if (refreshRate > 0f) setRequestedRefreshRate(refreshRate) }
             .build()
         return try {
-            manager.createVirtualDisplay(config, null, null)?.also { steps["copy"] = "${steps["copy"]}; public auto mirror" }
+            manager.createVirtualDisplay(config, null, null)?.also { steps["copy"] = "${steps["copy"]?.let { "$it; " }.orEmpty()}public auto mirror" }
         } catch (error: RuntimeException) {
-            steps["copy"] = "${steps["copy"]}; public auto mirror refused: ${error.message}"
+            steps["copy"] = "${steps["copy"]?.let { "$it; " }.orEmpty()}public auto mirror refused: ${error.message}"
             Log.e(TAG, "Could not copy the phone's screen", error)
             null
         }
@@ -274,6 +318,7 @@ internal class OverGameShell(private val displays: () -> DisplayManager?, privat
     companion object {
         private const val TAG = "OverGameShell"
         private const val MIRROR_NAME = "robian-over-game-copy"
+        private const val SHELL_PACKAGE = "com.android.shell"
         private const val LAYER_NAME = "robian-over-game"
         private const val ANCHOR_KEY = "anchor"
 
