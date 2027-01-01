@@ -4,6 +4,7 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.Surface
 
@@ -14,7 +15,7 @@ import android.view.Surface
  * sharing (which black out the system's windows at the top for any app but its own recorder) do not
  * apply, as for adb's screenrecord and scrcpy.
  */
-internal class RecorderShell(displays: () -> DisplayManager?, context: () -> Context?) {
+internal class RecorderShell(displays: () -> DisplayManager?, private val context: () -> Context?) {
     private val copies = ScreenMirror(MIRROR_NAME, displays, context)
     private var mirror: VirtualDisplay? = null
     private val steps = linkedMapOf<String, String>()
@@ -35,6 +36,34 @@ internal class RecorderShell(displays: () -> DisplayManager?, context: () -> Con
     fun releaseMirror() {
         mirror?.release()
         mirror = null
+    }
+
+    private var sound: ShellSound? = null
+
+    /**
+     * What the phone plays, but the apps [leftOut], as 16-bit PCM at [rate] Hz with [channels]
+     * channels, read from the pipe returned; the phone keeps playing it. Null where it cannot be
+     * captured.
+     */
+    @Synchronized
+    fun recordSound(leftOut: IntArray?, rate: Int, channels: Int): ParcelFileDescriptor? {
+        stopSound()
+        val made = ShellSound(context(), leftOut?.toSet().orEmpty(), rate, channels)
+        val pipe = made.start() ?: return null
+        sound = made
+        return pipe
+    }
+
+    /** The app [uid]'s sound is left out from now, in the same pipe. */
+    @Synchronized
+    fun leaveOutOfSound(uid: Int) {
+        sound?.leaveOut(uid)
+    }
+
+    @Synchronized
+    fun stopSound() {
+        sound?.stop()
+        sound = null
     }
 
     /** What the copy managed, for the app's log. */

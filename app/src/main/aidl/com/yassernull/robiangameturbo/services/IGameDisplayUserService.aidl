@@ -1,6 +1,7 @@
 package com.yassernull.robiangameturbo.services;
 
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
@@ -74,6 +75,16 @@ interface IGameDisplayUserService {
     void releaseRecordingMirror() = 21;
     /** What the recording's copy managed, for the app's log. */
     String describeRecording() = 22;
+    /**
+     * What the phone plays, but the apps |leftOut| (uids), as 16-bit PCM at |sampleRate| Hz with
+     * |channels| channels, read from the pipe returned; the phone keeps playing it. null where it
+     * cannot be captured.
+     */
+    ParcelFileDescriptor recordSound(in int[] leftOut, int sampleRate, int channels) = 23;
+    /** The app |uid|'s sound is left out from now, in the same pipe. */
+    void leaveOutOfSound(int uid) = 24;
+    /** The sound's capture and its pipe end. */
+    void stopSound() = 25;
 
     void destroy() = 16777114;
 }

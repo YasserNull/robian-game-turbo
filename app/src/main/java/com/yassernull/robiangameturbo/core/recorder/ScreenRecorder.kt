@@ -73,6 +73,7 @@ internal class ScreenRecorder(
     @Volatile private var needKeyFrame = false
     @Volatile private var gameMuted = false
     private var expectsSound = false
+    private var sound: SoundSource? = null
 
     private class Pending(val track: Int, val data: ByteArray, val timeUs: Long, val flags: Int)
 
@@ -124,6 +125,7 @@ internal class ScreenRecorder(
             }
         }
         val audio = if (withSound && Build.VERSION.SDK_INT >= 29) runCatching { openSound() }.onFailure { Log.w(TAG, "The screen's sound cannot be recorded", it) }.getOrNull() else null
+        sound = audio?.first
         expectsSound = audio != null
         muxer = MediaMuxer(File(folder, "video-000.mp4").path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         File(folder, RecordingFiles.META).writeText(
@@ -161,6 +163,8 @@ internal class ScreenRecorder(
         if (projection == null) runCatching { shell?.releaseRecordingMirror() }
         runCatching { video?.signalEndOfInputStream() }
         videoThread?.join(5_000)
+        // A read from Shizuku's pipe may wait for sound that does not come.
+        sound?.interrupt()
         audioThread?.join(5_000)
         runCatching { video?.stop() }
         video?.release()
@@ -250,19 +254,105 @@ internal class ScreenRecorder(
         return System.nanoTime() - endWaitStart > 3_000_000_000L
     }
 
+    /** Where the screen's sound is read from: Android's capture, or Shizuku's through a pipe. */
+    private interface SoundSource {
+        /** Samples read into [chunk], or 0 or less when none came. */
+        fun read(chunk: ShortArray): Int
+
+        /** [leftOut] changed while it records. */
+        fun leftOutChanged()
+
+        /** Ends a read waiting for sound. */
+        fun interrupt() = Unit
+
+        fun release()
+    }
+
+    private inner class PlaybackSound(private var record: AudioRecord) : SoundSource {
+        init {
+            record.startRecording()
+        }
+
+        override fun read(chunk: ShortArray): Int = record.read(chunk, 0, chunk.size).coerceAtLeast(0)
+
+        override fun leftOutChanged() {
+            // Android takes another app left out only on a new capture, which goes on in the same track.
+            val next = capture() ?: return
+            runCatching { record.stop() }
+            record.release()
+            next.startRecording()
+            record = next
+        }
+
+        override fun release() {
+            runCatching { record.stop() }
+            record.release()
+        }
+    }
+
+    // What Shizuku's process captures, 16-bit PCM in the phone's byte order, read from its pipe.
+    private inner class ShellSoundSource(private val pipe: android.os.ParcelFileDescriptor) : SoundSource {
+        private val input = java.io.FileInputStream(pipe.fileDescriptor)
+        private val bytes = ByteArray(CHUNK * 2 * 2)
+        private var odd = -1
+
+        override fun read(chunk: ShortArray): Int {
+            val wanted = minOf(bytes.size, chunk.size * 2)
+            var count = 0
+            if (odd >= 0) {
+                bytes[0] = odd.toByte()
+                odd = -1
+                count = 1
+            }
+            val read = input.read(bytes, count, wanted - count)
+            if (read < 0) return if (count > 0) 0 else -1
+            count += read
+            // A sample cut in two by the pipe waits for its second byte.
+            if (count % 2 == 1) odd = bytes[--count].toInt() and 0xff
+            java.nio.ByteBuffer.wrap(bytes, 0, count).order(java.nio.ByteOrder.nativeOrder()).asShortBuffer().get(chunk, 0, count / 2)
+            return count / 2
+        }
+
+        override fun leftOutChanged() {
+            synchronized(leftOut) { leftOut.toList() }.forEach { uid -> runCatching { shell?.leaveOutOfSound(uid) } }
+        }
+
+        override fun interrupt() {
+            runCatching { shell?.stopSound() }
+        }
+
+        override fun release() {
+            runCatching { input.close() }
+            runCatching { pipe.close() }
+            runCatching { shell?.stopSound() }
+        }
+    }
+
     @SuppressLint("MissingPermission")
-    private fun openSound(): Pair<AudioRecord, MediaCodec>? {
+    private fun openSound(): Pair<SoundSource, MediaCodec>? {
         if (Build.VERSION.SDK_INT < 29) return null
-        val record = capture() ?: return null
+        val source: SoundSource = if (projection != null) {
+            PlaybackSound(capture() ?: return null)
+        } else {
+            val pipe = runCatching { shell?.recordSound(synchronized(leftOut) { leftOut.toIntArray() }, RATE, 2) }
+                .onFailure { Log.w(TAG, "Shizuku could not capture the phone's sound", it) }.getOrNull()
+            Log.i(TAG, if (pipe != null) "The phone's sound comes through Shizuku" else "No sound through Shizuku: the recording has none from the phone")
+            ShellSoundSource(pipe ?: return null)
+        }
         val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
         val aac = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 2)
         aac.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
         aac.setInteger(MediaFormat.KEY_BIT_RATE, 256_000)
         aac.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, CHUNK * 4 * 2)
-        codec.configure(aac, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        codec.start()
-        record.startRecording()
-        return record to codec
+        try {
+            codec.configure(aac, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+        } catch (error: Exception) {
+            codec.release()
+            source.release()
+            throw error
+        }
+        return source to codec
     }
 
     // What the phone plays, but the apps left out.
@@ -284,25 +374,18 @@ internal class ScreenRecorder(
         return record
     }
 
-    private fun recordSound(first: AudioRecord, codec: MediaCodec) {
+    private fun recordSound(source: SoundSource, codec: MediaCodec) {
         val info = MediaCodec.BufferInfo()
         val chunk = ShortArray(CHUNK * 2)
-        var record = first
         try {
             while (!stopping) {
                 if (leftOutChanged) {
-                    // Another app left out: Android takes that only on a new capture, which goes on in the same track.
                     leftOutChanged = false
-                    val next = capture()
-                    if (next != null) {
-                        runCatching { record.stop() }
-                        record.release()
-                        next.startRecording()
-                        record = next
-                    }
+                    source.leftOutChanged()
                 }
-                val read = record.read(chunk, 0, chunk.size)
-                if (read <= 0) continue
+                val read = source.read(chunk)
+                if (read < 0) break
+                if (read == 0) continue
                 // When its first sample was played, about: the read takes what was there.
                 val atNs = System.nanoTime() - read / 2 * 1_000_000_000L / RATE
                 if (!timeline.pausedAt(atNs)) {
@@ -326,8 +409,7 @@ internal class ScreenRecorder(
         } catch (error: Exception) {
             Log.w(TAG, "The screen's sound stopped", error)
         } finally {
-            runCatching { record.stop() }
-            record.release()
+            source.release()
             runCatching { codec.stop() }
             codec.release()
         }

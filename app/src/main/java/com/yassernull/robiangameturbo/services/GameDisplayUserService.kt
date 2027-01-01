@@ -13,6 +13,7 @@ import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
@@ -88,6 +89,12 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
     override fun releaseRecordingMirror() = recorder.releaseMirror()
 
     override fun describeRecording(): String = recorder.describe()
+
+    override fun recordSound(leftOut: IntArray?, sampleRate: Int, channels: Int): ParcelFileDescriptor? = recorder.recordSound(leftOut, sampleRate, channels)
+
+    override fun leaveOutOfSound(uid: Int) = recorder.leaveOutOfSound(uid)
+
+    override fun stopSound() = recorder.stopSound()
 
     override fun leaveOutOfCopies(window: Bundle?): String = over.leaveOutOfCopies(window)
 
@@ -359,6 +366,7 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
         releaseDisplay()
         over.release()
         recorder.releaseMirror()
+        recorder.stopSound()
     }
 
     /**
