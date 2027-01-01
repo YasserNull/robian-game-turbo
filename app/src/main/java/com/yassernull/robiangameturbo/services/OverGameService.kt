@@ -82,6 +82,13 @@ class OverGameService : Service(), SurfaceHolder.Callback {
 
     // The menu's windows as they are shown, and, while the app records, what keeps them for the video.
     private val menuWindows = ArrayList<WeakReference<View>>()
+    private val windowGone = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) = Unit
+
+        override fun onViewDetachedFromWindow(view: View) {
+            menuWindows.removeAll { it.get() == null || it.get() === view }
+        }
+    }
     private var menuRecording: MenuRecording? = null
     private var recordingId: String? = null
     private var frameReport: DisplayFrameReport? = null
@@ -422,8 +429,12 @@ class OverGameService : Service(), SurfaceHolder.Callback {
 
         override fun windowShown(root: View) {
             leaveOutOfCopies(root)
-            menuWindows.removeAll { it.get()?.isAttachedToWindow != true }
+            // Only windows taken off go: one just added is not attached yet, and the others added
+            // a moment before it may not be either (dropping them lost the whole menu for recordings).
+            menuWindows.removeAll { it.get() == null || it.get() === root }
             menuWindows += WeakReference(root)
+            root.removeOnAttachStateChangeListener(windowGone)
+            root.addOnAttachStateChangeListener(windowGone)
             menuRecording?.add(root)
         }
     }

@@ -62,6 +62,9 @@ internal class MenuRecording(private val context: Context, folder: File, windows
     private inner class Watched(val root: View) {
         val id = nextId++
         var told = false
+        // A window is handed over as soon as it is added, before Android attaches it: it is only
+        // forgotten once it was attached and then taken off.
+        var attachedOnce = false
         var dirty = true
         var copying = false
         var failures = 0
@@ -117,7 +120,8 @@ internal class MenuRecording(private val context: Context, folder: File, windows
         while (each.hasNext()) {
             val window = each.next()
             step(window, ns)
-            if (!window.root.isAttachedToWindow) {
+            if (window.root.isAttachedToWindow) window.attachedOnce = true
+            else if (window.attachedOnce) {
                 window.forget()
                 each.remove()
             }
@@ -137,7 +141,7 @@ internal class MenuRecording(private val context: Context, folder: File, windows
     private fun step(window: Watched, ns: Long) {
         val root = window.root
         val shown = root.isAttachedToWindow && root.isShown && root.width > 0 && root.height > 0
-        if (!window.told) {
+        if (!window.told && shown) {
             // Once a window: a menu missing from a recording shows here whether it was ever seen.
             window.told = true
             Log.i(TAG, "Recording $name: menu window ${window.id} ${root.width}x${root.height}, attached ${root.isAttachedToWindow}, shown ${root.isShown}")
