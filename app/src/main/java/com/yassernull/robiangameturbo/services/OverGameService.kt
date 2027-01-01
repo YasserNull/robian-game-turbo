@@ -270,7 +270,7 @@ class OverGameService : Service(), SurfaceHolder.Callback {
 
     /**
      * Worker. Once another app or the home screen is in front for AWAY_READS reads in a row (so a
-     * moment's dialog does not count), the player left the game: the menu, the frames, the engine
+     * moment's dialog does not count, nor Android's own question to record the screen), the player left the game: the menu, the frames, the engine
      * and the copy of the screen all stop, with the service. This app's own screens keep them.
      */
     private fun followFront() {
@@ -279,7 +279,10 @@ class OverGameService : Service(), SurfaceHolder.Callback {
         if (front != lastFront) Log.i(TAG, "In front: ${front ?: "unknown"}")
         lastFront = front
         if (reader == null || wholePhone) return
-        val away = front != null && front != game && front != packageName
+        // Android's own screens in front are not another app: its question to record the screen, asked
+        // over the game, and the countdown after it, leave the game where it is.
+        val recorderAsking = RecorderControl.asking || RecorderControl.countdown > 0
+        val away = front != null && front != game && front != packageName && front !in SYSTEM_SCREENS && !recorderAsking
         awayReads = if (away) awayReads + 1 else 0
         if (awayReads < AWAY_READS) return
         Log.i(TAG, "Left the game for $front: frames over the game stop")
@@ -495,6 +498,9 @@ class OverGameService : Service(), SurfaceHolder.Callback {
         private const val REPORT_EVERY = 2
         private const val LOG_EVERY = 10
         private const val AWAY_READS = 2
+
+        // Packages whose screens come over the game without the player leaving it.
+        private val SYSTEM_SCREENS = setOf("com.android.systemui")
 
         /** Starts frame generation over [game], which is being opened on the phone's screen. */
         fun start(context: Context, game: String) {
