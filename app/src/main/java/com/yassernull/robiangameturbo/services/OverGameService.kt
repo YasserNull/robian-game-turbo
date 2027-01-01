@@ -314,6 +314,7 @@ class OverGameService : Service(), SurfaceHolder.Callback {
 
     /** Main thread. */
     private fun fail(@StringRes message: Int) {
+        Log.w(TAG, "Stopping: ${runCatching { resources.getResourceEntryName(message) }.getOrDefault(message.toString())}")
         main.post {
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             close()
