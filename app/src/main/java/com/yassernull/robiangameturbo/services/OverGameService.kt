@@ -46,6 +46,8 @@ import com.yassernull.robiangameturbo.services.overlay.MenuRecording
 import top.niunaijun.blackbox.core.NativeCore
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Frame generation over the game, through Shizuku: the game runs as itself on the phone's screen,
@@ -215,7 +217,20 @@ class OverGameService : Service(), SurfaceHolder.Callback {
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         main.removeCallbacks(frontWatch)
-        runCatching { worker.submit { stop() }.get() }
+        onWorker("surface gone") { stop() }
+    }
+
+    /**
+     * Main thread. Runs [work] on the worker and waits for it a short while only: the worker can be
+     * held up in a call to Shizuku or in the engine, and the main thread must never wait for that, or
+     * Android says the app is not responding. The work still finishes on the worker after this returns.
+     */
+    private fun onWorker(what: String, work: () -> Unit) {
+        if (worker.isShutdown) return
+        val job = runCatching { worker.submit(Runnable { work() }) }.getOrNull() ?: return
+        runCatching { job.get(WORKER_WAIT_MS, TimeUnit.MILLISECONDS) }.onFailure {
+            if (it is TimeoutException) Log.w(TAG, "The worker is busy: $what goes on without waiting") else Log.w(TAG, "$what failed", it)
+        }
     }
 
     /** Worker: the layer over the game, the engine on it, and the copy of the phone's screen into the engine. */
@@ -324,13 +339,9 @@ class OverGameService : Service(), SurfaceHolder.Callback {
         anchor = null
         // removeViewImmediate destroys the anchor's surface, which stops the frames on the worker.
         if (shown != null) runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).removeViewImmediate(shown) }
-        if (!worker.isShutdown) {
-            runCatching {
-                worker.submit {
-                    stop()
-                    anchorLayer = null
-                }.get()
-            }
+        onWorker("tear down") {
+            stop()
+            anchorLayer = null
         }
         game = ""
     }
@@ -507,6 +518,9 @@ class OverGameService : Service(), SurfaceHolder.Callback {
         private var running: OverGameService? = null
         private const val MENU_REFRESH_MS = 500L
         private const val FRONT_EVERY_MS = 500L
+
+        // Longest the main thread waits for the worker to let go of the layer over the game.
+        private const val WORKER_WAIT_MS = 1_000L
         private const val REPORT_EVERY = 2
         private const val LOG_EVERY = 10
         private const val AWAY_READS = 2
