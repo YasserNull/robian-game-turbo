@@ -76,6 +76,9 @@ internal class ScreenRecorder(
 
     private class Pending(val track: Int, val data: ByteArray, val timeUs: Long, val flags: Int)
 
+    /** Recorded through Android's screen sharing, which the service's foreground has to say. */
+    val sharesScreen: Boolean get() = projection != null
+
     /** False when the screen cannot be recorded (no encoder takes its size). */
     fun start(): Boolean {
         folder.mkdirs()

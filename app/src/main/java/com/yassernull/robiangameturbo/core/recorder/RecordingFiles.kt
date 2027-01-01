@@ -101,6 +101,13 @@ object RecordingFiles {
     /** Android let the whole screen be recorded: the service takes it now, before the countdown. */
     fun screenAllowed(context: Context, values: Map<String, String>, result: Int, answer: Intent) = RecordingService.prepareScreen(context, withMic(values), result, answer)
 
+    /**
+     * The whole screen is recorded through Shizuku's process: the service comes to the foreground now,
+     * before the countdown. False when it could not be started (the app is not in front), and Android
+     * is asked instead.
+     */
+    fun screenThroughShizuku(context: Context, values: Map<String, String>): Boolean = RecordingService.prepareShellScreen(context, withMic(values))
+
     /** The countdown stopped before the screen's recording began: the screen goes back. */
     fun screenDropped(context: Context) = RecordingService.dropScreen(context)
 

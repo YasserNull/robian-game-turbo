@@ -21,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Starts and stops recordings, in the app's process, from its home screen, its settings, the
@@ -154,10 +155,27 @@ object RecorderControl {
         if (busy) return
         val app = context.applicationContext ?: context
         val game = shownGame?.takeIf { gameInFront }
-        screenAsk = ScreenAsk(game, if (game != null) shownHost else RecorderHost.VIRTUAL)
+        val wanted = ScreenAsk(game, if (game != null) shownHost else RecorderHost.VIRTUAL)
+        screenAsk = wanted
         asking = true
         refreshTile(app)
-        ask(ScreenCaptureActivity.intent(app))
+        if (!ShellRecording.usable(app)) {
+            ask(ScreenCaptureActivity.intent(app))
+            return
+        }
+        // Through Shizuku's process Android asks nothing; where it cannot be reached, Android is asked.
+        scope.launch {
+            val shell = withContext(Dispatchers.IO) { ShellRecording.connect(app) }
+            if (screenAsk !== wanted) return@launch
+            val values = RecorderConfig.values(app)
+            if (shell == null || !RecordingFiles.screenThroughShizuku(app, values)) {
+                ask(ScreenCaptureActivity.intent(app))
+                return@launch
+            }
+            screenAsk = null
+            asking = false
+            countdownThen(app, values) { begin(app, values, wanted.game, wanted.host) }
+        }
     }
 
     /** Android said yes to recording the whole screen: the recording service takes it now, and records after the countdown. */

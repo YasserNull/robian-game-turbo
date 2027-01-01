@@ -15,6 +15,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import com.yassernull.robiangameturbo.core.managers.LocaleManager
+import com.yassernull.robiangameturbo.core.display.GameDisplay
 import com.yassernull.robiangameturbo.core.recorder.CameraRecorder
 import com.yassernull.robiangameturbo.core.recorder.MicRecorder
 import com.yassernull.robiangameturbo.core.recorder.RecorderConfig
@@ -27,6 +28,7 @@ import com.yassernull.robiangameturbo.core.recorder.RecordingFinisher
 import com.yassernull.robiangameturbo.core.recorder.RecordingNotifications
 import com.yassernull.robiangameturbo.core.recorder.ScreenRecorder
 import com.yassernull.robiangameturbo.core.recorder.RecordingHistory
+import com.yassernull.robiangameturbo.core.recorder.ShellRecording
 import com.yassernull.robiangameturbo.core.recorder.ShowTouches
 import com.yassernull.robiangameturbo.services.overlay.GameIcons
 import com.yassernull.robiangameturbo.services.overlay.RecorderBubble
@@ -55,6 +57,8 @@ class RecordingService : Service() {
 
     // Handed over by Android once it allowed it, kept through the countdown.
     @Volatile private var prepared: MediaProjection? = null
+    // In place of [prepared]: the screen is copied by Shizuku's process.
+    @Volatile private var preparedShell: IGameDisplayUserService? = null
     private var camera: CameraRecorder? = null
 
     // The recorder's own icon, while it records and no game's icon is on screen.
@@ -101,14 +105,27 @@ class RecordingService : Service() {
                     if (recordingId == null && jobs.get() == 0) stopWhenIdle()
                 }
             }
+            ACTION_PREPARE_SHELL_SCREEN -> {
+                // The screen comes from Shizuku's process: no screen sharing to be in the foreground for.
+                if (recordingId == null) foreground(notifications.starting(), withMic = intent.getBooleanExtra(EXTRA_MIC, false), withCamera = wantsCamera()) else showAsIs()
+                dropPrepared()
+                leftOut.clear()
+                preparedShell = GameDisplay.current()
+                if (preparedShell == null) {
+                    if (recordingId == null) RecorderControl.stop(this)
+                    if (recordingId == null && jobs.get() == 0) stopWhenIdle()
+                }
+            }
             ACTION_START_SCREEN -> {
                 val withMic = intent.getBooleanExtra(EXTRA_MIC, false)
                 val projection = prepared
+                val shell = preparedShell
                 prepared = null
-                if (id == null || projection == null || RecorderControl.running?.id != id) {
+                preparedShell = null
+                if (id == null || (projection == null && shell == null) || RecorderControl.running?.id != id) {
                     projection?.let { runCatching { it.stop() } }
                     showAsIs()
-                    if (projection == null && id != null) RecorderControl.cancel(this)
+                    if (projection == null && shell == null && id != null) RecorderControl.cancel(this)
                     if (recordingId == null && jobs.get() == 0) stopWhenIdle()
                 } else {
                     recordingId = id
@@ -116,7 +133,7 @@ class RecordingService : Service() {
                     val withCamera = wantsCamera()
                     // Already in the foreground with the screen, the microphone and the camera since prepareScreen.
                     showRecording()
-                    if (!startScreen(id, projection)) {
+                    if (!startScreen(id, projection, shell)) {
                         recordingId = null
                         RecorderControl.cancel(this)
                         if (jobs.get() == 0) stopWhenIdle()
@@ -139,7 +156,7 @@ class RecordingService : Service() {
                 camera = null
                 val screenRecorder = screen
                 screen = null
-                foreground(notifications.saving(0f), withMic = false, projection = screenRecorder != null)
+                foreground(notifications.saving(0f), withMic = false, projection = screenRecorder?.sharesScreen == true)
                 if (id != null) {
                     val parts = intent.getStringArrayExtra(EXTRA_PARTS).orEmpty().mapNotNull(::part)
                     RecordingFiles.addJob(this, id, game, parts)
@@ -205,7 +222,7 @@ class RecordingService : Service() {
     // In the foreground as it is now: recording, or saving.
     private fun showAsIs() {
         if (recordingId != null) {
-            foreground(notifications.recording(RecorderControl.running, ::control), mic != null, projection = screen != null, withCamera = camera != null)
+            foreground(notifications.recording(RecorderControl.running, ::control), mic != null, projection = screen?.sharesScreen == true, withCamera = camera != null)
         } else {
             foreground(notifications.saving(0f), withMic = false)
         }
@@ -251,19 +268,22 @@ class RecordingService : Service() {
     }
 
     private fun dropPrepared() {
+        preparedShell = null
         val projection = prepared ?: return
         prepared = null
         runCatching { projection.stop() }
     }
 
-    private fun startScreen(id: String, projection: MediaProjection): Boolean {
+    private fun startScreen(id: String, projection: MediaProjection?, shell: IGameDisplayUserService?): Boolean {
         val values = RecorderConfig.values(this)
         val audio = RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY])
         val withSound = audio == RecorderSettings.INTERNAL || audio == RecorderSettings.BOTH
-        val recorder = ScreenRecorder(this, projection, null, RecordingFiles.screen(this, id), values, withSound, synchronized(leftOut) { leftOut.toSet() })
+        val recorder = ScreenRecorder(this, projection, shell.takeIf { projection == null }, RecordingFiles.screen(this, id), values, withSound, synchronized(leftOut) { leftOut.toSet() })
         val started = runCatching { recorder.start() }.onFailure { Log.e(TAG, "The screen recording did not start", it) }.getOrDefault(false)
         if (!started) {
-            runCatching { projection.stop() }
+            runCatching { projection?.stop() }
+            // Shizuku's copy failed: the next recording asks Android instead.
+            if (projection == null) ShellRecording.failed = true
             return false
         }
         screen = recorder
@@ -375,6 +395,7 @@ class RecordingService : Service() {
         private const val ACTION_RESUME = "resume"
         private const val ACTION_START_SCREEN = "start_screen"
         private const val ACTION_PREPARE_SCREEN = "prepare_screen"
+        private const val ACTION_PREPARE_SHELL_SCREEN = "prepare_shell_screen"
         private const val ACTION_DROP_SCREEN = "drop_screen"
         private const val ACTION_ICON_SHOWN = "icon_shown"
         private const val ACTION_ICON_GONE = "icon_gone"
@@ -399,6 +420,14 @@ class RecordingService : Service() {
         )
 
         /**
+         * The screen is to be copied by Shizuku's process: the service comes to the foreground now, as
+         * [prepareScreen] does. False when Android refused to start it.
+         */
+        fun prepareShellScreen(context: Context, mic: Boolean): Boolean = runCatching {
+            context.startForegroundService(Intent(context, RecordingService::class.java).setAction(ACTION_PREPARE_SHELL_SCREEN).putExtra(EXTRA_MIC, mic))
+        }.onFailure { Log.w(TAG, "Could not start the recording service for Shizuku's copy", it) }.isSuccess
+
+        /**
          * The countdown ended: the screen handed over by [prepareScreen] is recorded as [id]. The
          * service is in the foreground since then, so it is only sent the start: a foreground start
          * now, perhaps from the background, could be refused.
@@ -413,7 +442,7 @@ class RecordingService : Service() {
 
         /** The countdown was stopped before the screen's recording began. */
         fun dropScreen(context: Context) {
-            if (current?.prepared != null) send(context, Intent(context, RecordingService::class.java).setAction(ACTION_DROP_SCREEN))
+            if (current?.prepared != null || current?.preparedShell != null) send(context, Intent(context, RecordingService::class.java).setAction(ACTION_DROP_SCREEN))
         }
 
         fun setScreenPaused(paused: Boolean) {
