@@ -51,6 +51,7 @@ internal class ScreenComposer(
     private val mime: String,
     private val output: File,
     private val progress: (Long) -> Unit,
+    private val menu: Menu? = null,
 ) {
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var context: EGLContext = EGL14.EGL_NO_CONTEXT
@@ -96,11 +97,42 @@ internal class ScreenComposer(
     /** A session of a game's engine: its files, and [time], which puts a time of its clock on the screen's, or null for one in a pause of the screen's. */
     class GameFrames(val pieces: List<TimedPiece>, val time: (Long) -> Long?)
 
+    /**
+     * The floating menu's windows, which the screen's recording could not see (MenuTrack), drawn back
+     * over each frame of the result; [time] puts a System.nanoTime on the screen's clock.
+     */
+    class Menu(val track: MenuTrack.Track, val time: (Long) -> Long)
+
+    // A window of the menu on the screen's clock, and the picture of it its texture holds.
+    private class MenuWindow(val window: MenuTrack.Window, val placeUs: LongArray, val pictureUs: LongArray) {
+        val texture = IntArray(1)
+        var loaded = -1
+        var loadedWidth = 0
+        var loadedHeight = 0
+    }
+
+    // One window as drawn on a frame: where, in the result's pixels from its top left, and how.
+    private class Drawn(val menuWindow: MenuWindow, val pictureIndex: Int, val picture: MenuTrack.Picture, val left: Float, val top: Float, val scale: Float, val alpha: Float, val blur: Float, val corner: Float)
+
+    private val menuWindows = ArrayList<MenuWindow>()
+    private var screenSizesUs = LongArray(0)
+    private val composed = IntArray(1)
+    private val composedTarget = IntArray(1)
+    private val blurTextures = IntArray(2)
+    private val blurTargets = IntArray(2)
+    private var blurWidth = 0
+    private var blurHeight = 0
+    private var plainProgram = 0
+    private var blurProgram = 0
+    private var backdropProgram = 0
+    private var pictureProgram = 0
+
     fun run(): Long? {
         val screenSize = size(screen.firstOrNull()?.file) ?: return null
         // The sessions are the same game's size or another's: the ring takes the largest.
         val sizes = games.mapNotNull { size(it.pieces.firstOrNull()?.file) }
-        val gameSize = sizes.maxByOrNull { it.first.toLong() * it.second } ?: return null
+        // With no game's frames, the menu alone is drawn over the screen's.
+        val gameSize = sizes.maxByOrNull { it.first.toLong() * it.second } ?: screenSize.takeIf { menu != null } ?: return null
         width = screenSize.first
         height = screenSize.second
         gameWidth = gameSize.first
@@ -113,6 +145,7 @@ internal class ScreenComposer(
         val gameSources = ArrayList<Source>()
         return try {
             setupEgl()
+            setupMenu()
             screenSource = Source(screen) { it }
             for ((index, session) in games.withIndex()) {
                 gameSources += Source(session.pieces, session.time).also { source ->
@@ -161,6 +194,7 @@ internal class ScreenComposer(
             Log.w(TAG, "The game's frames could not be put into the screen's", error)
             null
         } finally {
+            menu?.track?.close()
             screenSource?.release()
             gameSources.forEach(Source::release)
             callbacks.quitSafely()
@@ -225,7 +259,8 @@ internal class ScreenComposer(
         if (screenUs < 0) return  // the screen's first frame is where the result starts
         if (timeUs <= lastUs) return
         val withGame = newest >= 0 && timeUs - ringUs[newest] <= STALE_US
-        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        // With the menu to draw over it, the frame is made aside first: the blur behind a window reads it.
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, if (menu != null) composedTarget[0] else 0)
         GLES30.glViewport(0, 0, width, height)
         GLES30.glUseProgram(composeProgram)
         bind(composeProgram, "screenFrame", 0, GLES30.GL_TEXTURE_2D, screenTexture[0])
@@ -237,11 +272,192 @@ internal class ScreenComposer(
         GLES30.glDisable(GLES30.GL_BLEND)
         GLES30.glBindVertexArray(vertexArray[0])
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        if (menu != null) drawMenu(timeUs)
         if (firstUs < 0) firstUs = timeUs
         lastUs = timeUs
         EGLExt.eglPresentationTimeANDROID(display, surface, timeUs * 1000)
         EGL14.eglSwapBuffers(display, surface)
         progress(timeUs)
+    }
+
+    private fun setupMenu() {
+        val shown = menu ?: return
+        screenSizesUs = LongArray(shown.track.screens.size) { shown.time(shown.track.screens[it].ns) }
+        for (window in shown.track.windows) {
+            val item = MenuWindow(
+                window,
+                LongArray(window.places.size) { shown.time(window.places[it].ns) },
+                LongArray(window.pictures.size) { shown.time(window.pictures[it].ns) },
+            )
+            GLES30.glGenTextures(1, item.texture, 0)
+            menuWindows += item
+        }
+        GLES30.glGenTextures(1, composed, 0)
+        target(composed[0], composedTarget, width, height, GLES30.GL_LINEAR)
+        blurWidth = (width / BLUR_DOWN).coerceAtLeast(1)
+        blurHeight = (height / BLUR_DOWN).coerceAtLeast(1)
+        GLES30.glGenTextures(2, blurTextures, 0)
+        for (index in 0..1) {
+            val framebuffer = IntArray(1)
+            target(blurTextures[index], framebuffer, blurWidth, blurHeight, GLES30.GL_LINEAR)
+            blurTargets[index] = framebuffer[0]
+        }
+        plainProgram = program(PLAIN)
+        blurProgram = program(BLUR)
+        backdropProgram = program(BACKDROP)
+        pictureProgram = program(PICTURE)
+    }
+
+    // The last of [times] at or before [timeUs], or -1.
+    private fun lastAt(times: LongArray, timeUs: Long): Int {
+        var low = 0
+        var high = times.size - 1
+        var found = -1
+        while (low <= high) {
+            val middle = (low + high) ushr 1
+            if (times[middle] <= timeUs) {
+                found = middle
+                low = middle + 1
+            } else {
+                high = middle - 1
+            }
+        }
+        return found
+    }
+
+    // Where each window of the menu was at [timeUs], between the screen's frames too: a window that moved
+    // from one frame of the phone's screen to the next is placed between both, as it moved.
+    private fun menuAt(timeUs: Long): List<Drawn> {
+        val shown = menu ?: return emptyList()
+        val screenIndex = lastAt(screenSizesUs, timeUs).coerceAtLeast(0)
+        val screenSize = shown.track.screens[screenIndex]
+        // The phone's screen fitted into the recording, as Android fits the screen into its copy.
+        val scale = minOf(width.toFloat() / screenSize.width, height.toFloat() / screenSize.height)
+        val offsetX = (width - screenSize.width * scale) / 2f
+        val offsetY = (height - screenSize.height * scale) / 2f
+        val drawn = ArrayList<Drawn>()
+        for (item in menuWindows) {
+            val at = lastAt(item.placeUs, timeUs)
+            if (at < 0) continue
+            val place = item.window.places[at]
+            if (place.gone) continue
+            val pictureAt = lastAt(item.pictureUs, timeUs)
+            if (pictureAt < 0) continue
+            var x = place.x.toFloat()
+            var y = place.y.toFloat()
+            var alpha = place.alpha
+            val next = item.window.places.getOrNull(at + 1)
+            if (next != null && !next.gone) {
+                val span = item.placeUs[at + 1] - item.placeUs[at]
+                if (span in 1..MOVE_SPAN_US) {
+                    val part = ((timeUs - item.placeUs[at]).toFloat() / span).coerceIn(0f, 1f)
+                    x += (next.x - x) * part
+                    y += (next.y - y) * part
+                    alpha += (next.alpha - alpha) * part
+                }
+            }
+            drawn += Drawn(item, pictureAt, item.window.pictures[pictureAt], offsetX + x * scale, offsetY + y * scale, scale, alpha.coerceIn(0f, 1f), place.blur, place.corner)
+        }
+        return drawn
+    }
+
+    // The frame made aside, then over it the blur behind each window that has one, then each window's picture.
+    private fun drawMenu(timeUs: Long) {
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glViewport(0, 0, width, height)
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glBindVertexArray(vertexArray[0])
+        GLES30.glUseProgram(plainProgram)
+        bind(plainProgram, "frame", 0, GLES30.GL_TEXTURE_2D, composed[0])
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        val drawn = menuAt(timeUs).filter { it.alpha > 0f }
+        if (drawn.isEmpty()) return
+        val blurred = drawn.filter { it.blur > 0f }
+        if (blurred.isNotEmpty()) {
+            // Android's blur radius as a Gaussian's sigma, in the blur's smaller pixels.
+            val sigma = blurred.maxOf { (BLUR_SIGMA_PER_RADIUS * it.blur + .5f) * it.scale } / BLUR_DOWN
+            blur(sigma)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            GLES30.glEnable(GLES30.GL_BLEND)
+            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+            GLES30.glUseProgram(backdropProgram)
+            bind(backdropProgram, "blurred", 0, GLES30.GL_TEXTURE_2D, blurTextures[1])
+            GLES30.glUniform2f(GLES30.glGetUniformLocation(backdropProgram, "frameSize"), width.toFloat(), height.toFloat())
+            for (window in blurred) {
+                val box = viewport(window) ?: continue
+                GLES30.glUniform4f(GLES30.glGetUniformLocation(backdropProgram, "box"), box[0].toFloat(), box[1].toFloat(), box[2].toFloat(), box[3].toFloat())
+                val corner = (window.corner * window.scale).coerceIn(0f, minOf(box[2], box[3]) / 2f)
+                GLES30.glUniform1f(GLES30.glGetUniformLocation(backdropProgram, "corner"), corner)
+                GLES30.glUniform1f(GLES30.glGetUniformLocation(backdropProgram, "alpha"), window.alpha)
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+            }
+        }
+        GLES30.glEnable(GLES30.GL_BLEND)
+        // The pictures' alpha is premultiplied.
+        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glUseProgram(pictureProgram)
+        for (window in drawn) {
+            if (!load(window.menuWindow, window.pictureIndex, window.picture)) continue
+            viewport(window) ?: continue
+            bind(pictureProgram, "picture", 0, GLES30.GL_TEXTURE_2D, window.menuWindow.texture[0])
+            GLES30.glUniform1f(GLES30.glGetUniformLocation(pictureProgram, "alpha"), window.alpha)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        }
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glViewport(0, 0, width, height)
+    }
+
+    // The window's box in the result's pixels, from its bottom left as GL counts, set as the viewport; null when off it.
+    private fun viewport(window: Drawn): IntArray? {
+        val boxWidth = Math.round(window.picture.width * window.scale)
+        val boxHeight = Math.round(window.picture.height * window.scale)
+        val left = Math.round(window.left)
+        val bottom = Math.round(height - window.top - window.picture.height * window.scale)
+        if (boxWidth <= 0 || boxHeight <= 0 || left >= width || bottom >= height || left + boxWidth <= 0 || bottom + boxHeight <= 0) return null
+        GLES30.glViewport(left, bottom, boxWidth, boxHeight)
+        return intArrayOf(left, bottom, boxWidth, boxHeight)
+    }
+
+    // The frame made aside, smaller and blurred across then down, into the second blur texture.
+    private fun blur(sigma: Float) {
+        val radius = Math.ceil(3.0 * sigma).toInt().coerceIn(1, MOST_BLUR_TAPS)
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glViewport(0, 0, blurWidth, blurHeight)
+        GLES30.glUseProgram(blurProgram)
+        GLES30.glUniform1f(GLES30.glGetUniformLocation(blurProgram, "sigma"), sigma.coerceAtLeast(.01f))
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(blurProgram, "radius"), radius)
+        // A step is one of the blur's pixels: across on the full-size frame, then down on the smaller one.
+        val passes = listOf(
+            Triple(composed[0], blurTargets[0], floatArrayOf(BLUR_DOWN.toFloat() / width, 0f)),
+            Triple(blurTextures[0], blurTargets[1], floatArrayOf(0f, 1f / blurHeight)),
+        )
+        for ((from, into, step) in passes) {
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, into)
+            bind(blurProgram, "frame", 0, GLES30.GL_TEXTURE_2D, from)
+            GLES30.glUniform2f(GLES30.glGetUniformLocation(blurProgram, "step"), step[0], step[1])
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        }
+    }
+
+    // The window's texture holding [picture], read from the track when it changed.
+    private fun load(item: MenuWindow, index: Int, picture: MenuTrack.Picture): Boolean {
+        if (item.loaded == index) return true
+        val pixels = menu?.track?.pixels(picture) ?: return item.loaded >= 0
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, item.texture[0])
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
+        if (item.loadedWidth != picture.width || item.loadedHeight != picture.height) {
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, picture.width, picture.height, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            item.loadedWidth = picture.width
+            item.loadedHeight = picture.height
+        } else {
+            GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, picture.width, picture.height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
+        }
+        item.loaded = index
+        return true
     }
 
     private fun bind(program: Int, name: String, unit: Int, type: Int, texture: Int) {
@@ -581,6 +797,16 @@ internal class ScreenComposer(
 
         const val NOMINAL_FPS = 240
 
+        // Two places of a window at most this far apart are moved between; further apart, it jumped.
+        const val MOVE_SPAN_US = 50_000L
+
+        // The blur behind a window is made at this share of the size a side, and with at most this many steps a side.
+        const val BLUR_DOWN = 4
+        const val MOST_BLUR_TAPS = 24
+
+        // A blur radius as a Gaussian's sigma, as Skia converts it.
+        const val BLUR_SIGMA_PER_RADIUS = .57735f
+
         // Steps of 10 ms with nothing from a decoder that has had all its input.
         const val IDLE_STEPS = 500
 
@@ -636,6 +862,65 @@ void main() {
     float least = min(min(unlike(game0, uv), unlike(game1, uv)), min(unlike(game2, uv), unlike(game3, uv)));
     color = vec4(vec3(smoothstep(0.06, 0.12, least)), 1.0);
 }
+"""
+
+        // A frame made aside, as it is.
+        const val PLAIN = """#version 300 es
+precision mediump float;
+uniform sampler2D frame;
+in vec2 uv;
+out vec4 color;
+void main() { color = vec4(texture(frame, uv).rgb, 1.0); }
+"""
+
+        // One direction of a Gaussian blur, [radius] steps each side.
+        const val BLUR = """#version 300 es
+precision mediump float;
+uniform sampler2D frame;
+uniform vec2 step;
+uniform float sigma;
+uniform int radius;
+in vec2 uv;
+out vec4 color;
+void main() {
+    vec3 sum = vec3(0.0);
+    float weights = 0.0;
+    for (int i = -radius; i <= radius; ++i) {
+        float w = exp(-0.5 * float(i * i) / (sigma * sigma));
+        sum += texture(frame, uv + step * float(i)).rgb * w;
+        weights += w;
+    }
+    color = vec4(sum / weights, 1.0);
+}
+"""
+
+        // The blurred frame inside a window's box, with its round corners; [box] is (left, bottom, width, height).
+        const val BACKDROP = """#version 300 es
+precision mediump float;
+uniform sampler2D blurred;
+uniform vec2 frameSize;
+uniform vec4 box;
+uniform float corner;
+uniform float alpha;
+in vec2 uv;
+out vec4 color;
+void main() {
+    vec2 half_ = box.zw * 0.5;
+    vec2 fromMiddle = abs(gl_FragCoord.xy - box.xy - half_) - (half_ - vec2(corner));
+    float outside = length(max(fromMiddle, 0.0)) - corner;
+    float inside = clamp(0.5 - outside, 0.0, 1.0);
+    color = vec4(texture(blurred, gl_FragCoord.xy / frameSize).rgb, inside * alpha);
+}
+"""
+
+        // A window's picture, alpha premultiplied, top row first, at the window's own alpha.
+        const val PICTURE = """#version 300 es
+precision mediump float;
+uniform sampler2D picture;
+uniform float alpha;
+in vec2 uv;
+out vec4 color;
+void main() { color = texture(picture, vec2(uv.x, 1.0 - uv.y)) * alpha; }
 """
 
         // The game where the screen shows it; around what is over it, a block more of the screen.

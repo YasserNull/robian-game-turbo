@@ -24,6 +24,9 @@ internal object RecordingFinisher {
     private const val WITH_CAMERA = "with_camera.mp4"
     private const val COMPOSED = "composed.mp4"
 
+    // How long the menu's track may still take to close after the screen's recording did.
+    private const val MENU_WAIT_MS = 3_000L
+
     /**
      * The saved video, or null when nothing could be saved. [progress] goes from 0 to 1. The screen's
      * recording is the master: its clock is the video's, and the engine's frames of the game, where
@@ -48,8 +51,13 @@ internal object RecordingFinisher {
         return try {
             val sound = sound(folder, meta, gameFrames, values)
             progress(.2f)
-            val recorded = if (gameFrames.isNotEmpty()) composed(folder, meta, gameFrames, values, step(.2f, .45f)) else meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }
-            val video = camera(folder, meta, values, video(folder, recorded, values, if (gameFrames.isNotEmpty()) step(.45f, .7f) else step(.2f, .7f)), step(.7f, .8f))
+            // The floating menu over the game, which the screen's recording could not see, where it was kept.
+            val menuFile = File(folder, MenuTrack.FILE)
+            MenuTrack.awaitDone(menuFile, MENU_WAIT_MS)
+            val menu = if (meta === screen) MenuTrack.read(menuFile) else null
+            val composes = gameFrames.isNotEmpty() || menu != null
+            val recorded = if (composes) composed(folder, meta, gameFrames, values, menu, step(.2f, .45f)) else meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }
+            val video = camera(folder, meta, values, video(folder, recorded, values, if (composes) step(.45f, .7f) else step(.2f, .7f)), step(.7f, .8f))
             val tracks = buildList {
                 add(TrackPieces("video/", video))
                 if (sound != null) for (ordinal in 0 until audioTracks(sound)) add(TrackPieces("audio/", listOf(TimedPiece(sound, 0L)), ordinal))
@@ -105,13 +113,24 @@ internal object RecordingFinisher {
     }
 
     // The engine's frames of the game put into the screen's; the screen's as they came when that cannot be done.
-    private fun composed(folder: File, screen: RecordingMeta, games: List<RecordingMeta>, values: Map<String, String>, progress: (Long) -> Unit): List<TimedPiece> {
+    private fun composed(folder: File, screen: RecordingMeta, games: List<RecordingMeta>, values: Map<String, String>, menu: MenuTrack.Track?, progress: (Long) -> Unit): List<TimedPiece> {
         val screenPieces = screen.parts.map { TimedPiece(it.file, it.firstVideoUs) }
         val mime = RecorderCodecs.mime(RecorderSettings.codec(values[RecorderSettings.CODEC_KEY]).let { if (it in RecorderCodecs.available) it else RecorderSettings.HEVC })
         val output = File(folder, COMPOSED)
         val sessions = games.map { game -> ScreenComposer.GameFrames(game.parts.map { TimedPiece(it.file, it.firstVideoUs) }) { game.timeOn(screen, it) } }
-        val first = ScreenComposer(screenPieces, sessions, mime, output, progress).run()
+        val onScreen = menu?.let { ScreenComposer.Menu(it) { ns -> screenTime(screen, ns) } }
+        val first = ScreenComposer(screenPieces, sessions, mime, output, progress, onScreen).run()
         return if (first != null) listOf(TimedPiece(output, first)) else screenPieces
+    }
+
+    // A System.nanoTime on the screen's clock: since its start, its pauses left out; one in a pause is put at its start.
+    private fun screenTime(screen: RecordingMeta, ns: Long): Long {
+        val sinceStart = (ns - screen.startNs) / 1000
+        var paused = 0L
+        for (pause in screen.pauses) {
+            if (sinceStart > pause.last) paused += pause.last + 1 - pause.first else if (sinceStart >= pause.first) return pause.first - paused
+        }
+        return sinceStart - paused
     }
 
     private fun video(folder: File, recorded: List<TimedPiece>, values: Map<String, String>, progress: (Long) -> Unit): List<TimedPiece> {
