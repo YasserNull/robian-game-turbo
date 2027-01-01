@@ -23,6 +23,9 @@ import com.yassernull.robiangameturbo.services.GameDisplayCodes
 import com.yassernull.robiangameturbo.services.IGameDisplayUserService
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.min
@@ -50,12 +53,14 @@ internal class ScreenRecorder(
     private val startNs = System.nanoTime()
     private val startWallMs = System.currentTimeMillis()
     private val timeline = PauseTimeline(startNs)
-    private val lock = Object()
+    // Taken around the muxer. Android's writer can hold a sample forever, and Stop must not wait for it forever.
+    private val lock = ReentrantLock()
     private var muxer: MediaMuxer? = null
     private var videoTrack = -1
     private var audioTrack = -1
     private var muxing = false
     private val waiting = ArrayList<Pending>()
+    private var bytesWritten = 0L
     private var firstVideoUs = -1L
     private var firstAudioUs = -1L
     private var lastVideoUs = -1L
@@ -171,10 +176,17 @@ internal class ScreenRecorder(
         video = null
         runCatching { projection?.stop() }
         callbacks.quitSafely()
-        synchronized(lock) {
-            if (muxing) runCatching { muxer?.stop() }.onFailure { Log.w(TAG, "The screen recording did not close", it) }
-            runCatching { muxer?.release() }
-            muxer = null
+        if (lock.tryLock(STUCK_WAIT_S, TimeUnit.SECONDS)) {
+            try {
+                if (muxing) runCatching { muxer?.stop() }.onFailure { Log.w(TAG, "The screen recording did not close", it) }
+                runCatching { muxer?.release() }
+                muxer = null
+            } finally {
+                lock.unlock()
+            }
+        } else {
+            // The thread writing the video is still inside the muxer, which cannot be closed under it.
+            Log.e(TAG, "The file writer is stuck after $bytesWritten bytes: the recording could not be closed")
         }
         val pauses = timeline.pauses(System.nanoTime()).joinToString("") { "pause=${it.first / 1000} ${it.last / 1000}\n" }
         File(folder, RecordingFiles.META).appendText(
@@ -432,10 +444,10 @@ internal class ScreenRecorder(
         }
     }
 
-    private fun addTrack(video: Boolean, format: MediaFormat) = synchronized(lock) {
-        val target = muxer ?: return@synchronized
+    private fun addTrack(video: Boolean, format: MediaFormat) = lock.withLock {
+        val target = muxer ?: return@withLock
         // A track that comes after the file started has no place in it.
-        if (muxing) return@synchronized
+        if (muxing) return@withLock
         if (video && videoTrack < 0) videoTrack = target.addTrack(format)
         if (!video && audioTrack < 0) audioTrack = target.addTrack(format)
         startMuxer()
@@ -451,11 +463,11 @@ internal class ScreenRecorder(
         waiting.clear()
     }
 
-    private fun write(video: Boolean, buffer: ByteBuffer, info: MediaCodec.BufferInfo, timeUs: Long) = synchronized(lock) {
+    private fun write(video: Boolean, buffer: ByteBuffer, info: MediaCodec.BufferInfo, timeUs: Long) = lock.withLock {
         buffer.position(info.offset)
         buffer.limit(info.offset + info.size)
         val track = if (video) videoTrack else audioTrack
-        if (muxing && track < 0) return@synchronized
+        if (muxing && track < 0) return@withLock
         if (!muxing) {
             // Kept until the other track is known; a sound that never comes is given up after a few seconds.
             waiting += Pending(if (video) VIDEO else AUDIO, ByteArray(info.size).also { buffer.get(it) }, timeUs, info.flags)
@@ -464,7 +476,7 @@ internal class ScreenRecorder(
                 startMuxer()
             }
             if (waiting.size > WAITING_MOST * 2) waiting.removeAt(0)
-            return@synchronized
+            return@withLock
         }
         put(if (video) VIDEO else AUDIO, buffer, timeUs, info.flags, info.size)
     }
@@ -485,6 +497,7 @@ internal class ScreenRecorder(
         }
         val info = MediaCodec.BufferInfo().apply { set(0, size, at, flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG.inv()) }
         runCatching { target.writeSampleData(track, data, info) }.onFailure { Log.w(TAG, "A sample was not written", it) }
+        bytesWritten += size
     }
 
     // The display's whole size, as it is turned now.
@@ -497,6 +510,8 @@ internal class ScreenRecorder(
 
     private companion object {
         const val TAG = "RecorderScreen"
+        // How long Stop waits for a sample still being written before it leaves the file as it is.
+        const val STUCK_WAIT_S = 5L
         const val RATE = 48_000
         const val CHUNK = 1024
         const val VIDEO = 0
