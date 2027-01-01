@@ -30,6 +30,20 @@ import java.io.File
  * video then gets the menu as it looked and moved, at the screen's pace.
  */
 internal class MenuRecording(private val context: Context, folder: File, windows: List<View>) : Choreographer.FrameCallback {
+    // Looks again at a steady pace too: on this phone a frame callback may never come to a service
+    // whose only windows are the menu's (a whole recording once kept nothing), so the menu is not
+    // left to it alone.
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!running) return
+            if (System.nanoTime() - lastLook >= LOOK_EVERY_NS) look(System.nanoTime())
+            main.postDelayed(this, TICK_MS)
+        }
+    }
+    private var lastLook = 0L
+    private var frames = 0
+    private var looks = 0
+
     private val writer = MenuTrack.Writer(File(folder, MenuTrack.FILE))
     private val main = Handler(Looper.getMainLooper())
     private val copies = HandlerThread("MenuRecordingCopy").apply { start() }
@@ -47,6 +61,7 @@ internal class MenuRecording(private val context: Context, folder: File, windows
 
     private inner class Watched(val root: View) {
         val id = nextId++
+        var told = false
         var dirty = true
         var copying = false
         var failures = 0
@@ -66,6 +81,7 @@ internal class MenuRecording(private val context: Context, folder: File, windows
         windows.forEach(::add)
         Log.i(TAG, "Recording $name: keeping the menu, ${watched.size} windows shown")
         Choreographer.getInstance().postFrameCallback(this)
+        main.post(tick)
     }
 
     /** A window of the menu, shown since the recording started. */
@@ -77,26 +93,35 @@ internal class MenuRecording(private val context: Context, folder: File, windows
         if (!running) return
         running = false
         Choreographer.getInstance().removeFrameCallback(this)
+        main.removeCallbacks(tick)
         watched.forEach(Watched::forget)
         watched.clear()
         writer.close()
         copies.quitSafely()
-        Log.i(TAG, "Recording $name: the menu was kept in $pictures pictures and $places places")
+        Log.i(TAG, "Recording $name: the menu was kept in $pictures pictures and $places places ($looks looks, $frames of them at the screen's frames)")
     }
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!running) return
-        followScreen(frameTimeNanos)
+        frames++
+        look(frameTimeNanos)
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    // Where the screen and each window are at [ns], and a new picture of a window drawn again.
+    private fun look(ns: Long) {
+        lastLook = System.nanoTime()
+        looks++
+        followScreen(ns)
         val each = watched.iterator()
         while (each.hasNext()) {
             val window = each.next()
-            step(window, frameTimeNanos)
+            step(window, ns)
             if (!window.root.isAttachedToWindow) {
                 window.forget()
                 each.remove()
             }
         }
-        Choreographer.getInstance().postFrameCallback(this)
     }
 
     // The screen's size as it is turned now: the places are in its pixels.
@@ -112,6 +137,11 @@ internal class MenuRecording(private val context: Context, folder: File, windows
     private fun step(window: Watched, ns: Long) {
         val root = window.root
         val shown = root.isAttachedToWindow && root.isShown && root.width > 0 && root.height > 0
+        if (!window.told) {
+            // Once a window: a menu missing from a recording shows here whether it was ever seen.
+            window.told = true
+            Log.i(TAG, "Recording $name: menu window ${window.id} ${root.width}x${root.height}, attached ${root.isAttachedToWindow}, shown ${root.isShown}")
+        }
         if (!shown) {
             if (window.last != null) writer.gone(window.id, ns)
             window.last = null
@@ -219,5 +249,9 @@ internal class MenuRecording(private val context: Context, folder: File, windows
 
         // Copies in a row that failed: the window is left as its last picture.
         const val MOST_FAILURES = 10
+
+        // The steady look: every 8 ms, skipped where a frame callback looked in the last 12.
+        const val TICK_MS = 8L
+        const val LOOK_EVERY_NS = 12_000_000L
     }
 }
