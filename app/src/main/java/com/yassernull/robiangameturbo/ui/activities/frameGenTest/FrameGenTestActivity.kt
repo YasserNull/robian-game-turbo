@@ -75,6 +75,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.display.GameDisplay
+import com.yassernull.robiangameturbo.core.preferences.readAppConfig
 import com.yassernull.robiangameturbo.core.preferences.writeAppConfig
 import com.yassernull.robiangameturbo.services.OverGameService
 import com.yassernull.robiangameturbo.core.framegen.BenchmarkRun
@@ -90,6 +91,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.niunaijun.blackbox.core.NativeCore
+import java.util.Properties
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -102,6 +104,9 @@ private const val STATS_INTERVAL_MS = 400L
 
 class FrameGenTestActivity : ComponentActivity() {
     private val scene by lazy { SceneSurface(this) }
+
+    // Frame generation went on over the whole phone, where the floating menu may have changed its settings.
+    private var wholePhoneRan = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -124,7 +129,12 @@ class FrameGenTestActivity : ComponentActivity() {
     // virtual display starts again with the view, since the engine runs one display session.
     override fun onStart() {
         OverGameService.stopNow()
-        // The whole phone ran with the app's own profile; this screen's settings are the engine's again.
+        // The whole phone ran with the app's own profile, which the floating menu may have changed:
+        // this screen takes those settings back, so the two never differ.
+        if (wholePhoneRan) {
+            wholePhoneRan = false
+            scene.takeProfile(readAppConfig(this, packageName))
+        }
         FrameGenTest.apply(scene.settings)
         super.onStart()
     }
@@ -144,6 +154,7 @@ class FrameGenTestActivity : ComponentActivity() {
                     .toMap()
                 runCatching { writeAppConfig(this, packageName, settings) }
                 runCatching { OverGameService.startWholePhone(this) }
+                    .onSuccess { wholePhoneRan = true }
                     .onFailure { Log.w("FrameGenTest", "Could not go on over the whole phone", it) }
             }
         }
@@ -175,6 +186,15 @@ private class SceneSurface(context: Context) : SurfaceHolder.Callback {
 
     // The test screen's settings as they are now.
     var settings = FrameGenTestSettings()
+
+    // Goes up each time the settings are taken from the profile, for the screen to show them.
+    var settingsVersion by mutableIntStateOf(0)
+        private set
+
+    fun takeProfile(profile: Properties) {
+        settings = settings.withProfile(profile)
+        settingsVersion++
+    }
 
     fun restart() {
         // On the virtual display the session follows the settings as they change.
@@ -270,6 +290,8 @@ private fun frameGenTestScreen(surface: SceneSurface, onBack: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { FrameGenTest.apply(settings) }
+    // Back from the whole phone: the floating menu's settings show here too.
+    LaunchedEffect(surface.settingsVersion) { if (surface.settingsVersion > 0) settings = surface.settings }
     LaunchedEffect(Unit) {
         while (true) {
             // On the virtual display its session counts the frames: {native, generated, shown, tenths of a ms}.
