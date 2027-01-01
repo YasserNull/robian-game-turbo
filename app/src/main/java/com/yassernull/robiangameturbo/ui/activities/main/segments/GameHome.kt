@@ -143,6 +143,8 @@ fun gameHome(
     onAppSettings: () -> Unit,
     /** Starts recording the screen, or stops the recording running. */
     onRecord: () -> Unit,
+    /** Opens the saved recordings; held down on the record button. */
+    onRecordings: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     var scroll by remember { mutableFloatStateOf(0f) }
@@ -301,9 +303,10 @@ fun gameHome(
                         modifier = Modifier.pressTurn(appSettingsPress),
                     )
                 }
-                // Red while a recording runs, with Stop in place of Record.
+                // Red while a recording runs, with Stop in place of Record. Held down, it opens the
+                // saved recordings.
                 val recording = RecorderControl.busy
-                blurButton(onClick = onRecord, enabled = launching == null, size = CORNER_BUTTON_SIZE) {
+                blurButton(onClick = onRecord, enabled = launching == null, size = CORNER_BUTTON_SIZE, onLongClick = onRecordings) {
                     Icon(
                         if (recording) Icons.Default.Stop else Icons.Default.FiberManualRecord,
                         contentDescription = recordLabel(),

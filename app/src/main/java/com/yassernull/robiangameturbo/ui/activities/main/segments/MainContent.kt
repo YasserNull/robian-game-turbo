@@ -65,6 +65,7 @@ import com.yassernull.robiangameturbo.ui.activities.main.sections.logsSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.screenSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.touchSettings
 import com.yassernull.robiangameturbo.ui.activities.patchGame.PatchGameActivity
+import com.yassernull.robiangameturbo.ui.activities.recordings.RecordingsActivity
 import com.yassernull.robiangameturbo.ui.activities.settings.askNotifications
 import com.yassernull.robiangameturbo.ui.components.filterProfilesSettings
 import com.yassernull.robiangameturbo.ui.components.ramSettings
@@ -375,6 +376,7 @@ internal fun mainContent(
                     if (!RecorderControl.busy) askNotifications(context) { notificationPermission.launch(it) }
                     RecorderControl.toggle(context)
                 },
+                onRecordings = { context.startActivity(Intent(context, RecordingsActivity::class.java)) },
             )
         } else {
             // Without a selected game the game settings are shown grayed and cannot be
