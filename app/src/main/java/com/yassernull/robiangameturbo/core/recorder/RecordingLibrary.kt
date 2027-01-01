@@ -55,7 +55,8 @@ internal object RecordingLibrary {
         val waiting = RecordingFiles.jobs(context).map { it.id }.toSet()
         return RecordingFiles.folder(context).listFiles().orEmpty().mapNotNull { folder ->
             val failed = File(folder, RecordingFinisher.FAILED).isFile
-            if (!folder.isDirectory || (!failed && folder.name !in waiting)) null else Unsaved(folder.name, folder.lastModified(), failed)
+            // Its name is when it started; the folder's own time moves as saving writes in it.
+            if (!folder.isDirectory || (!failed && folder.name !in waiting)) null else Unsaved(folder.name, folder.name.toLongOrNull() ?: folder.lastModified(), failed)
         }.sortedByDescending { it.dateMs }
     }
 

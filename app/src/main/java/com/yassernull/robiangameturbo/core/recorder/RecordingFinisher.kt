@@ -23,6 +23,7 @@ internal object RecordingFinisher {
     private const val BLENDED = "blended.mp4"
     private const val WITH_CAMERA = "with_camera.mp4"
     private const val COMPOSED = "composed.mp4"
+    private const val STEPS = "steps"
 
     // How long the menu's track may still take to close after the screen's recording did.
     private const val MENU_WAIT_MS = 3_000L
@@ -33,7 +34,8 @@ internal object RecordingFinisher {
      * it recorded them, are put into it (ScreenComposer). Without the screen's, the engine's alone.
      */
     fun finish(context: Context, folder: File, game: String?, values: Map<String, String>, allowTree: Boolean, progress: (Float) -> Unit): Uri? {
-        val workStart = android.os.SystemClock.elapsedRealtime()
+        // What an earlier try finished, when saving was cut off: this one carries on after it.
+        val steps = Steps(File(folder, STEPS))
         // Each session of a game's engine: one for each time a game came in front.
         val games = RecordingFiles.parts(folder).map(RecordingMeta::read).filter { it.parts.isNotEmpty() }
         val screen = RecordingMeta.read(File(folder, RecordingFiles.SCREEN))
@@ -51,37 +53,99 @@ internal object RecordingFinisher {
         val tree = if (allowTree) values[RecorderSettings.FOLDER_KEY].orEmpty() else ""
         return try {
             val id = folder.name
-            val sound = stage(id, "sound") { sound(folder, meta, gameFrames, values, lengthUs) }
+            val makeSound = {
+                File(folder, SOUND).delete()
+                stage(id, "sound") { sound(folder, meta, gameFrames, values, lengthUs) }.also { steps[SOUND_STEP] = if (it != null) MADE else AS_IS }
+            }
+            val sound = when (steps[SOUND_STEP]) {
+                MADE -> File(folder, SOUND).takeIf(File::isFile) ?: makeSound()
+                AS_IS -> null
+                else -> makeSound()
+            }
             progress(.2f)
             // The floating menu over the game, which the screen's recording could not see, where it was kept.
             val menuFile = File(folder, MenuTrack.FILE)
             MenuTrack.awaitDone(menuFile, MENU_WAIT_MS)
             val menu = if (meta === screen) MenuTrack.read(menuFile) else null
             val composes = gameFrames.isNotEmpty() || menu != null
-            val recorded = if (composes) stage(id, "composing") { composed(folder, meta, gameFrames, values, menu, step(.2f, .45f)) } else meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }
-            val blended = stage(id, "blending") { video(folder, recorded, values, if (composes) step(.45f, .7f) else step(.2f, .7f)) }
-            val video = stage(id, "camera") { camera(folder, meta, values, blended, step(.7f, .8f)) }
+            val asRecorded = meta.parts.map { TimedPiece(it.file, it.firstVideoUs) }
+            val recorded = if (composes) steps.piece(COMPOSED_STEP, File(folder, COMPOSED), asRecorded) { stage(id, "composing") { composed(folder, meta, gameFrames, values, menu, step(.2f, .45f)) } } else asRecorded
+            val blended = steps.piece(BLENDED_STEP, File(folder, BLENDED), recorded) { stage(id, "blending") { video(folder, recorded, values, if (composes) step(.45f, .7f) else step(.2f, .7f)) } }
+            val video = steps.piece(CAMERA_STEP, File(folder, WITH_CAMERA), blended) { stage(id, "camera") { camera(folder, meta, values, blended, step(.7f, .8f)) } }
             val tracks = buildList {
                 add(TrackPieces("video/", video))
                 if (sound != null) for (ordinal in 0 until audioTracks(sound)) add(TrackPieces("audio/", listOf(TimedPiece(sound, 0L)), ordinal))
             }
             val rotation = rotation(meta.parts.first().file, values)
-            val saved = stage(id, "writing the video") { save(context, tree, name, tracks, rotation, step(.8f, if (RecorderSettings.keepOriginal(values)) .9f else 1f)) }
-            if (saved != null && RecorderSettings.keepOriginal(values)) {
+            val saved = steps[SAVED_STEP]?.let(Uri::parse)
+                ?: stage(id, "writing the video") { save(context, tree, name, tracks, rotation, step(.8f, if (RecorderSettings.keepOriginal(values)) .9f else 1f)) }?.also { steps[SAVED_STEP] = it.toString() }
+            if (saved != null && RecorderSettings.keepOriginal(values) && steps[ORIGINAL_STEP] == null) {
                 // The frames as they came, before blending, with the same sound.
                 val original = buildList {
                     add(TrackPieces("video/", recorded))
                     if (sound != null) for (ordinal in 0 until audioTracks(sound)) add(TrackPieces("audio/", listOf(TimedPiece(sound, 0L)), ordinal))
                 }
                 save(context, tree, context.getString(R.string.recorder_original_name, name), original, rotation, step(.9f, 1f))
+                steps[ORIGINAL_STEP] = MADE
             }
-            if (saved != null) RecordingHistory.saved(context, folder.name, saved, name, meta.startWallMs, android.os.SystemClock.elapsedRealtime() - workStart)
+            if (saved != null) RecordingHistory.saved(context, folder.name, saved, name, meta.startWallMs, steps.workedMs())
             if (saved != null) folder.deleteRecursively() else File(folder, FAILED).createNewFile()
             saved
         } catch (error: Exception) {
             Log.w(TAG, "Recording ${folder.name} could not be saved", error)
             runCatching { File(folder, FAILED).createNewFile() }
             null
+        }
+    }
+
+    private const val SOUND_STEP = "sound"
+    private const val COMPOSED_STEP = "composed"
+    private const val BLENDED_STEP = "blended"
+    private const val CAMERA_STEP = "camera"
+    private const val SAVED_STEP = "saved"
+    private const val ORIGINAL_STEP = "original"
+    private const val WORKED_STEP = "worked_ms"
+    private const val MADE = "made"
+    private const val AS_IS = "as-is"
+
+    /**
+     * The steps of saving one recording that are done, kept in its folder as each ends, with the
+     * time all tries have worked on it. A step without its line is done again from its start.
+     */
+    private class Steps(private val file: File) {
+        private val done = java.util.Properties().apply { runCatching { file.inputStream().use(::load) } }
+        private val workedBefore = done.getProperty(WORKED_STEP)?.toLongOrNull() ?: 0L
+        private val began = android.os.SystemClock.elapsedRealtime()
+
+        operator fun get(key: String): String? = done.getProperty(key)
+
+        operator fun set(key: String, value: String) {
+            done.setProperty(key, value)
+            done.setProperty(WORKED_STEP, workedMs().toString())
+            // Written whole beside it, then put in place: a cut-off write never leaves half a list.
+            val next = File(file.path + ".new")
+            runCatching {
+                next.outputStream().use { done.store(it, null) }
+                if (!next.renameTo(file)) throw java.io.IOException("rename")
+            }.onFailure { Log.w(TAG, "The saving steps could not be kept", it) }
+        }
+
+        fun workedMs(): Long = workedBefore + android.os.SystemClock.elapsedRealtime() - began
+
+        /**
+         * A step that makes [output] from [input]: what an earlier try made, or [make]'s. It comes back
+         * as [input] where it could not make [output], and that is kept too.
+         */
+        fun piece(key: String, output: File, input: List<TimedPiece>, make: () -> List<TimedPiece>): List<TimedPiece> {
+            val kept = get(key)
+            if (kept == AS_IS) return input
+            if (kept != null && kept.startsWith("$MADE:") && output.isFile) return listOf(TimedPiece(output, kept.substringAfter(':').toLongOrNull()))
+            // Half made when the last try was cut off: made again from its start.
+            output.delete()
+            val made = make()
+            val one = made.singleOrNull()
+            set(key, if (one != null && one.file == output) "$MADE:${one.firstUs ?: ""}" else AS_IS)
+            return made
         }
     }
 
