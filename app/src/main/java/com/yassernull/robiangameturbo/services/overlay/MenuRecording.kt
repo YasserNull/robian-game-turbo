@@ -144,7 +144,7 @@ internal class MenuRecording(private val context: Context, folder: File, windows
         if (!window.told && shown) {
             // Once a window: a menu missing from a recording shows here whether it was ever seen.
             window.told = true
-            Log.i(TAG, "Recording $name: menu window ${window.id} ${root.width}x${root.height}, attached ${root.isAttachedToWindow}, shown ${root.isShown}")
+            Log.i(TAG, "Recording $name: menu window ${window.id} ${root.width}x${root.height}, attached ${root.isAttachedToWindow}, shown ${root.isShown}, surface insets ${insetsOf(root).toShortString()}")
         }
         if (!shown) {
             if (window.last != null) writer.gone(window.id, ns)
@@ -222,10 +222,13 @@ internal class MenuRecording(private val context: Context, folder: File, windows
         return runCatching { field(viewRoot.javaClass, "mSurface")?.get(viewRoot) as? Surface }.getOrNull()?.takeIf { it.isValid }
     }
 
-    // WindowManager.LayoutParams.surfaceInsets, hidden.
+    // WindowManager.LayoutParams.surfaceInsets, hidden: as the window's ViewRootImpl set them (room for
+    // its shadow), not as they were handed to addView, which holds none. Reading the latter copied the
+    // surface from its corner, so each window came out moved and cut on its right and bottom.
     private fun insetsOf(root: View): Rect {
-        val params = root.layoutParams as? WindowManager.LayoutParams ?: return Rect()
-        return runCatching { WindowManager.LayoutParams::class.java.getField("surfaceInsets").get(params) as? Rect }.getOrNull() ?: Rect()
+        val applied = root.parent?.let { viewRoot -> runCatching { field(viewRoot.javaClass, "mWindowAttributes")?.get(viewRoot) as? WindowManager.LayoutParams }.getOrNull() }
+        val params = applied ?: root.layoutParams as? WindowManager.LayoutParams ?: return Rect()
+        return runCatching { field(WindowManager.LayoutParams::class.java, "surfaceInsets")?.get(params) as? Rect }.getOrNull()?.let(::Rect) ?: Rect()
     }
 
     // The blur Android draws behind the window's background (Window.setBackgroundBlurRadius), where it draws one.
