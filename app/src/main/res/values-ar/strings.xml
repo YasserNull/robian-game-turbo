@@ -552,4 +552,7 @@
     <string name="recordings_unknown">غير معروف</string>
     <string name="recordings_fps_value">%1$.1f إطار/ث</string>
     <string name="recordings_mbps_value">%1$.1f ميغابت/ث</string>
+    <string name="recordings_stop_saving">إيقاف</string>
+    <string name="recordings_save_again">إعادة المحاولة</string>
+    <string name="recordings_stopped">توقف الحفظ</string>
 </resources>

@@ -152,12 +152,25 @@ private fun recordingsScreen(shown: Int, onBack: () -> Unit) {
         },
     ) {
         for (item in unsaved) {
-            unsavedRow(item, RecordingHistory.saving[item.id], onRemove = {
-                scope.launch {
-                    withContext(Dispatchers.IO) { RecordingLibrary.removeUnsaved(context, item) }
-                    reload()
-                }
-            })
+            unsavedRow(
+                item,
+                RecordingHistory.saving[item.id],
+                // The row changes once saving reaches its next step and ends.
+                onStop = { RecordingLibrary.stopSaving(item) },
+                onSaveAgain = {
+                    scope.launch {
+                        withContext(Dispatchers.IO) { RecordingLibrary.saveAgain(context, item) }
+                        RecordingService.resumePending(context.applicationContext)
+                        reload()
+                    }
+                },
+                onRemove = {
+                    scope.launch {
+                        withContext(Dispatchers.IO) { RecordingLibrary.removeUnsaved(context, item) }
+                        reload()
+                    }
+                },
+            )
             Spacer(Modifier.height(8.dp))
         }
         if (clips != null && all.isEmpty() && unsaved.isEmpty()) {

@@ -180,9 +180,12 @@ private fun clipMenu(onDetails: () -> Unit, onRename: () -> Unit, onShare: () ->
     }
 }
 
-/** A recording not saved yet: how far saving is, or that it could not be saved. */
+/**
+ * A recording not saved yet: how far saving is, with a way to stop it, or that it failed or was
+ * stopped, with a way to try again or throw it away.
+ */
 @Composable
-internal fun unsavedRow(item: RecordingLibrary.Unsaved, progress: Float?, onRemove: () -> Unit) {
+internal fun unsavedRow(item: RecordingLibrary.Unsaved, progress: Float?, onStop: () -> Unit, onSaveAgain: () -> Unit, onRemove: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(shape = ROW_SHAPE, color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -193,6 +196,7 @@ internal fun unsavedRow(item: RecordingLibrary.Unsaved, progress: Float?, onRemo
                         Text(stringResource(R.string.recordings_saving, (progress * 100).toInt()), color = colors.onSurfaceVariant)
                         LinearProgressIndicator({ progress }, Modifier.fillMaxWidth())
                     }
+                    item.stopped -> Text(stringResource(R.string.recordings_stopped), color = colors.onSurfaceVariant)
                     item.failed -> Text(stringResource(R.string.recordings_failed), color = colors.error)
                     else -> {
                         Text(stringResource(R.string.recordings_waiting), color = colors.onSurfaceVariant)
@@ -200,7 +204,15 @@ internal fun unsavedRow(item: RecordingLibrary.Unsaved, progress: Float?, onRemo
                     }
                 }
             }
-            if (item.failed && progress == null) TextButton(onClick = onRemove) { Text(stringResource(R.string.recordings_remove_failed)) }
+            Spacer(Modifier.width(8.dp))
+            when {
+                progress != null -> TextButton(onClick = onStop) { Text(stringResource(R.string.recordings_stop_saving)) }
+                item.stopped || item.failed -> {
+                    TextButton(onClick = onSaveAgain) { Text(stringResource(R.string.recordings_save_again)) }
+                    TextButton(onClick = onRemove) { Text(stringResource(R.string.recordings_remove_failed), color = colors.error) }
+                }
+                else -> TextButton(onClick = onRemove) { Text(stringResource(R.string.recordings_remove_failed), color = colors.error) }
+            }
         }
     }
 }

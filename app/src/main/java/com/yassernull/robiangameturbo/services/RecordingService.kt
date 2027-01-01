@@ -304,6 +304,13 @@ class RecordingService : Service() {
     private fun finishRecording(id: String, game: String?, parts: List<RecorderControl.EnginePart>) {
         val folder = RecordingFiles.recording(this, id)
         var saved: Uri? = null
+        // Thrown away from the recordings screen while it waited its turn.
+        if (!folder.isDirectory) {
+            RecordingFiles.removeJob(this, id)
+            queued.remove(id)
+            if (jobs.decrementAndGet() == 0) main.post { if (recordingId == null && mic == null && jobs.get() == 0) stopWhenIdle() }
+            return
+        }
         try {
             // The screen's part, then each session of a game's engine, into the recording's folder.
             Log.i(TAG, "Recording $id: saving starts")
@@ -329,7 +336,8 @@ class RecordingService : Service() {
             RecordingFiles.removeJob(this, id)
             RecordingHistory.ended(id)
             queued.remove(id)
-            notifications.show(RecordingNotifications.RESULT + id.hashCode(), notifications.result(saved))
+            // Stopped from the recordings screen: no word that it failed.
+            if (!RecordingFinisher.stopped(folder)) notifications.show(RecordingNotifications.RESULT + id.hashCode(), notifications.result(saved))
             runCatching { getSystemService(android.app.NotificationManager::class.java).cancel(RecordingNotifications.SAVING) }
             if (jobs.decrementAndGet() == 0) main.post { if (recordingId == null && mic == null && jobs.get() == 0) stopWhenIdle() }
         }

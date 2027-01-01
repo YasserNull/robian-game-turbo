@@ -48,21 +48,42 @@ internal object RecordingLibrary {
     /** What only the video can say, read when its details are opened. */
     class Details(val frameRate: Float, val bitrate: Long, val mime: String?)
 
-    /** A recording still in the app's own folder: waiting to be saved, being saved, or one saving gave up on. */
-    class Unsaved(val id: String, val dateMs: Long, val failed: Boolean)
+    /**
+     * A recording still in the app's own folder: waiting to be saved, being saved, or one whose
+     * saving failed ([failed]) or was stopped ([stopped]).
+     */
+    class Unsaved(val id: String, val dateMs: Long, val failed: Boolean, val stopped: Boolean)
 
     fun unsaved(context: Context): List<Unsaved> {
         val waiting = RecordingFiles.jobs(context).map { it.id }.toSet()
         return RecordingFiles.folder(context).listFiles().orEmpty().mapNotNull { folder ->
             val failed = File(folder, RecordingFinisher.FAILED).isFile
+            val stopped = RecordingFinisher.stopped(folder)
             // Its name is when it started; the folder's own time moves as saving writes in it.
-            if (!folder.isDirectory || (!failed && folder.name !in waiting)) null else Unsaved(folder.name, folder.name.toLongOrNull() ?: folder.lastModified(), failed)
+            if (!folder.isDirectory || (!failed && !stopped && folder.name !in waiting)) null
+            else Unsaved(folder.name, folder.name.toLongOrNull() ?: folder.lastModified(), failed, stopped)
         }.sortedByDescending { it.dateMs }
     }
 
-    /** Throws away what is left of a recording that could not be saved. */
+    /** Stops saving [item]; it stays in the list, to save again or throw away. */
+    fun stopSaving(item: Unsaved) = RecordingFinisher.stop(item.id)
+
+    /**
+     * Puts [item] back in line to be saved, after the steps an earlier try finished; the recording
+     * service then has to be told to carry on.
+     */
+    fun saveAgain(context: Context, item: Unsaved) {
+        val folder = RecordingFiles.recording(context, item.id)
+        RecordingFinisher.again(folder)
+        // The game's own frames are in the folder already: nothing is asked of the game again.
+        RecordingFiles.addJob(context, item.id, RecordingFinisher.game(folder), emptyList())
+    }
+
+    /** Throws away what is left of [item], one waiting its turn included. */
     fun removeUnsaved(context: Context, item: Unsaved) {
-        if (item.failed) RecordingFiles.recording(context, item.id).deleteRecursively()
+        RecordingFinisher.stop(item.id)
+        RecordingFiles.removeJob(context, item.id)
+        RecordingFiles.recording(context, item.id).deleteRecursively()
     }
 
     fun load(context: Context): List<Clip> {

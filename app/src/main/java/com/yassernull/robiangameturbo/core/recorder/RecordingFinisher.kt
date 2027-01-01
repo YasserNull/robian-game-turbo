@@ -19,6 +19,8 @@ import java.util.Locale
 internal object RecordingFinisher {
     private const val TAG = "RecorderFinish"
     const val FAILED = "failed"
+    const val STOPPED = "stopped"
+    private const val GAME = "game"
     private const val SOUND = "sound.m4a"
     private const val BLENDED = "blended.mp4"
     private const val WITH_CAMERA = "with_camera.mp4"
@@ -34,8 +36,17 @@ internal object RecordingFinisher {
      * it recorded them, are put into it (ScreenComposer). Without the screen's, the engine's alone.
      */
     fun finish(context: Context, folder: File, game: String?, values: Map<String, String>, allowTree: Boolean, progress: (Float) -> Unit): Uri? {
+        val id = folder.name
+        // Saving stopped from the recordings screen: it ends at the next step it takes.
+        val check = { if (id in stopAsked) throw Stopped() }
+        val report: (Float) -> Unit = { done ->
+            check()
+            progress(done)
+        }
         // What an earlier try finished, when saving was cut off: this one carries on after it.
-        val steps = Steps(File(folder, STEPS))
+        val steps = Steps(File(folder, STEPS), check)
+        // Kept for a try started again from the recordings screen, which has no other record of it.
+        if (game != null) runCatching { File(folder, GAME).writeText(game) }
         // Each session of a game's engine: one for each time a game came in front.
         val games = RecordingFiles.parts(folder).map(RecordingMeta::read).filter { it.parts.isNotEmpty() }
         val screen = RecordingMeta.read(File(folder, RecordingFiles.SCREEN))
@@ -48,21 +59,21 @@ internal object RecordingFinisher {
         val gameFrames = games.takeIf { meta === screen }.orEmpty()
         val lengthUs = length(meta).coerceAtLeast(1L)
         // The sound first, then the picture, then both into the saved file: a share of the work each.
-        val step = { from: Float, to: Float -> { timeUs: Long -> progress(from + (to - from) * (timeUs.toFloat() / lengthUs).coerceIn(0f, 1f)) } }
+        val step = { from: Float, to: Float -> { timeUs: Long -> report(from + (to - from) * (timeUs.toFloat() / lengthUs).coerceIn(0f, 1f)) } }
         val name = name(context, game, meta.startWallMs, RecorderSettings.fileName(values[RecorderSettings.FILE_NAME_KEY]))
         val tree = if (allowTree) values[RecorderSettings.FOLDER_KEY].orEmpty() else ""
         return try {
-            val id = folder.name
+            check()
             val makeSound = {
                 File(folder, SOUND).delete()
-                stage(id, "sound") { sound(folder, meta, gameFrames, values, lengthUs) }.also { steps[SOUND_STEP] = if (it != null) MADE else AS_IS }
+                stage(id, "sound") { sound(folder, meta, gameFrames, values, lengthUs, check) }.also { steps[SOUND_STEP] = if (it != null) MADE else AS_IS }
             }
             val sound = when (steps[SOUND_STEP]) {
                 MADE -> File(folder, SOUND).takeIf(File::isFile) ?: makeSound()
                 AS_IS -> null
                 else -> makeSound()
             }
-            progress(.2f)
+            report(.2f)
             // The floating menu over the game, which the screen's recording could not see, where it was kept.
             val menuFile = File(folder, MenuTrack.FILE)
             MenuTrack.awaitDone(menuFile, MENU_WAIT_MS)
@@ -89,8 +100,15 @@ internal object RecordingFinisher {
                 steps[ORIGINAL_STEP] = MADE
             }
             if (saved != null) RecordingHistory.saved(context, folder.name, saved, name, meta.startWallMs, steps.workedMs())
+            // A step that gave up quietly on being stopped still counts as stopped, not failed.
+            if (saved == null) check()
             if (saved != null) folder.deleteRecursively() else File(folder, FAILED).createNewFile()
             saved
+        } catch (stopped: Stopped) {
+            Log.i(TAG, "Recording $id: saving stopped")
+            stopAsked.remove(id)
+            runCatching { File(folder, STOPPED).createNewFile() }
+            null
         } catch (error: Exception) {
             Log.w(TAG, "Recording ${folder.name} could not be saved", error)
             runCatching { File(folder, FAILED).createNewFile() }
@@ -112,7 +130,7 @@ internal object RecordingFinisher {
      * The steps of saving one recording that are done, kept in its folder as each ends, with the
      * time all tries have worked on it. A step without its line is done again from its start.
      */
-    private class Steps(private val file: File) {
+    private class Steps(private val file: File, private val stop: () -> Unit) {
         private val done = java.util.Properties().apply { runCatching { file.inputStream().use(::load) } }
         private val workedBefore = done.getProperty(WORKED_STEP)?.toLongOrNull() ?: 0L
         private val began = android.os.SystemClock.elapsedRealtime()
@@ -120,6 +138,8 @@ internal object RecordingFinisher {
         operator fun get(key: String): String? = done.getProperty(key)
 
         operator fun set(key: String, value: String) {
+            // A step cut short by a stop is not done, whatever it handed back.
+            stop()
             done.setProperty(key, value)
             done.setProperty(WORKED_STEP, workedMs().toString())
             // Written whole beside it, then put in place: a cut-off write never leaves half a list.
@@ -159,8 +179,29 @@ internal object RecordingFinisher {
     /** The recording could not be saved before: it is not tried again by itself. */
     fun failedBefore(folder: File): Boolean = File(folder, FAILED).isFile
 
+    private val stopAsked: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    private class Stopped : RuntimeException("Saving was stopped")
+
+    /** Stops saving recording [id] at its next step; its folder stays, to save again or throw away. */
+    fun stop(id: String) {
+        stopAsked += id
+    }
+
+    /** Recording [id] is to be saved again: an earlier stop or failure no longer holds. */
+    fun again(folder: File) {
+        stopAsked -= folder.name
+        File(folder, FAILED).delete()
+        File(folder, STOPPED).delete()
+    }
+
+    fun stopped(folder: File): Boolean = File(folder, STOPPED).isFile
+
+    /** The game recorded in [folder], where a try to save it kept it. */
+    fun game(folder: File): String? = runCatching { File(folder, GAME).readText().trim() }.getOrNull()?.takeIf(String::isNotEmpty)
+
     // The phone's sound is the screen's, a game's its engine's where it recorded the game ([gameFrames]), on the screen's clock.
-    private fun sound(folder: File, meta: RecordingMeta, gameFrames: List<RecordingMeta>, values: Map<String, String>, lengthUs: Long): File? {
+    private fun sound(folder: File, meta: RecordingMeta, gameFrames: List<RecordingMeta>, values: Map<String, String>, lengthUs: Long, stop: () -> Unit): File? {
         val audio = RecorderSettings.audio(values[RecorderSettings.AUDIO_KEY])
         if (audio == RecorderSettings.MUTE) return null
         val rate = RecorderSettings.sampleRate(values[RecorderSettings.SAMPLE_RATE_KEY])
@@ -185,8 +226,8 @@ internal object RecordingFinisher {
         val output = File(folder, SOUND)
         val bitrate = RecorderSettings.audioBitrateKbps(values[RecorderSettings.AUDIO_BITRATE_KEY]) * 1000
         // Sound that cannot be made leaves the video without it rather than unsaved.
-        val written = runCatching { writeSound(output, sources, separate, rate, channels, bitrate, lengthUs) {} }
-            .onFailure { Log.w(TAG, "The sound of ${folder.name} could not be made; it is saved without", it) }
+        val written = runCatching { writeSound(output, sources, separate, rate, channels, bitrate, lengthUs, stop) }
+            .onFailure { if (it is Stopped) throw it else Log.w(TAG, "The sound of ${folder.name} could not be made; it is saved without", it) }
             .getOrDefault(false)
         return output.takeIf { written }
     }

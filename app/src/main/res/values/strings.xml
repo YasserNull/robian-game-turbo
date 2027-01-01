@@ -590,4 +590,7 @@
     <string name="recordings_mbps_value">%1$.1f Mbps</string>
     <string name="recordings_resolution_value" translatable="false">%1$d×%2$d</string>
     <string name="recordings_line" translatable="false">%1$s · %2$s · %3$s</string>
+    <string name="recordings_stop_saving">Stop</string>
+    <string name="recordings_save_again">Try again</string>
+    <string name="recordings_stopped">Saving stopped</string>
 </resources>
