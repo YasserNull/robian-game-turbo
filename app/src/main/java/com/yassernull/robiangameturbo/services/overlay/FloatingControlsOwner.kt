@@ -3,6 +3,7 @@ package com.yassernull.robiangameturbo.services.overlay
 
 import android.content.Context
 import android.os.IBinder
+import android.view.View
 import com.yassernull.robiangameturbo.core.files.GameFiles
 
 /** Where the controls are shown, and for which game. */
@@ -44,4 +45,7 @@ internal interface FloatingControlsOwner {
 
     /** The app's recording, where it runs in another process (a patched game); null in the app's own. */
     val recording: RecordingLink? get() = null
+
+    /** One of the controls' windows (the icon, the menu, the counter) was just shown, [root] its view. */
+    fun windowShown(root: View) {}
 }

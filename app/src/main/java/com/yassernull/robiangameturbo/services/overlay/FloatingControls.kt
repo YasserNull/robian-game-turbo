@@ -145,7 +145,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             // A game may turn this off for its own windows; the menu cannot be drawn without it.
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         }
-        counter = CounterWindow(this, window, type, owner.windowToken)
+        counter = CounterWindow(this, window, type, owner.windowToken, owner::windowShown)
         owner.game?.let { RecorderControl.shown(this, it, recorderHost()) }
     }
 
@@ -179,6 +179,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         runCatching { window.addView(view, bubbleParams) }
             .onSuccess {
                 bubbleAttached = true
+                owner.windowShown(view)
                 // The recorder's own icon makes way: one icon on screen.
                 recording.iconShown(true)
             }
@@ -558,6 +559,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         panel = dialog
         moveIconForMenu()
         runCatching { dialog.show() }
+            .onSuccess { owner.windowShown(panelWindow.decorView) }
             .onFailure {
                 releasePanel(dialog)
                 android.util.Log.e(TAG, "Could not show the in-game floating panel", it)

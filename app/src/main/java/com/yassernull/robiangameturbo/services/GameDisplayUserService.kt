@@ -80,6 +80,8 @@ class GameDisplayUserService : IGameDisplayUserService.Stub {
 
     override fun describeOver(): String = over.describe()
 
+    override fun leaveOutOfCopies(window: Bundle?): String = over.leaveOutOfCopies(window)
+
     @Synchronized
     override fun createDisplay(surface: Surface?, width: Int, height: Int, dpi: Int, refreshRate: Float, secure: Boolean): Int {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return GameDisplayCodes.UNSUPPORTED

@@ -56,6 +56,12 @@ interface IGameDisplayUserService {
     String frontPackage() = 15;
     /** What mirrorPhone and showOver managed, for the app's log. */
     String describeOver() = 17;
+    /**
+     * The layer |window| holds under "anchor" (a SurfaceControl of one of the app's windows, such as
+     * its floating menu) left out of screen copies, so the copy shows no late picture of it.
+     * Returns what happened, for the app's log.
+     */
+    String leaveOutOfCopies(in Bundle window) = 19;
 
     void destroy() = 16777114;
 }

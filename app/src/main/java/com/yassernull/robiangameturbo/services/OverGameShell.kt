@@ -155,6 +155,22 @@ internal class OverGameShell(private val displays: () -> DisplayManager?, privat
         return surface
     }
 
+    /**
+     * One of the app's windows left out of screen copies, as the layer is: the copy otherwise shows
+     * the floating menu's icon again, late, under the real one.
+     */
+    fun leaveOutOfCopies(window: Bundle?): String {
+        val windowLayer = anchorOf(window) ?: return "no window"
+        val transaction = SurfaceControl.Transaction()
+        val done = hidden("setSkipScreenshot") {
+            transaction.javaClass.getMethod("setSkipScreenshot", SurfaceControl::class.java, Boolean::class.javaPrimitiveType)
+                .invoke(transaction, windowLayer, true)
+            transaction.apply()
+        }
+        windowLayer.release()
+        return done
+    }
+
     /** setTrustedOverlay takes a boolean, or on later Android a TrustedOverlay value (ENABLED is 2). */
     private fun trust(transaction: SurfaceControl.Transaction, made: SurfaceControl): String {
         val type = transaction.javaClass

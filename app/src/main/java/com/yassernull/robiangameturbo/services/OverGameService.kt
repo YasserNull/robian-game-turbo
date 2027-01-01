@@ -23,6 +23,8 @@ import android.view.Surface
 import android.view.SurfaceControl
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.annotation.StringRes
@@ -401,6 +403,46 @@ class OverGameService : Service(), SurfaceHolder.Callback {
         override fun gameFiles(): GameFiles? = null
 
         override fun failed() = hideMenu()
+
+        override fun windowShown(root: View) = leaveOutOfCopies(root)
+    }
+
+    /**
+     * Main thread. Once [root]'s window has its surface, the copy of the phone's screen leaves it
+     * out, as it leaves out the frames' layer: otherwise the copy holds the floating menu too, and
+     * the frames show it again, late, under the real one. The real window stays as it is.
+     */
+    private fun leaveOutOfCopies(root: View) {
+        root.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (root.viewTreeObserver.isAlive) root.viewTreeObserver.removeOnPreDrawListener(this)
+                val windowLayer = windowLayer(root)
+                if (windowLayer == null) {
+                    Log.w(TAG, "Menu window: no layer to leave out of the copy")
+                    return true
+                }
+                if (worker.isShutdown) return true
+                val window = OverGameShell.anchor(windowLayer)
+                worker.execute {
+                    val done = try {
+                        GameDisplay.current()?.leaveOutOfCopies(window) ?: "no Shizuku service"
+                    } catch (error: RemoteException) {
+                        "failed: ${error.message}"
+                    }
+                    Log.i(TAG, "Menu window left out of the copy: $done")
+                }
+                return true
+            }
+        })
+    }
+
+    /** The layer of the window [root] is in (ViewRootImpl.getSurfaceControl, hidden). */
+    private fun windowLayer(root: View): SurfaceControl? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        val viewRoot = root.rootSurfaceControl ?: return null
+        return runCatching { viewRoot.javaClass.getMethod("getSurfaceControl").invoke(viewRoot) as? SurfaceControl }
+            .onFailure { Log.w(TAG, "No layer for a menu window", it) }
+            .getOrNull()?.takeIf { it.isValid }
     }
 
     companion object {
