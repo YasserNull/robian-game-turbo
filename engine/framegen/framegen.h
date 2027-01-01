@@ -47,7 +47,8 @@ void setHardwareMotion(bool on);
 // Force generation: every real frame gets the full multiplier (within the
 // generated cap) even when generation slows the game, whatever the display's
 // rate: the load guard and Game first's steps are skipped, and KeepUp draws all
-// frames from the start and fewer only while the presenter is far behind.
+// frames from the start and keeps them, even when game frames are lost for
+// them. Past the display's rate they are seen only with frame blending on.
 // Takes in fewer game frames where that makes room for more generated ones.
 // Off by default; applies live.
 void setForceGeneration(bool on);
