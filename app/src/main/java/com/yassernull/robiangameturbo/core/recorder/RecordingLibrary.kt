@@ -18,6 +18,7 @@ import android.util.Log
 import android.util.Size
 import com.yassernull.robiangameturbo.R
 import java.io.File
+import java.io.FileNotFoundException
 
 /**
  * The saved recordings, newest first: those in the recordings folder Android keeps (or the folder
@@ -97,10 +98,22 @@ internal object RecordingLibrary {
             if (clips.containsKey(entry.uri.toString())) continue
             single(context, entry.uri, entry.name)?.let { clips[it.uri.toString()] = it }
         }
-        return clips.values.map { clip ->
+        return clips.values.filter { stillThere(context, it.uri) }.map { clip ->
             val processing = history[clip.uri.toString()]?.processingMs ?: -1L
             if (processing == clip.processingMs) clip else Clip(clip.uri, clip.name, clip.sizeBytes, clip.durationMs, clip.width, clip.height, clip.dateMs, clip.inChosenFolder, processing, clip.location)
         }.sortedByDescending { it.dateMs }
+    }
+
+    // Android's media store can go on naming a video that a file manager deleted past it; opening the
+    // video tells. Any other refusal is not proof that it is gone.
+    private fun stillThere(context: Context, uri: Uri): Boolean = try {
+        context.contentResolver.openFileDescriptor(uri, "r")?.close()
+        true
+    } catch (gone: FileNotFoundException) {
+        false
+    } catch (other: Exception) {
+        Log.w(TAG, "A recording could not be opened", other)
+        true
     }
 
     private fun defaultFolder(context: Context): List<Clip> {
@@ -172,7 +185,11 @@ internal object RecordingLibrary {
     // One video the app saved, where neither folder shows it; null once it is gone.
     private fun single(context: Context, uri: Uri, name: String): Clip? = runCatching {
         var size = 0L
-        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) size = it.getLong(0) } ?: return null
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use {
+            // No row: the video is gone. Android still answers, with an empty list.
+            if (!it.moveToFirst()) return null
+            size = it.getLong(0)
+        } ?: return null
         val (duration, width, height) = measure(context, uri)
         Clip(uri, name, size, duration, width, height, 0L, false, -1L, "")
     }.getOrNull()

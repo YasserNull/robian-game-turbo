@@ -2,8 +2,12 @@ package com.yassernull.robiangameturbo.ui.activities.recordings
 
 import android.app.Activity
 import android.content.Context
+import android.database.ContentObserver
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -23,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,9 +52,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val CHANGED_MS = 500L
+
 /**
  * The recordings the app saved, opened by holding the record button on the home screen: each one
- * plays where it is listed, shows its details, and can be renamed, shared or deleted, alone or
+ * plays over the whole screen, shows its details, and can be renamed, shared or deleted, alone or
  * several at a time once one is held down.
  */
 class RecordingsActivity : ComponentActivity() {
@@ -81,17 +88,36 @@ private fun recordingsScreen(shown: Int, onBack: () -> Unit) {
     var clips by remember { mutableStateOf<List<Clip>?>(null) }
     var unsaved by remember { mutableStateOf(emptyList<RecordingLibrary.Unsaved>()) }
     var reads by remember { mutableIntStateOf(0) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var refreshing by remember { mutableStateOf(false) }
     // Recordings being saved: the list is read again whenever one ends.
     val savingIds = RecordingHistory.saving.keys.toSet()
     LaunchedEffect(shown, reads, savingIds) {
         val (found, waiting) = withContext(Dispatchers.IO) { RecordingLibrary.load(context) to RecordingLibrary.unsaved(context) }
         clips = found
         unsaved = waiting
+        selected = selected intersect found.map { it.uri.toString() }.toSet()
+        refreshing = false
     }
     fun reload() = reads++
+    // A video deleted or added by another app while the list is open.
+    DisposableEffect(Unit) {
+        val main = Handler(Looper.getMainLooper())
+        val read = Runnable { reload() }
+        // One change comes as several calls: the list is read once after them.
+        val observer = object : ContentObserver(main) {
+            override fun onChange(selfChange: Boolean) {
+                main.removeCallbacks(read)
+                main.postDelayed(read, CHANGED_MS)
+            }
+        }
+        context.contentResolver.registerContentObserver(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, observer)
+        onDispose {
+            context.contentResolver.unregisterContentObserver(observer)
+            main.removeCallbacks(read)
+        }
+    }
 
-    var selected by remember { mutableStateOf(emptySet<String>()) }
-    var playing by remember { mutableStateOf<String?>(null) }
     var details by remember { mutableStateOf<Clip?>(null) }
     var renaming by remember { mutableStateOf<Clip?>(null) }
     var deleting by remember { mutableStateOf<List<Clip>?>(null) }
@@ -118,7 +144,6 @@ private fun recordingsScreen(shown: Int, onBack: () -> Unit) {
     }
 
     fun delete(list: List<Clip>) {
-        if (list.any { it.uri.toString() == playing }) playing = null
         selected = emptySet()
         scope.launch {
             val change = withContext(Dispatchers.IO) { RecordingLibrary.delete(context, list) }
@@ -129,7 +154,6 @@ private fun recordingsScreen(shown: Int, onBack: () -> Unit) {
     }
 
     fun rename(clip: Clip, name: String) {
-        if (clip.uri.toString() == playing) playing = null
         scope.launch {
             val change = withContext(Dispatchers.IO) { RecordingLibrary.rename(context, clip, name) }
             handle(change, R.string.recordings_rename_failed) { rename(clip, name) }
@@ -149,6 +173,11 @@ private fun recordingsScreen(shown: Int, onBack: () -> Unit) {
                 IconButton(onClick = { deleting = picked }) { Icon(Icons.Default.Delete, stringResource(R.string.recordings_delete)) }
                 IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Default.Close, stringResource(R.string.action_close)) }
             }
+        },
+        refreshing = refreshing,
+        onRefresh = {
+            refreshing = true
+            reload()
         },
     ) {
         for (item in unsaved) {
@@ -180,17 +209,15 @@ private fun recordingsScreen(shown: Int, onBack: () -> Unit) {
             val key = clip.uri.toString()
             clipRow(
                 clip = clip,
-                playing = playing == key,
                 selecting = selected.isNotEmpty(),
                 selected = key in selected,
                 onClick = {
                     when {
                         selected.isNotEmpty() -> selected = if (key in selected) selected - key else selected + key
-                        playing != key -> playing = key
+                        else -> context.startActivity(PlayerActivity.intent(context, clip))
                     }
                 },
                 onLongClick = { selected = selected + key },
-                onClosePlayer = { if (playing == key) playing = null },
                 onDetails = { details = clip },
                 onRename = { renaming = clip },
                 onShare = { context.startActivity(RecordingLibrary.share(context, listOf(clip))) },

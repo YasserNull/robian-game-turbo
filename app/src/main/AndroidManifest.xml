@@ -176,6 +176,13 @@
             android:exported="false"
             android:label="@string/recordings_title"
             android:theme="@style/Theme.RobianGameTurbo" />
+        <!-- Turned as the video is, by the activity itself. -->
+        <activity
+            android:name=".ui.activities.recordings.PlayerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:exported="false"
+            android:label="@string/recordings_title"
+            android:theme="@style/Theme.RobianGameTurbo" />
         <activity
             android:name=".ui.activities.settings.SettingsActivity"
             android:screenOrientation="sensorLandscape"

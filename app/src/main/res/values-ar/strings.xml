@@ -540,6 +540,7 @@
     <string name="recordings_rename">إعادة تسمية</string>
     <string name="recordings_delete">حذف</string>
     <string name="recordings_play">تشغيل</string>
+    <string name="recordings_play_failed">تعذّر تشغيل المقطع.</string>
     <string name="recordings_pause">إيقاف مؤقت</string>
     <string name="recordings_name">الاسم</string>
     <string name="recordings_saving">جارٍ الحفظ · %1$d%%</string>

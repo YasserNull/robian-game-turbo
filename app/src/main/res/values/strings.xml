@@ -576,6 +576,7 @@
     <string name="recordings_rename">Rename</string>
     <string name="recordings_delete">Delete</string>
     <string name="recordings_play">Play</string>
+    <string name="recordings_play_failed">The recording could not be played.</string>
     <string name="recordings_pause">Pause</string>
     <string name="recordings_name">Name</string>
     <string name="recordings_saving">Saving · %1$d%%</string>

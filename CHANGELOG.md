@@ -15,7 +15,7 @@
 - Pause, resume, mute and stop from the buttons around the floating icon or from the notification. The recording's time can be shown as a floating counter.
 - Set a countdown, a limit of time or size, and what happens when you leave the game or the screen goes off.
 - On Android 14 and later with Shizuku running, a recording starts without Android's screen sharing question.
-- A new Recordings screen, opened by holding the record button: play, rename, share or delete recordings, see their details, and stop or retry a saving. A saving that was cut off goes on from where it stopped.
+- A new Recordings screen, opened by holding the record button: play, rename, share or delete recordings, see their details, and stop or retry a saving. A recording plays over the whole screen, with a pause button and a bar to move through it. One deleted in another app leaves the list, which you can also pull down to read again. A saving that was cut off goes on from where it stopped.
 
 **Shader mods**
 

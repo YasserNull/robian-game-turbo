@@ -3,7 +3,6 @@ package com.yassernull.robiangameturbo.ui.activities.recordings
 import android.graphics.Bitmap
 import android.text.format.DateUtils
 import android.text.format.Formatter
-import android.widget.VideoView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -15,16 +14,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -39,7 +35,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -56,7 +51,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.recorder.RecordingLibrary
 import com.yassernull.robiangameturbo.core.recorder.RecordingLibrary.Clip
@@ -66,22 +60,16 @@ import kotlinx.coroutines.withContext
 private val ROW_SHAPE = RoundedCornerShape(16.dp)
 private val PICTURE_SHAPE = RoundedCornerShape(12.dp)
 private val PICTURE_WIDTH = 176.dp
-private val PLAYER_HEIGHT = 300.dp
 private const val WIDE = 16f / 9f
 
-// The shape of the recording's picture, wide when it does not say.
-private fun Clip.ratio(): Float = if (width > 0 && height > 0) width.toFloat() / height else WIDE
-
-/** One saved recording: its first picture, or its video playing in place once it is tapped. */
+/** One saved recording, with its first picture. */
 @Composable
 internal fun clipRow(
     clip: Clip,
-    playing: Boolean,
     selecting: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    onClosePlayer: () -> Unit,
     onDetails: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
@@ -95,16 +83,10 @@ internal fun clipRow(
         modifier = Modifier.fillMaxWidth().clip(ROW_SHAPE).combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Column(Modifier.padding(8.dp)) {
-            if (playing && !selecting) {
-                player(clip, onClose = onClosePlayer)
-                Spacer(Modifier.size(8.dp))
-            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (selecting) Checkbox(checked = selected, onCheckedChange = { onClick() })
-                if (!playing || selecting) {
-                    thumbnail(clip)
-                    Spacer(Modifier.width(12.dp))
-                }
+                thumbnail(clip)
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(clip.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
@@ -129,38 +111,6 @@ private fun thumbnail(clip: Clip) {
     ) {
         picture?.let { Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
         Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.recordings_play), tint = Color.White)
-    }
-}
-
-/** The recording playing in place; a tap pauses it or plays it on. */
-@Composable
-private fun player(clip: Clip, onClose: () -> Unit) {
-    var paused by remember(clip.uri) { mutableStateOf(false) }
-    var view by remember { mutableStateOf<VideoView?>(null) }
-    DisposableEffect(clip.uri) { onDispose { view?.stopPlayback() } }
-    Box(
-        Modifier.fillMaxWidth().heightIn(max = PLAYER_HEIGHT).clip(PICTURE_SHAPE).background(Color.Black),
-        contentAlignment = Alignment.Center,
-    ) {
-        AndroidView(
-            factory = { context ->
-                VideoView(context).apply {
-                    setVideoURI(clip.uri)
-                    setOnPreparedListener { it.isLooping = true }
-                    setOnClickListener {
-                        if (isPlaying) pause() else start()
-                        paused = !isPlaying
-                    }
-                    start()
-                    view = this
-                }
-            },
-            modifier = Modifier.aspectRatio(clip.ratio(), matchHeightConstraintsFirst = true),
-        )
-        if (paused) Icon(Icons.Default.Pause, contentDescription = stringResource(R.string.recordings_pause), tint = Color.White, modifier = Modifier.size(48.dp))
-        IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd)) {
-            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close), tint = Color.White)
-        }
     }
 }
 

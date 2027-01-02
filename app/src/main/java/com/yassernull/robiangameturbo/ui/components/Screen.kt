@@ -17,11 +17,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,9 +48,18 @@ internal fun Modifier.screenPadding(sides: WindowInsetsSides = WindowInsetsSides
 /**
  * A screen with a back arrow and its title at the top, and [content] under them,
  * scrolling, across the whole width. App settings and Patch a game are built on it.
+ * With [onRefresh], pulling the content down calls it; [refreshing] shows that it is at work.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun appScreen(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+internal fun appScreen(
+    title: String,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+    refreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().screenPadding()) {
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -56,8 +67,14 @@ internal fun appScreen(title: String, onBack: () -> Unit, actions: @Composable R
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 actions()
             }
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = SCREEN_MARGIN, vertical = 8.dp)) {
-                content()
+            val body = @Composable { modifier: Modifier ->
+                Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = SCREEN_MARGIN, vertical = 8.dp)) { content() }
+            }
+            if (onRefresh == null) {
+                body(Modifier.weight(1f))
+            } else {
+                // Filled, so that a short or empty list can be pulled too.
+                PullToRefreshBox(refreshing, onRefresh, Modifier.weight(1f).fillMaxWidth()) { body(Modifier.fillMaxSize()) }
             }
         }
     }
