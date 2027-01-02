@@ -39,6 +39,7 @@
 - Virtual environment: games and apps can keep the phone awake while they work, such as during a download with the screen off. Their requests were ignored.
 - Virtual environment: a content provider of one game or app sees which other one asks it, and no longer Robian Game Turbo, so providers that answer only certain apps work.
 - Virtual environment: games no longer freeze for good, and a game that closed opens again: once Google Play services had restarted itself, every game and app waited for the virtual environment, which waited for them.
+- Virtual environment: Google Play services no longer crash on Android 13 and newer soon after a game starts, so games keep their connection to them.
 - Corrected the name of the NFC transaction permission.
 
 ## 1.1.0
