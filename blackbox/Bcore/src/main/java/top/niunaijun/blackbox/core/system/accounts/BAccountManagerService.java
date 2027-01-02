@@ -236,15 +236,10 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
     @Override
     public Account[] getAccountsAsUser(String accountType, int userId) throws RemoteException {
         BUserAccounts userAccounts = getUserAccounts(userId);
-        List<Account> accounts = new ArrayList<>();
         synchronized (userAccounts.lock) {
-            for (BAccount account : userAccounts.accounts) {
-                if (account.account.type.equals(accountType)) {
-                    accounts.add(account.account);
-                }
-            }
+            // AccountManager.getAccounts() and its listeners ask without a type, for all of them.
+            return accountType == null ? userAccounts.toAccounts() : userAccounts.getAccountsByType(accountType);
         }
-        return accounts.toArray(new Account[]{});
     }
 
     @Override
