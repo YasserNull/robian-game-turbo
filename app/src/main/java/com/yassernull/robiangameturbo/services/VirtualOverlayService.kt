@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -25,6 +26,7 @@ import com.yassernull.robiangameturbo.core.managers.LocaleManager
 import com.yassernull.robiangameturbo.core.virtual.VirtualSessionLog
 import com.yassernull.robiangameturbo.services.overlay.FloatingControls
 import com.yassernull.robiangameturbo.services.overlay.FloatingControlsOwner
+import com.yassernull.robiangameturbo.ui.activities.pickFile.PickFileActivity
 import top.niunaijun.blackbox.core.GameSwitch
 import java.io.File
 
@@ -261,6 +263,7 @@ class VirtualOverlayService : Service() {
             val virtual = getSharedPreferences("virtual_session", Context.MODE_PRIVATE).getString("package", null) ?: return null
             return LocalGameFiles(GameSwitch.folder(virtual, 0))
         }
+        override fun pickFile(picker: Intent, done: (Uri?) -> Unit) = PickFileActivity.pick(this@VirtualOverlayService, picker, done)
         override fun failed() = stopSelf()
     }
 

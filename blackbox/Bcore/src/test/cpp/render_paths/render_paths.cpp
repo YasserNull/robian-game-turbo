@@ -3,6 +3,7 @@
 // frame generation presenter, and each result is compared with the reference.
 #include "effects.h"
 #include "../scenecapture/vulkan.h"
+#include "../renderlog/renderlog.h"
 #include "internal.h"
 #include <android/log.h>
 #include <EGL/egl.h>
@@ -36,6 +37,7 @@ VkResult createDevice(CreateDevice next, PFN_vkCreateDevice create, VkPhysicalDe
 void destroySwapchain(VkSwapchainKHR) {}
 void destroyDevice(VkDevice) {}
 }
+namespace robian::render_log { Mute::Mute() {} Mute::~Mute() {} }
 framegen::Pacing gPacing{2, 60.f, 0};
 namespace framegen { Pacing pacing() { return gPacing; } void notifyGenerated() {} void markPresenterThread() {}
 int64_t nowNs() { return 0; } bool onPresenterThread() { return true; } }

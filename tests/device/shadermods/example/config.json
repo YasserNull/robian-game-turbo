@@ -1,0 +1,35 @@
+{
+  "settings": [
+    { "type": "heading", "title": "Light" },
+    { "type": "slider", "id": "warmth", "title": "Warmth", "min": 0, "max": 1, "step": 0.05, "default": 0.5, "uniform": "u_warmth" },
+    { "type": "color", "id": "fog", "title": "Fog colour", "default": "#C0D0FF", "uniform": "u_fog" },
+    { "type": "heading", "title": "Quality" },
+    { "type": "toggle", "id": "shadows", "title": "Shadows", "description": "Slower on old phones", "default": true, "define": "SHADOWS" },
+    { "type": "slider", "id": "samples", "title": "Samples", "min": 1, "max": 16, "whole": true, "default": 4, "define": "SAMPLES", "constant": 3 },
+    {
+      "type": "dropdown", "id": "tone", "title": "Tone", "default": "soft", "define": "TONE(c)",
+      "options": [
+        { "id": "soft", "title": "Soft", "value": "((c) / ((c) + 0.6) * 1.6)" },
+        { "id": "none", "title": "None", "value": "(c)" }
+      ]
+    },
+    { "type": "button", "title": "Night", "set": { "warmth": 0.1, "fog": "#101830", "shadows": false } },
+    { "type": "divider" },
+    {
+      "type": "group", "title": "Weather", "showIf": { "shadows": true },
+      "settings": [
+        { "type": "text", "text": "Rain needs the puddles." },
+        {
+          "type": "checklist", "id": "weather", "title": "What falls", "default": ["rain"], "uniform": "u_weather",
+          "options": [{ "id": "rain", "title": "Rain", "define": "RAIN" }, { "id": "leaves", "title": "Leaves" }, { "id": "snow", "title": "Snow", "define": "SNOW" }]
+        },
+        { "type": "range", "id": "haze", "title": "Haze", "min": 0, "max": 500, "default": [20, 300], "uniform": "u_haze", "showIf": { "weather": ["rain", "snow"] } },
+        { "type": "point", "id": "wind", "title": "Wind", "min": -1, "max": 1, "step": 0.1, "default": [0.5, 0], "define": "WIND" }
+      ]
+    },
+    { "type": "number", "id": "seed", "title": "Seed", "min": 0, "max": 99999, "whole": true, "default": 7, "define": "SEED" },
+    { "type": "color", "id": "glass", "title": "Glass", "alpha": true, "default": "#FFFFFF80", "uniform": "u_glass" },
+    { "type": "radio", "id": "season", "title": "Season", "default": "summer", "uniform": "u_season", "options": [{ "id": "summer", "title": "Summer", "value": "0" }, { "id": "winter", "title": "Winter", "value": "1" }] },
+    { "type": "presets", "title": "Mood", "options": [{ "title": "Dry", "set": { "weather": [], "haze": [0, 500] } }, { "title": "Storm", "set": { "weather": ["rain", "leaves"], "wind": [1, -1], "seed": 8 } }] }
+  ]
+}

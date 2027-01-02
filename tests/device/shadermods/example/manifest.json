@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "warm-light",
+  "name": "Warm light",
+  "author": "Example",
+  "version": "1.2",
+  "description": "Warmer colours, with a slider for how much.\nThe sky keeps its own.",
+  "license": "MIT",
+  "source": "https://github.com/example/warm-light",
+  "package": "com.example.game",
+  "patches": [
+    {
+      "stage": "fragment",
+      "contains": ["uniform sampler2D diffuse;", "void main() {"],
+      "replace": [
+        { "find": "void main() {", "with": ["uniform float u_warmth;", "vec3 warm(vec3 c) { return c * mix(vec3(1.0), vec3(1.2, 1.0, 0.8), u_warmth); }", "void main() {"] },
+        { "find": "gl_FragColor = color;", "with": "gl_FragColor = vec4(TONE(warm(color.rgb)), color.a);" }
+      ]
+    }
+  ]
+}

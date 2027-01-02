@@ -1,6 +1,8 @@
 // The settings of each section of the in-game menu
 package com.yassernull.robiangameturbo.ui.menu
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedButton
@@ -19,6 +21,7 @@ import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.graphics.Msaa
 import com.yassernull.robiangameturbo.core.graphics.TextureQuality
 import com.yassernull.robiangameturbo.core.graphics.Upscaler
+import com.yassernull.robiangameturbo.core.shaders.ShaderSettings
 import com.yassernull.robiangameturbo.data.models.customDevicePropKeys
 import com.yassernull.robiangameturbo.data.models.loadGpuConfigOptions
 import com.yassernull.robiangameturbo.data.models.loadScreenOptions
@@ -28,6 +31,7 @@ import com.yassernull.robiangameturbo.ui.components.RAM_FREE_KEY
 import com.yassernull.robiangameturbo.ui.components.RAM_TOTAL_KEY
 import com.yassernull.robiangameturbo.ui.components.RENDER_LOG_KEY
 import com.yassernull.robiangameturbo.ui.components.SCENE_KEY
+import com.yassernull.robiangameturbo.ui.components.ShaderModsHost
 import com.yassernull.robiangameturbo.ui.components.configDropdownRow
 import com.yassernull.robiangameturbo.ui.components.crashCaptureSwitch
 import com.yassernull.robiangameturbo.ui.components.dpiSlider
@@ -44,6 +48,7 @@ import com.yassernull.robiangameturbo.ui.components.resolutionSlider
 import com.yassernull.robiangameturbo.ui.components.screenFpsSlider
 import com.yassernull.robiangameturbo.ui.components.sessionLogs
 import com.yassernull.robiangameturbo.ui.components.sessionRecordingSwitch
+import com.yassernull.robiangameturbo.ui.components.shaderLogButton
 import com.yassernull.robiangameturbo.ui.components.switchRow
 import com.yassernull.robiangameturbo.ui.components.traceRulesField
 import com.yassernull.robiangameturbo.ui.components.traceRulesSettings
@@ -65,6 +70,9 @@ private val START_KEYS = GPU_KEYS + setOf(
     RENDER_LOG_KEY,
     RAM_TOTAL_KEY,
     RAM_FREE_KEY,
+    ShaderSettings.CAPTURE_KEY,
+    ShaderSettings.LOG_KEY,
+    ShaderSettings.MODS_KEY,
 )
 
 /** Settings a running game does not pick up. */
@@ -95,6 +103,21 @@ internal fun screenSection(menu: MenuActions) {
             onCustomClick = { menu.askText(dpi, values["SCREEN_DPI"].custom()) { menu.save("SCREEN_DPI", it.ifBlank { "Default" }) } },
         ) { menu.save("SCREEN_DPI", it) }
     }
+}
+
+/** The Shaders section over the game: its dialogs are the menu's, and the menu closes for a file or a page. */
+internal class MenuShaderHost(private val menu: MenuActions) : ShaderModsHost {
+    override val game get() = menu.host.game
+    override val values get() = menu.host.values
+
+    override fun save(changes: Map<String, String?>, atStart: Boolean) {
+        menu.host.save(changes)
+        if (atStart) menu.restart()
+    }
+
+    override fun pickFile(picker: Intent, done: (Uri?) -> Unit) = menu.host.pickFile(picker, done)
+    override fun ask(title: String, confirm: Int, onConfirm: () -> Unit, typing: Boolean, content: @Composable () -> Unit) = menu.ask(MenuDialog(title, confirm, onConfirm, typing = typing, content = content))
+    override fun openPage(page: Uri) = menu.host.openPage(page)
 }
 
 /** What shows over the game, like the frame counter. */
@@ -194,6 +217,7 @@ internal fun logsSection(menu: MenuActions) {
 
     heading(R.string.settings_logs_debug)
     recordingSwitches(menu.host.values, onSettingChange = menu::save)
+    menu.host.game?.let { shaderLogButton(it) }
     if (virtual != null) {
         crashCaptureSwitch(virtual)
         val repathLog = stringResource(R.string.settings_repath_log)

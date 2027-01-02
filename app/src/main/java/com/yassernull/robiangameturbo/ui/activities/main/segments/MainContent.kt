@@ -63,6 +63,7 @@ import com.yassernull.robiangameturbo.ui.activities.main.sections.hudSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.lockedSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.logsSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.screenSettings
+import com.yassernull.robiangameturbo.ui.activities.main.sections.shaderSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.touchSettings
 import com.yassernull.robiangameturbo.ui.activities.patchGame.PatchGameActivity
 import com.yassernull.robiangameturbo.ui.activities.recordings.RecordingsActivity
@@ -457,6 +458,8 @@ internal fun mainContent(
                             renameDraft = current
                             onRenamed = onDone
                         }
+
+                        GameSettingsSection.SHADERS -> shaderSettings(activeApp?.packageName, settingValues, ::saveSettings)
 
                         GameSettingsSection.SCREEN -> screenSettings(
                             values = settingValues,

@@ -3,6 +3,8 @@
 #include "device/device.h"
 #include "renderlog/renderlog.h"
 #include "scenecapture/scenecapture.h"
+#include "shaderdump/shaderdump.h"
+#include "shadermods/shadermods.h"
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -153,6 +155,18 @@ void reducedSize(const std::string& profile, int& width, int& height) {
 }  // namespace
 
 void start(const std::string& profile, const Host& host) {
+    // Before anything that may install the hooks: applying the profile already can.
+    if (profileValue(profile, "VIRTUAL_SHADER_CAPTURE") == "true") {
+        shader_dump::Options capture;
+        capture.folder = host.shaderCapture;
+        shader_dump::start(capture);
+    }
+    shader_mods::Options mods;
+    mods.files = host.shaderMods;
+    mods.mods = profileValue(profile, "VIRTUAL_SHADER_MODS");
+    mods.values = profileValue(profile, "VIRTUAL_SHADER_VALUES");
+    if (profileValue(profile, "VIRTUAL_SHADER_LOG") == "true") mods.journal = host.shaderLog;
+    shader_mods::start(mods);
     device::configure(profile);
     device::hookProperties();
     if (!host.cpuInfo.empty() && !profileValue(profile, "prop>ro.soc.model").empty())
@@ -174,14 +188,22 @@ void start(const std::string& profile, const Host& host) {
 void startFromFile(const std::string& path, const Host& host) {
     std::ifstream input(path, std::ios::binary);
     const std::string profile((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-    Host withCpu = host;
-    // The app keeps the chosen CPU beside the profile, as cpuinfo_<package>.
+    Host withFiles = host;
+    // What the app keeps beside the profile: the chosen CPU as cpuinfo_<package>, and the shaders in
+    // shaders/<package> (core/shaders/ShaderFolder.kt).
     const size_t slash = path.rfind('/');
-    if (withCpu.cpuInfo.empty() && slash != std::string::npos) {
-        std::ifstream cpu(path.substr(0, slash + 1) + "cpuinfo_" + path.substr(slash + 1), std::ios::binary);
-        withCpu.cpuInfo.assign(std::istreambuf_iterator<char>(cpu), std::istreambuf_iterator<char>());
+    if (slash != std::string::npos) {
+        const std::string folder = path.substr(0, slash + 1), package = path.substr(slash + 1);
+        if (withFiles.cpuInfo.empty()) {
+            std::ifstream cpu(folder + "cpuinfo_" + package, std::ios::binary);
+            withFiles.cpuInfo.assign(std::istreambuf_iterator<char>(cpu), std::istreambuf_iterator<char>());
+        }
+        const std::string shaders = folder + "shaders/" + package;
+        if (withFiles.shaderCapture.empty()) withFiles.shaderCapture = shaders + "/captured";
+        if (withFiles.shaderMods.empty()) withFiles.shaderMods = shaders + "/plans/";
+        if (withFiles.shaderLog.empty()) withFiles.shaderLog = shaders + "/shaders.log";
     }
-    start(profile, withCpu);
+    start(profile, withFiles);
     setLiveConfigPath(path);
 }
 #endif

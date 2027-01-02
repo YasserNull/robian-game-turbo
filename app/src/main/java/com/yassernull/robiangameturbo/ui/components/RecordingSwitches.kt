@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.yassernull.robiangameturbo.R
+import com.yassernull.robiangameturbo.core.shaders.ShaderSettings
 
 // The game's drawing calls (engine/renderlog), read when the game starts: "true" or absent.
 internal const val RENDER_LOG_KEY = "VIRTUAL_RENDER_LOG"
@@ -20,6 +21,7 @@ private const val BLUR_LOG_KEY = "VIRTUAL_BLUR_LOG"
 internal fun recordingSwitches(values: Map<String, String>, enabled: Boolean = true, onSettingChange: (String, String) -> Unit) {
     recordingSwitch(R.string.blur_log, null, values[BLUR_LOG_KEY].toBoolean(), enabled) { onSettingChange(BLUR_LOG_KEY, it.toString()) }
     recordingSwitch(R.string.render_log, R.string.render_log_note, values[RENDER_LOG_KEY].toBoolean(), enabled) { onSettingChange(RENDER_LOG_KEY, it.toString()) }
+    recordingSwitch(R.string.shader_log, R.string.shader_log_summary, values[ShaderSettings.LOG_KEY].toBoolean(), enabled) { onSettingChange(ShaderSettings.LOG_KEY, it.toString()) }
 }
 
 // In the look of the switches beside it in Logs & debug.

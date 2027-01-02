@@ -9,6 +9,8 @@
 #   tests/device/run.sh --list                  # list the tests
 #   tests/device/run.sh --suite=renderlog       # RenderLog on the black hole scene
 #   tests/device/run.sh --suite=scenecapture        # depth and scene copied out of a Vulkan frame
+#   tests/device/run.sh --suite=shaderdump      # the shaders given to the drivers, saved in files
+#   tests/device/run.sh --suite=shadermods      # the shaders changed by a player's mods
 #   tests/device/run.sh --suite=render          # every feature on GLES 1 to 3.2, Vulkan, CPU and Android's UI
 #   tests/device/run.sh --suite=injection       # the engine's hooks are found by a program that looks for them
 #   tests/device/run.sh --build-only | --clean | --help
@@ -37,7 +39,7 @@ for arg in "$@"; do
         --compare) compare=1 ;;
         --suite=*) suite="${arg#--suite=}" ;;
         -h|--help)
-            sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
             help=1
             pass+=("--help")
             ;;
@@ -73,9 +75,11 @@ case "$suite" in
     framegen) bin="$build/framegen/framegen_device_test" ;;
     renderlog) bin="$build/renderlog/renderlog_device_test" ;;
     scenecapture) bin="$build/scenecapture/scenecapture_device_test" ;;
+    shaderdump) bin="$build/shaderdump/shaderdump_device_test" ;;
+    shadermods) bin="$build/shadermods/shadermods_device_test" ;;
     render) exec "$here/render/run.sh" "$build" "${pass[@]+"${pass[@]}"}" ;;
     injection) exec "$here/injection/run.sh" "$build" ;;
-    *) die "unknown suite $suite (framegen, renderlog, scenecapture, render, injection)" ;;
+    *) die "unknown suite $suite (framegen, renderlog, scenecapture, shaderdump, shadermods, render, injection)" ;;
 esac
 pacing="$build/framegen/framegen_pacing_test"
 [ -x "$bin" ] || die "$bin was not built"

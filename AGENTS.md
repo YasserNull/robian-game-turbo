@@ -119,6 +119,19 @@ Version catalog at `gradle/libs.versions.toml` — always add new deps there.
   `VIRTUAL_FPS_REPORT` (set while the menu is open) is on.
 - The log and injection switches, the trace rules included, are each game's own (`HookSwitch`, `files/config/switches/<package>/`),
   in its settings and the in-game menu only: never in the app settings.
+- `engine/shaderdump` saves every shader a game gives the driver in a private folder while `VIRTUAL_SHADER_CAPTURE` is on;
+  the app exports it as a zip. It is called from RenderLog's wrappers; a new function that carries shaders goes into
+  `SHADERS` in `tools/render_log/generate.py`.
+- `engine/shadermods` changes a game's shaders as the player's mods say, in the same wrappers (`MODS` there). The app
+  makes one file of each mod for it (`core/shaders/ShaderPlan.kt`); the two must agree on the format, which the tests of
+  both check on `tests/device/shadermods/example`.
+- A mod's own full-screen passes and textures are `engine/shadermods/passes.cpp`, called from `take` in `scene.cpp` (before the
+  interface) and from the swap in `engine/screen/egl.cpp`.
+- The Shaders section (`ui/components/ShaderModsSettings.kt`) is one for a game's settings and the in-game menu, behind
+  `ShaderModsHost`. A mod is data from strangers: `ShaderPackage` takes only what it knows and refuses native and compiled
+  code, sources outside GitHub and GitLab, and mods of other games. What an author may write is in `docs/shader-mods.md`.
+- Only an activity gets a file from the phone's picker, and the menu has none: `PickFileActivity`, one in the app and one in
+  `tools/apk_patch/java` for a patched game. The work itself is in `ShaderJobs`, which goes on when the menu closes.
 - `CpuTuning` changes the CPU with root while a game runs and puts the phone's own settings back after it.
 - Screen recorder: `engine/recorder/` (see its README) and `core/recorder/`. The app always records the whole screen
   through Android's screen capture; in a game of the virtual environment or the module the engine records what the

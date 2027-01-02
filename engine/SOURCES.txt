@@ -55,6 +55,7 @@ msaa_vulkan.cpp
 texture.cpp
 effects/smaa_textures.cpp
 renderlog/renderlog.cpp
+renderlog/driver.cpp
 renderlog/gles.cpp
 renderlog/egl.cpp
 renderlog/vulkan.cpp
@@ -64,3 +65,17 @@ scenecapture/scenecapture.cpp
 scenecapture/vulkan.cpp
 scenecapture/gles.cpp
 scenecapture/install.cpp
+shaderdump/shaderdump.cpp
+shaderdump/store.cpp
+shaderdump/gles.cpp
+shaderdump/vulkan.cpp
+shadermods/shadermods.cpp
+shadermods/mod.cpp
+shadermods/edit.cpp
+shadermods/gles.cpp
+shadermods/drawing.cpp
+shadermods/scene.cpp
+shadermods/passes.cpp
+shadermods/shadows.cpp
+shadermods/journal.cpp
+shadermods/vulkan.cpp

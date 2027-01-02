@@ -30,6 +30,7 @@ I picked it for the quick dash a shrimp makes when you try to catch it 🦐
 - **Texture Quality**: Texture filtering, anisotropic filtering and mipmap LOD bias.
 - **Motion Blur**: Blur along the motion between frames.
 - **Filters**: Filter profiles with Exposure, Contrast, Saturation, Vibrance, Temperature, Tint, Shadows, Highlights, Hue, Color balance and HSL for six colors.
+- **Shader Mods**: Import a mod that changes a game's shaders, with settings its author made for it, or export the game's shaders to make one. See [Shader mods](docs/shader-mods.md).
 - **Screen**: Resolution, refresh rate, DPI, game frame rate limit and low latency.
 - **HUD**: Floating counters for FPS, generated frames, frame time, CPU and device temperature, RAM and ping, with a frame rate graph, rounded corners and a background blur.
 - **Device**: The device model, CPU model, GPU name, vendor and versions the game sees.

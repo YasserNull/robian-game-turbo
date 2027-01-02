@@ -2,8 +2,11 @@
 #include "../../../engine/engine.h"
 #include "../../../engine/framegen/internal.h"
 #include "../../../engine/screen/internal.h"
+#include "../../../engine/shadermods/state.h"
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include <functional>
 #include <string>
 #include <vector>
@@ -94,6 +97,11 @@ const std::vector<Setting>& settings() {
          [] { return settings().frameBlend; },
          {{"50", .5}, {"1", .1}, {"400", 1}},
          "VIRTUAL_FRAME_BLENDING=true"},
+        // Of the mod startMod starts.
+        {"VIRTUAL_SHADER_VALUES",
+         .5,
+         [] { return robian::shader_mods::state() ? robian::shader_mods::state()->uniforms[0].value[0] : NAN; },
+         {{"mod/size 1.5", 1.5}, {"other/size 1;mod/size 0", 0}, {"mod/size 9", .5}, {"mod/size", .5}, {"x", .5}}},
         {"FILTER_RED", 1, color[0], {{"0", 0}, {"51", .2}, {"999", 1}}},
         {"FILTER_GREEN", 1, color[1], {{"0", 0}, {"-1", 0}}},
         {"FILTER_BLUE", 1, color[2], {{"0", 0}, {"255", 1}}},
@@ -158,6 +166,19 @@ const std::vector<Setting>& settings() {
     return all;
 }
 
+// A shader mod with one setting, for VIRTUAL_SHADER_VALUES.
+void startMod() {
+    const char* folder = std::getenv("TMPDIR");
+    const std::string path = std::string(folder ? folder : "/data/local/tmp") + "/config-" + std::to_string(getpid());
+    std::ofstream(path + "mod") << "robian-shader-mod 1\nid mod\nsetting size float 0.5 0 2\nuniform size u_size\n"
+                                   "gles 1 4\nvoid\nend\n";
+    robian::shader_mods::Options options;
+    options.files = path;
+    options.mods = "mod";
+    robian::shader_mods::start(options);
+    std::remove((path + "mod").c_str());
+}
+
 int failed = 0, checked = 0;
 void expect(const std::string& profile, double got, double want) {
     ++checked;
@@ -177,6 +198,7 @@ int main(int count, char** arguments) {
         return 0;
     }
     namespace engine = robian::engine;
+    startMod();
     for (const Setting& setting : settings()) {
         const std::string with = std::string(setting.with) + "\n";
         for (const Value& value : setting.values) {

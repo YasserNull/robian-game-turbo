@@ -1,0 +1,151 @@
+robian-shader-mod 1
+id warm-light
+setting warmth float 0.5 0 1
+uniform warmth u_warmth
+setting fog color c0d0ff 0 0
+uniform fog u_fog
+setting shadows toggle true 0 1
+define shadows 7
+SHADOWS
+setting samples int 4 1 16
+define samples 7
+SAMPLES
+constant samples 3
+setting tone choice soft 0 0
+choice tone soft 25
+((c) / ((c) + 0.6) * 1.6)
+choice tone none 3
+(c)
+define tone 7
+TONE(c)
+setting weather flags rain 0 0
+choice weather rain 4
+RAIN
+choice weather leaves 0
+
+choice weather snow 4
+SNOW
+uniform weather u_weather
+setting haze vector 20,300 0 500
+uniform haze u_haze
+setting wind vector 0.5,0 -1 1
+define wind 4
+WIND
+setting seed int 7 0 99999
+define seed 4
+SEED
+setting glass color ffffff80 0 0
+uniform glass u_glass
+setting season choice summer 0 0
+choice season summer 1
+0
+choice season winter 1
+1
+uniform season u_season
+gles 00c0ffee00c0ffee 119
+#version 300 es
+precision mediump float;
+uniform vec3 u_fog;
+out vec4 color;
+void main() { color = vec4(u_fog, 1.0); }
+
+patch fragment 2 2
+text 26
+uniform sampler2D diffuse;
+text 13
+void main() {
+text 13
+void main() {
+text 117
+uniform float u_warmth;
+vec3 warm(vec3 c) { return c * mix(vec3(1.0), vec3(1.2, 1.0, 0.8), u_warmth); }
+void main() {
+text 21
+gl_FragColor = color;
+text 52
+gl_FragColor = vec4(TONE(warm(color.rgb)), color.a);
+file fragment 21
+patches/20-night.glsl
+contains 26
+uniform sampler2D diffuse;
+contains 38
+vec4 $colour = texture2D(diffuse, uv);
+without 8
+shadow2D
+before-main 273
+//robian-line patches/20-night.glsl 8
+#ifndef ROBIAN_INCLUDE_ba3cfa5e1f041539
+#define ROBIAN_INCLUDE_ba3cfa5e1f041539
+//robian-line lib/edge.glsl 1
+float edge(vec2 at) {
+    return 1.0 - dot(at - 0.5, at - 0.5);
+}
+#endif
+//robian-line patches/20-night.glsl 9
+
+//robian-line
+wrap 342
+//robian-line patches/20-night.glsl 11
+#ifndef ROBIAN_INCLUDE_ba3cfa5e1f041539
+#define ROBIAN_INCLUDE_ba3cfa5e1f041539
+//robian-line lib/edge.glsl 1
+float edge(vec2 at) {
+    return 1.0 - dot(at - 0.5, at - 0.5);
+}
+#endif
+//robian-line patches/20-night.glsl 12
+void main() {
+    game_main();
+    gl_FragColor.rgb *= edge(uv);
+}
+
+//robian-line
+replace 43 49
+vec4 $colour = texture2D(diffuse, $$where);
+vec4 $colour = texture2D(diffuse, $$where, -0.5);
+texture grain 1 2 repeat linear 0 8
+low!top!
+pass 19
+passes/10-glow.glsl
+draws world glow
+size 0.25 0.25 rgba16f 0
+when weather rain snow
+code 447
+//robian-line passes/10-glow.glsl 1
+// What is bright, small and soft
+
+
+
+
+
+#ifndef ROBIAN_INCLUDE_ba3cfa5e1f041539
+#define ROBIAN_INCLUDE_ba3cfa5e1f041539
+//robian-line lib/edge.glsl 1
+float edge(vec2 at) {
+    return 1.0 - dot(at - 0.5, at - 0.5);
+}
+#endif
+//robian-line passes/10-glow.glsl 8
+uniform sampler2D robian_Picture;
+void main() {
+    robian_Color = max(texture(robian_Picture, robian_At) - 0.8, 0.0) * edge(robian_At);
+}
+
+//robian-line
+pass 18
+passes/20-add.glsl
+draws world
+size 1 1 rgba8 0
+when shadows
+code 324
+//robian-line passes/20-add.glsl 1
+
+
+uniform sampler2D robian_Picture, robian_Pass_glow, robian_Texture_grain;
+void main() {
+    robian_Color = texture(robian_Picture, robian_At) + texture(robian_Pass_glow, robian_At);
+    robian_Color.rgb += (texture(robian_Texture_grain, robian_At * 8.0).r - 0.5) * 0.02;
+}
+
+//robian-line
+end

@@ -62,6 +62,7 @@ if [ "$(cat "$logs/build.status")" = 0 ]; then
         part framegen tests/device/run.sh --suite=framegen
         part renderlog tests/device/run.sh --suite=renderlog
         part scenecapture tests/device/run.sh --suite=scenecapture
+        part shaderdump tests/device/run.sh --suite=shaderdump
     fi
 fi
 [ "$full" = 1 ] || echo "[ SKIP ] every feature on every graphics API, picture quality and speed: --full"

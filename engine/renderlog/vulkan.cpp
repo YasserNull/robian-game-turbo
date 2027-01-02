@@ -5,10 +5,20 @@
 // passes per frame. The order of a frame's passes is RenderLogVulkanMap's.
 #include "internal.h"
 #include "vulkan_map.h"
+#include "../shader_hash.h"
+#include "../shaderdump/vulkan_types.h"
+#include "../shadermods/vulkan_kept.h"
 #include <vulkan/vulkan.h>
 #include <algorithm>
 #include <string>
 #include <vector>
+
+namespace robian::shader_dump {
+#include "generated/vulkan_shader_observers.inc"
+}
+namespace robian::shader_mods {
+#include "generated/vulkan_mod_changes.inc"
+}
 
 namespace robian::render_log {
 namespace vulkan {
@@ -17,8 +27,8 @@ constexpr Api kApi = Api::Vulkan;
 }
 #include "generated/vulkan_observers.inc"
 namespace {
-void* gOriginals[512][2];
-void* gTargets[512];
+void* gOriginals[512][kSlots];
+void* gTargets[512][kExports];
 void* original(int index, int slot) { return gOriginals[index][slot]; }
 #include "generated/vulkan_calls.inc"
 static_assert(kCount <= kMaxPerApi, "raise kMaxPerApi");
@@ -113,10 +123,8 @@ void after_vkCreateFramebuffer(VkResult result, VkDevice, const VkFramebufferCre
 void after_vkCreateShaderModule(VkResult result, VkDevice, const VkShaderModuleCreateInfo* info,
                                 const VkAllocationCallbacks*, VkShaderModule* module) {
     if (result != VK_SUCCESS || !info || !module) return;
-    // FNV-1a of the SPIR-V, so the same shader can be recognised across runs.
-    uint64_t hash = 1469598103934665603ull;
-    const auto* bytes = reinterpret_cast<const unsigned char*>(info->pCode);
-    for (size_t i = 0; bytes && i < info->codeSize; ++i) hash = (hash ^ bytes[i]) * 1099511628211ull;
+    // So the same shader can be recognised across runs, and found among the files ShaderDump writes.
+    const uint64_t hash = engine::shaderHash(info->pCode, info->codeSize);
     emitf("vk shader module %llx %zu bytes spirv hash %016llx", id(*module), info->codeSize, (unsigned long long)hash);
 }
 void after_vkCreateGraphicsPipelines(VkResult result, VkDevice, VkPipelineCache, uint32_t count,

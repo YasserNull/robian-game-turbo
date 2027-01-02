@@ -16,6 +16,7 @@
 #include "../recorder/recorder.h"
 #include "../hook.h"
 #include "../renderlog/renderlog.h"
+#include "../shadermods/shadermods.h"
 #include <android/configuration.h>
 #include <android/log.h>
 #include <android/native_window.h>
@@ -541,6 +542,7 @@ template <InvalidateFramebuffer* Original>
 void invalidateFramebuffer(GLenum target, GLsizei count, const GLenum* attachments) {
     const auto original = *Original;
     if (!original) return;
+    if (!passThrough() && target != GL_READ_FRAMEBUFFER) robian::shader_mods::leavingFramebuffer();
     GLenum mapped[8];
     if (count <= 0 || count > 8 || !attachments || !redirectBound(target)) {
         original(target, count, attachments);

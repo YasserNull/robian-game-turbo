@@ -45,6 +45,7 @@ for name, raw in games.items():
     if name != "many":
         extra = [axml.Manifest(games["maps"])] if name == "plain" else []
         (out / (name + ".patched")).write_bytes(patch_apk.patch_manifest(raw, extra)[0])
+        (out / (name + ".updated")).write_bytes(patch_apk.update_manifest(raw))
         (out / (name + ".factory")).write_text(patch_apk.own_factory(axml.Manifest(raw)), "utf-8")
 """
 
@@ -125,6 +126,8 @@ class GamePatcherTest {
             assertArrayEquals(name, raw(name), BinaryManifest(raw(name)).pack())
             val splits = if (name == "plain") listOf(BinaryManifest(raw("maps"))) else emptyList()
             assertArrayEquals(name, raw("$name.patched"), GamePatcher.patchManifest(raw(name), splits))
+            assertArrayEquals(name, raw("$name.updated"), GamePatcher.updateManifest(raw(name)))
+            assertNull(name, GamePatcher.updateManifest(raw("$name.patched")))
             assertEquals(File(games, "$name.factory").readText(), GamePatcher.ownFactory(BinaryManifest(raw(name))))
         }
         assertEquals(R.string.patch_error_processes, refusal { GamePatcher.patchManifest(raw("many"), emptyList()) })

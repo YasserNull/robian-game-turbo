@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.OutputStream
 
 // The game's own copy of the text of a shared log, when the media store cannot take the file.
 private const val SHARED_TEXT_BYTES = 256 * 1024
@@ -130,23 +131,25 @@ internal fun gameLogList(files: GameFiles) {
     }
 }
 
+private fun shareLog(context: Context, files: GameFiles, log: GameLog) = shareLogText(context, "${log.startedAt}.log") { files.copyLog(log, it) }
+
 /**
- * Shares [log] through the share sheet. In the app, the log is copied into its
+ * Shares what [write] gives through the share sheet. In the app, it is copied into its
  * cache and shared through its file provider; a patched game has no provider,
  * so there its last part goes as text. Nothing is written to shared storage.
  */
-private fun shareLog(context: Context, files: GameFiles, log: GameLog) {
+internal fun shareLogText(context: Context, name: String, write: (OutputStream) -> Unit) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching {
         val authority = "${context.packageName}.diagnostics"
         if (context.packageManager.resolveContentProvider(authority, 0) != null) {
             val folder = File(context.cacheDir, "diagnostics").apply { mkdirs() }
-            val copy = File(folder, "${log.startedAt}.log")
-            copy.outputStream().use { out -> files.copyLog(log, out) }
+            val copy = File(folder, name)
+            copy.outputStream().use(write)
             val uri = FileProvider.getUriForFile(context, authority, copy)
             send.putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } else {
-            val bytes = ByteArrayOutputStream().also { files.copyLog(log, it) }.toByteArray()
+            val bytes = ByteArrayOutputStream().also(write).toByteArray()
             val text = String(bytes, (bytes.size - SHARED_TEXT_BYTES).coerceAtLeast(0), bytes.size.coerceAtMost(SHARED_TEXT_BYTES))
             send.putExtra(Intent.EXTRA_TEXT, text)
         }

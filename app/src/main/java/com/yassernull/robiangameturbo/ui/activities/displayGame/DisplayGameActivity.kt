@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.hardware.display.DisplayManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -48,6 +49,7 @@ import com.yassernull.robiangameturbo.screen.TouchSensitivity
 import com.yassernull.robiangameturbo.services.GameDisplayCodes
 import com.yassernull.robiangameturbo.services.overlay.FloatingControls
 import com.yassernull.robiangameturbo.services.overlay.FloatingControlsOwner
+import com.yassernull.robiangameturbo.ui.activities.pickFile.PickFileActivity
 import top.niunaijun.blackbox.core.NativeCore
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -253,6 +255,8 @@ class DisplayGameActivity : ComponentActivity(), SurfaceHolder.Callback {
 
         // Nothing runs inside the game, so it has no switches or logs of its own.
         override fun gameFiles(): GameFiles? = null
+
+        override fun pickFile(picker: Intent, done: (Uri?) -> Unit) = PickFileActivity.pick(this@DisplayGameActivity, picker, done)
 
         override fun failed() = hideMenu()
     }

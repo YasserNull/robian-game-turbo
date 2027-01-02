@@ -1,6 +1,7 @@
 // What every Vulkan effect pass uses: images, layouts, copies, samplers, pipelines, descriptors and the submit of a
 // pass.
 #include "vulkan_internal.h"
+#include "../renderlog/renderlog.h"
 
 namespace virtual_blur {
 namespace vulkan_effects {
@@ -221,6 +222,8 @@ bool createSampler(const Device& device, VkFilter filter, VkSampler& out) {
 }
 bool computePipeline(const Device& device, VkPipelineLayout layout, const uint32_t* code, size_t bytes,
                      VkPipeline& out) {
+    // The engine's own shader, made inside the game's calls (vkCreateSwapchainKHR, a present).
+    robian::render_log::Mute logMute;
     auto& a = device.api;
     auto d = device.handle;
     VkShaderModule module = VK_NULL_HANDLE;

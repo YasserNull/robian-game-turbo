@@ -27,5 +27,8 @@ void publishFps(int nativeFps, int generatedFps, int displayedFps, int frameTent
 void watchLiveProfile(void (*apply)(const std::string& text));
 // The picture of the game for the app's menu, in the game's data directory (GamePicture.java).
 constexpr char pictureName[] = ".robian_picture";
+// A shader mod's file in the game's data directory: this and the mod's id. The companion writes it before the
+// game's engine starts and takes it away after the game.
+constexpr char shaderModFile[] = ".robian_shader.";
 void settingsCompanion(int socket);
 }  // namespace game_module

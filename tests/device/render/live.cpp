@@ -3,6 +3,7 @@
 #include "live.h"
 #include "render.h"
 #include "../../../engine/engine.h"
+#include "../../../engine/shadermods/shadermods.h"
 #include <time.h>
 #include <unistd.h>
 #include <algorithm>
@@ -39,6 +40,7 @@ struct Case {
     std::string name;
     bool reduced = false;  // SCREEN_RESOLUTION is a quarter of the display
     std::vector<Phase> phases;
+    bool shaderMod = false;  // with the mod of startShaderMod, which changes GLES games only
 };
 
 const std::vector<Case>& cases() {
@@ -97,9 +99,31 @@ const std::vector<Case>& cases() {
                          {"25", "GAME_FPS=25", Made::No, false, false, true, 25},
                          {"no cap again", ""},
                          {"20", "GAME_FPS=20", Made::No, false, false, true, 20}}});
+        list.push_back({"live-shader-mod",
+                        false,
+                        {{"its default", ""},
+                         {"no red", "VIRTUAL_SHADER_VALUES=live/red 0", Made::No, false, false, true, 0, noRed},
+                         {"its default again", ""}},
+                        true});
         return list;
     }();
     return all;
+}
+
+// A mod with a slider for the red of what glesGame draws. Before the hooks, as in a game's start.
+void startShaderMod(const std::string& path) {
+    const std::string texts[] = {"=vec4(c,1.);", "void main(){", "uniform float u_red;\nvoid main(){", "=vec4(c,1.);",
+                                 "=vec4(c*vec3(u_red,1.,1.),1.);"};
+    std::ofstream file(path + "live");
+    file << "robian-shader-mod 1\nid live\nsetting red float 1 0 1\nuniform red u_red\npatch fragment 1 2\n";
+    for (const std::string& text : texts) file << "text " << text.size() << "\n" << text << "\n";
+    file << "end\n";
+    file.close();
+    robian::shader_mods::Options options;
+    options.files = path;
+    options.mods = "live";
+    robian::shader_mods::start(options);
+    std::remove((path + "live").c_str());
 }
 
 double seconds() {
@@ -145,6 +169,7 @@ int runLive(const std::string& draw, const std::string& name) {
     namespace engine = robian::engine;
     const std::string first = lines(found->phases[0].profile);
     save(found->phases[0].profile);
+    if (found->shaderMod) startShaderMod(path + ".mod-");
     if (!engine::loadGraphicsLibraries()) bad.push_back("no graphics libraries");
     engine::applyLaunchText(first);
     engine::setDisplayMaxRefreshRate(120.f);
@@ -173,7 +198,8 @@ int runLive(const std::string& draw, const std::string& name) {
     };
     for (const Phase& phase : found->phases) {
         save(phase.profile);
-        const bool recolored = screen.expected != phase.expected;
+        const auto expected = found->shaderMod && vulkan ? nullptr : phase.expected;
+        const bool recolored = screen.expected != expected;
         const Screen::Report old = screen.report();
         play(phase, kSettle);
         if (good && (phase.reopen || (vulkan && phase.reopenVulkan))) {
@@ -182,7 +208,7 @@ int runLive(const std::string& draw, const std::string& name) {
             good = start();
             play(phase, kSettle);
         }
-        screen.expected = phase.expected;
+        screen.expected = expected;
         // The last frames of the old color may still be on their way.
         if (recolored) play(phase, .2);
         const Screen::Report from = screen.report();

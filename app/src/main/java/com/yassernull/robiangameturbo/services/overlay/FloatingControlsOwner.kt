@@ -2,6 +2,8 @@
 package com.yassernull.robiangameturbo.services.overlay
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.IBinder
 import android.view.View
 import com.yassernull.robiangameturbo.core.files.GameFiles
@@ -36,6 +38,9 @@ internal interface FloatingControlsOwner {
 
     /** The game's switches and logs (a patched or module game), null in the virtual environment. */
     fun gameFiles(): GameFiles?
+
+    /** Opens a file picker over the game; [done] gets the file, or null when the phone has none. */
+    fun pickFile(picker: Intent, done: (Uri?) -> Unit)
 
     /** The icon could not be shown. */
     fun failed()

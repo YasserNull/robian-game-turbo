@@ -7,11 +7,13 @@ import android.app.Activity
 import android.app.Dialog
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -685,6 +687,17 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             } else {
                 panelWindow.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
             }
+        }
+
+        // The menu stands over every other window: it would cover the picker.
+        override fun pickFile(picker: Intent, done: (Uri?) -> Unit) {
+            dismissPanel()
+            runCatching { owner.pickFile(picker, done) }.onFailure { android.util.Log.e(TAG, "Could not open the file picker", it) }
+        }
+
+        override fun openPage(page: Uri) {
+            dismissPanel()
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { android.util.Log.w(TAG, "Could not open $page", it) }
         }
 
         override fun close() = dismissPanel()

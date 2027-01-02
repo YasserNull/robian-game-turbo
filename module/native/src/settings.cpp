@@ -6,6 +6,7 @@
 #include <sys/types.h>
 #include "zygisk.hpp"
 #include "log.h"
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <cstdio>
@@ -27,6 +28,7 @@
 #include <sys/xattr.h>
 #include <type_traits>
 #include <utility>
+#include <vector>
 #include <unistd.h>
 
 namespace game_module {
@@ -55,7 +57,6 @@ struct FpsMessage {
 };
 static_assert(std::is_trivially_copyable<Reply>::value && sizeof(Reply) <= 4096);
 static_assert(std::is_trivially_copyable<FpsMessage>::value);
-constexpr uint32_t maxProfileBytes = 8192;
 int fpsSocket = -1;
 bool fpsViaFile = false;
 uint32_t currentUser = 0;
@@ -107,6 +108,16 @@ void timeout(int socket) {
 std::string profileDirectory(const Request& request) {
     std::string directory = request.user == 0 ? "/data/data/" : "/data/user/" + std::to_string(request.user) + "/";
     return directory + "com.yassernull.robiangameturbo/files/config/";
+}
+// The line of |key| in the app's profile as it is written there.
+std::string profileLine(const std::string& profile, const std::string& key) {
+    for (size_t line = 0; line < profile.size();) {
+        const size_t end = std::min(profile.find('\n', line), profile.size());
+        if (profile.compare(line, key.size() + 1, key + "=") == 0)
+            return profile.substr(line + key.size() + 1, end - line - key.size() - 1);
+        line = end + 1;
+    }
+    return {};
 }
 bool profileSetsSocModel(const std::string& profile) {
     static constexpr char key[] = "prop>ro.soc.model=";
@@ -168,21 +179,46 @@ Reply readProfile(const Request& request, std::string& cpuContent, std::string& 
 }
 // Writes a small file into the app's config directory. The companion is root,
 // so the file is handed to the app's user and SELinux label.
-void writeAppFile(const std::string& directory, const std::string& name, const char* text, size_t length) {
+bool writeAppFile(const std::string& directory, const std::string& name, const char* text, size_t length) {
     const std::string path = directory + name, temporary = path + ".tmp";
     int file = open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (file < 0) return;
-    struct stat info{};
+    if (file < 0) return false;
+    struct stat info {};
     char label[256];
     ssize_t labelBytes = getxattr(directory.c_str(), "security.selinux", label, sizeof(label));
-    bool ok = write(file, text, length) == ssize_t(length);
+    size_t written = 0;
+    for (ssize_t n; written < length; written += size_t(n))
+        if ((n = write(file, text + written, length - written)) <= 0) break;
+    bool ok = written == length;
     if (ok && stat(directory.c_str(), &info) == 0) ok = fchown(file, info.st_uid, info.st_gid) == 0;
     if (ok && labelBytes > 0) fsetxattr(file, "security.selinux", label, size_t(labelBytes), 0);
     close(file);
-    if (ok)
-        rename(temporary.c_str(), path.c_str());
-    else
-        unlink(temporary.c_str());
+    if (ok && rename(temporary.c_str(), path.c_str()) == 0) return true;
+    const int error = errno;
+    unlink(temporary.c_str());
+    errno = error;
+    return false;
+}
+// The content of a file no larger than |most|.
+bool readWhole(const std::string& path, size_t most, std::string& content) {
+    const int file = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (file < 0) return false;
+    struct stat info {};
+    bool ok = fstat(file, &info) == 0;
+    if (ok && (!S_ISREG(info.st_mode) || size_t(info.st_size) > most)) {
+        errno = EFBIG;
+        ok = false;
+    }
+    if (ok) content.resize(size_t(info.st_size));
+    for (size_t done = 0; ok && done < content.size();) {
+        const ssize_t n = read(file, &content[done], content.size() - done);
+        ok = n > 0;
+        if (ok) done += size_t(n);
+    }
+    const int error = errno;
+    close(file);
+    errno = error;
+    return ok;
 }
 // <profile>.fps.<pid>, read by the app's floating counter.
 void writeFps(const std::string& directory, const std::string& package, const FpsMessage& message) {
@@ -244,6 +280,38 @@ std::string gameDataDirectory(uint32_t user, const std::string& package) {
     return "/data/user/" + std::to_string(user) + "/" + package + "/";
 }
 constexpr char liveProfileName[] = ".robian_profile";
+// The files of the turned-on shader mods, which the game cannot read in the app's folder either: the
+// engine reads them there as it starts (Host::shaderMods in engine_host.cpp).
+constexpr size_t maxShaderModBytes = 64 * 1024 * 1024;
+std::vector<std::string> giveShaderMods(const Request& request, const std::string& profile) {
+    std::vector<std::string> given;
+    const std::string from = profileDirectory(request) + "shaders/" + request.package + "/plans/";
+    const std::string to = gameDataDirectory(request.user, request.package);
+    const std::string mods = profileLine(profile, "VIRTUAL_SHADER_MODS");
+    for (size_t at = 0; at < mods.size();) {
+        const size_t end = std::min(mods.find(';', at), mods.size());
+        const std::string id = mods.substr(at, end - at);
+        at = end + 1;
+        // It becomes a file's name in two places.
+        if (id.empty() || id.size() > 64 || id[0] == '.' ||
+            id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789._-") != std::string::npos)
+            continue;
+        std::string content;
+        if (!readWhole(from + id, maxShaderModBytes, content)) {
+            MODULE_WARN("[Shaders] %s: cannot read %s%s errno=%d (%s)", request.package, from.c_str(), id.c_str(),
+                        errno, std::strerror(errno));
+            continue;
+        }
+        const std::string name = shaderModFile + id;
+        if (!writeAppFile(to, name, content.data(), content.size())) {
+            MODULE_WARN("[Shaders] %s: cannot write %s%s errno=%d (%s)", request.package, to.c_str(), name.c_str(),
+                        errno, std::strerror(errno));
+            continue;
+        }
+        given.push_back(to + name);
+    }
+    return given;
+}
 // The picture of the game the app's menu asks for: the request goes to the game's data
 // directory, the answer back (GamePicture.java).
 constexpr size_t maxPictureBytes = 256 * 1024;
@@ -251,7 +319,7 @@ bool moveSmallFile(const std::string& from, const std::string& toDirectory, cons
     // The game's file is not trusted: no links, a regular file, no more than a picture takes.
     int file = open(from.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (file < 0) return false;
-    struct stat info{};
+    struct stat info {};
     std::string content;
     if (fstat(file, &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0 &&
         size_t(info.st_size) <= maxPictureBytes) {
@@ -289,7 +357,7 @@ struct FileStamp {
     bool operator!=(const FileStamp& other) const { return !(*this == other); }
 };
 bool stampOf(const std::string& path, FileStamp& stamp) {
-    struct stat info{};
+    struct stat info {};
     if (stat(path.c_str(), &info) != 0 || !S_ISREG(info.st_mode)) return false;
     stamp = {int64_t(info.st_mtim.tv_sec), int64_t(info.st_mtim.tv_nsec), int64_t(info.st_size), int64_t(info.st_ino)};
     return true;
@@ -349,7 +417,7 @@ void servePublisher(int socket, const Request& request) {
         FileStamp changed;
         if (gamePid && watching && stampOf(profilePath, changed) && changed != profileStamp && settled(changed)) {
             std::string text;
-            if (readProperties(profilePath, text) && !text.empty() && text.size() <= maxProfileBytes) {
+            if (readProperties(profilePath, text) && !text.empty() && text.size() <= kMaxProfileBytes) {
                 writeAppFile(gameDirectory, liveProfileName, text.data(), text.size());
                 MODULE_INFO("[Settings] live update for %s pid=%u bytes=%zu", package.c_str(), gamePid, text.size());
             }
@@ -393,6 +461,16 @@ void servePublisher(int socket, const Request& request) {
         unlink((gameDirectory + liveProfileName).c_str());
     }
 }
+// The answer, then the frame counters and live settings for as long as the game runs.
+void serveReply(int socket, const Request& request, const Reply& reply, const std::string& cpuContent,
+                const std::string& overrideContent, const std::string& profile) {
+    if (!sendAll(socket, &reply, sizeof(reply), "companion reply")) return;
+    if (reply.cpuInfoBytes && !sendAll(socket, cpuContent.data(), cpuContent.size(), "companion cpuinfo")) return;
+    if (reply.overrideBytes && !sendAll(socket, overrideContent.data(), overrideContent.size(), "companion overrides"))
+        return;
+    if (reply.profileBytes && !sendAll(socket, profile.data(), profile.size(), "companion profile")) return;
+    if (reply.keepOpen) servePublisher(socket, request);
+}
 }  // namespace
 const Settings& settings() { return current; }
 const std::string& profileText() { return currentProfile; }
@@ -415,12 +493,11 @@ void settingsCompanion(int socket) {
     Reply reply = readProfile(request, cpuContent, overrideContent, profile);
     // A live update left by an earlier run must not be applied to this one.
     if (reply.configured) unlink((gameDataDirectory(request.user, request.package) + liveProfileName).c_str());
-    if (!sendAll(socket, &reply, sizeof(reply), "companion reply")) return;
-    if (reply.cpuInfoBytes && !sendAll(socket, cpuContent.data(), cpuContent.size(), "companion cpuinfo")) return;
-    if (reply.overrideBytes && !sendAll(socket, overrideContent.data(), overrideContent.size(), "companion overrides"))
-        return;
-    if (reply.profileBytes && !sendAll(socket, profile.data(), profile.size(), "companion profile")) return;
-    if (reply.keepOpen) servePublisher(socket, request);
+    // The game waits for the reply, so the files are there when its engine starts.
+    const std::vector<std::string> shaderMods =
+        reply.configured ? giveShaderMods(request, profile) : std::vector<std::string>();
+    serveReply(socket, request, reply, cpuContent, overrideContent, profile);
+    for (const std::string& file : shaderMods) unlink(file.c_str());
 }
 void publishFps(int nativeFps, int generatedFps, int displayedFps, int frameTenths) {
     std::lock_guard<std::mutex> lock(fpsMutex);
@@ -476,12 +553,12 @@ void watchLiveProfile(void (*apply)(const std::string& text)) {
             if (file >= 0) {
                 char buffer[4096];
                 ssize_t n;
-                while ((n = read(file, buffer, sizeof(buffer))) > 0 && text.size() <= maxProfileBytes)
+                while ((n = read(file, buffer, sizeof(buffer))) > 0 && text.size() <= kMaxProfileBytes)
                     text.append(buffer, size_t(n));
                 close(file);
             }
             last = now;
-            if (text.empty() || text.size() > maxProfileBytes) continue;
+            if (text.empty() || text.size() > kMaxProfileBytes) continue;
             apply(text);
             MODULE_INFO("[Settings] live update applied bytes=%zu", text.size());
         }
@@ -518,14 +595,11 @@ bool loadSettings(zygisk::Api* api, const char* package, uint32_t uid) {
         if (valid)
             valid = receive(socket, reinterpret_cast<char*>(&reply) + sizeof(uint32_t) * 2,
                             sizeof(reply) - sizeof(uint32_t) * 2, "app reply body");
-        if (valid &&
-            (reply.keepOpen > 1 || reply.cpuInfoReady > 1 || reply.cpuInfoBytes > cpu::maxContentBytes ||
-             reply.profileBytes > maxProfileBytes ||
-             (reply.profileBytes && reply.configured != 1) ||
-             reply.overrideBytes > robian::device::maxWireBytes ||
-             (reply.overrideBytes && reply.configured != 1) ||
-             (!reply.cpuInfoReady && reply.cpuInfoBytes) ||
-             (reply.cpuInfoReady && (reply.configured != 1 || reply.value.cpuFile != 1)))) {
+        if (valid && (reply.keepOpen > 1 || reply.cpuInfoReady > 1 || reply.cpuInfoBytes > cpu::maxContentBytes ||
+                      reply.profileBytes > kMaxProfileBytes || (reply.profileBytes && reply.configured != 1) ||
+                      reply.overrideBytes > robian::device::maxWireBytes ||
+                      (reply.overrideBytes && reply.configured != 1) || (!reply.cpuInfoReady && reply.cpuInfoBytes) ||
+                      (reply.cpuInfoReady && (reply.configured != 1 || reply.value.cpuFile != 1)))) {
             MODULE_WARN("[SettingsIPC] invalid payload cpuReady=%u cpuBytes=%u overrideBytes=%u profileBytes=%u",
                         reply.cpuInfoReady, reply.cpuInfoBytes, reply.overrideBytes, reply.profileBytes);
             valid = false;
@@ -575,10 +649,8 @@ bool loadSettings(zygisk::Api* api, const char* package, uint32_t uid) {
     currentProfile = std::move(profile);
     cpu::setContent(std::move(cpuContent), reply.cpuInfoReady == 1);
     robian::device::setConfig(std::move(rules));
-    MODULE_INFO(
-        "[Settings] package=%s cpuinfo=%s profileBytes=%zu",
-        packageName(), current.cpuFile ? "app" : "original",
-        currentProfile.size());
+    MODULE_INFO("[Settings] package=%s cpuinfo=%s profileBytes=%zu", packageName(),
+                current.cpuFile ? "app" : "original", currentProfile.size());
     if (!robian::device::config().empty())
         MODULE_INFO(
             "[Overrides] loaded prop=%zu system=%zu global=%zu secure=%zu",

@@ -38,6 +38,8 @@ BUILT = "assets/robian/built"
 MENU = "assets/robian/menu.gz"
 MENU_SERVICE = "robian.embed.MenuService"
 MENU_PROCESS = ":robian_menu"
+PICK_FILE = "robian.embed.PickFileActivity"
+INVISIBLE = axml.Reference(0x01030010)  # @android:style/Theme.Translucent.NoTitleBar
 FACTORY = "robian.embed.Components"
 OVERLAY = "android.permission.SYSTEM_ALERT_WINDOW"
 APP = "com.yassernull.robiangameturbo"  # the app's package, which a game's menu reads settings shared by all games from
@@ -199,6 +201,22 @@ def ask_for_app(manifest: axml.Manifest, app: str) -> bool:
     return True
 
 
+def add_file_picker(manifest: axml.Manifest) -> bool:
+    """The activity that opens the phone's file picker for the menu. False when the manifest has it already."""
+    if any(path == APPLICATION + "/activity" and manifest.value(position, "name") == PICK_FILE for position, path in manifest.elements()):
+        return False
+    manifest.add_element(manifest.first(APPLICATION), "activity", {"name": PICK_FILE, "exported": False, "process": MENU_PROCESS, "theme": INVISIBLE})
+    return True
+
+
+def update_manifest(raw: bytes, app: str = APP) -> bytes | None:
+    """The manifest of a game patched before, with what a new engine needs besides; None if it has that already."""
+    manifest = axml.Manifest(raw)
+    picker = add_file_picker(manifest)
+    asked = ask_for_app(manifest, app)
+    return manifest.pack() if picker or asked else None
+
+
 def patch_manifest(raw: bytes, splits: list[axml.Manifest] = (), app: str = APP) -> tuple[bytes, list[str]]:
     manifest = axml.Manifest(raw)
     package = manifest.value(manifest.first("manifest"), "package")
@@ -212,6 +230,7 @@ def patch_manifest(raw: bytes, splits: list[axml.Manifest] = (), app: str = APP)
             attributes["process"] = process
         manifest.add_element(manifest.first(APPLICATION), "provider", attributes)
     manifest.add_element(manifest.first(APPLICATION), "service", {"name": MENU_SERVICE, "exported": False, "process": MENU_PROCESS})
+    add_file_picker(manifest)
     manifest.set_text(manifest.first(APPLICATION), "appComponentFactory", FACTORY)
     asked = [manifest.value(position, "name") for position, path in manifest.elements() if path == "manifest/uses-permission"]
     if OVERLAY not in asked:
@@ -330,8 +349,8 @@ def app_menu(given: Path | None, tools: Tools) -> tuple[bytes, str]:
 
 
 def add_engine(found: list[tuple[Part, list[Part]]], tools: Tools, work: Path, packed: bytes, app: str, replace_engine: bool = False) -> None:
-    """Fills in the files each part gets. A game patched before, with replace_engine, keeps its manifest and gets the
-    new engine in the place of the old one."""
+    """Fills in the files each part gets. A game patched before, with replace_engine, keeps its manifest, but for
+    what that lacks, and gets the new engine in the place of the old one."""
     earlier = {}
     for base, splits in found:
         names = [name for part in (base, *splits) for name in part.names]
@@ -361,9 +380,9 @@ def engine_files(base: Part, splits: list[Part], dex: bytes, packed: bytes, earl
         name, factory = earlier
         print(f"Game: {package}, {abis}, replacing its engine in {name}")
         base.files.update({name: dex, MENU: packed, BUILT: built(factory, packed)})
-        kept = axml.Manifest(base.raw)
-        if ask_for_app(kept, app):
-            base.files["AndroidManifest.xml"] = kept.pack()
+        updated = update_manifest(base.raw, app)
+        if updated:
+            base.files["AndroidManifest.xml"] = updated
         return
     patched, processes = patch_manifest(base.raw, [part.manifest for part in splits], app)
     print(f"Game: {package}, {abis}, processes: {', '.join(p or 'main' for p in processes)}" + (f", {len(splits)} splits" if splits else ""))

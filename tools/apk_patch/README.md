@@ -62,10 +62,11 @@ sources each run.
 - `AndroidManifest.xml`: one provider for each process the game has activities
   in. Android creates it before the game's code, so the engine hooks the
   graphics calls before the first frame. The compiled file is edited directly.
-  It also gets the menu's service, `SYSTEM_ALERT_WINDOW`, a component factory
-  that hands everything to the game's own one, if it has one, and the app in its
-  `<queries>`, so the menu can reach it on Android 11 and later (also with
-  `--replace-engine`).
+  It also gets the menu's service, an activity without a window of its own that opens
+  the phone's file picker for the menu's Shaders section, `SYSTEM_ALERT_WINDOW`, a
+  component factory that hands everything to the game's own one, if it has one, and the
+  app in its `<queries>`, so the menu can reach it on Android 11 and later. With
+  `--replace-engine` it gets only what it lacks of these.
 - A DEX file (`java/`), the library for the ABIs the game has, and the menu
   (`assets/robian/menu.gz`), which is unpacked on the first start (about 50 MB).
 - Everything else stays at its byte offset. The old signature goes.

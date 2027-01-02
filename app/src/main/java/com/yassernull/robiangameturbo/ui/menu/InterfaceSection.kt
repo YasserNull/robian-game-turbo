@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
@@ -23,8 +22,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.yassernull.robiangameturbo.R
-import com.yassernull.robiangameturbo.ui.components.ColorWheelView
 import com.yassernull.robiangameturbo.ui.components.choiceRow
+import com.yassernull.robiangameturbo.ui.components.colorPicker
 import com.yassernull.robiangameturbo.ui.components.settingNote
 import com.yassernull.robiangameturbo.ui.components.stepSlider
 import com.yassernull.robiangameturbo.ui.theme.ThemeSetting
@@ -102,36 +101,13 @@ internal fun heading(title: Int) = Text(
 
 private fun colorDialog(title: String, style: MenuStyle): MenuDialog {
     val chosen = mutableIntStateOf(if (style.primary != 0) style.primary else Color.rgb(103, 80, 164))
-    fun brightness(color: Int) = FloatArray(3).also { Color.colorToHSV(color, it) }[2]
     return MenuDialog(
         title = title,
         confirm = R.string.action_ok,
         onConfirm = { style.choosePrimary(chosen.intValue) },
         neutral = R.string.action_reset to { style.choosePrimary(0) },
     ) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            AndroidView(
-                factory = { context -> ColorWheelView(context, chosen.intValue, brightness(chosen.intValue)) { chosen.intValue = it } },
-                update = {
-                    it.setColor(chosen.intValue)
-                    it.setBrightness(brightness(chosen.intValue))
-                },
-                modifier = Modifier.size(170.dp),
-            )
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(28.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color(chosen.intValue)))
-                // Never fully black: its hue would be lost.
-                Slider(
-                    value = brightness(chosen.intValue),
-                    onValueChange = { value ->
-                        val hsv = FloatArray(3).also { Color.colorToHSV(chosen.intValue, it) }
-                        chosen.intValue = Color.HSVToColor(floatArrayOf(hsv[0], hsv[1], value))
-                    },
-                    valueRange = .1f..1f,
-                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                )
-                Text(String.format(java.util.Locale.ROOT, "#%06X", chosen.intValue and 0xFFFFFF), style = MaterialTheme.typography.labelLarge)
-            }
-        }
+        // Never fully black: its hue would be lost.
+        colorPicker(chosen.intValue) { chosen.intValue = it }
     }
 }

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.StayCurrentLandscape
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Texture
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.HorizontalDivider
@@ -59,6 +60,7 @@ internal enum class GameSettingsSection(val title: Int, val icon: ImageVector) {
     FRAMES(R.string.menu_frames, Icons.Default.Animation),
     GRAPHICS(R.string.section_graphics, Icons.Default.ViewInAr),
     FILTERS(R.string.section_filters, Icons.Default.Palette),
+    SHADERS(R.string.section_shaders, Icons.Default.Texture),
     SCREEN(R.string.section_screen, Icons.Default.StayCurrentLandscape),
     HUD(R.string.section_hud, Icons.Default.Speed),
     TOUCH(R.string.section_touch, Icons.Default.TouchApp),

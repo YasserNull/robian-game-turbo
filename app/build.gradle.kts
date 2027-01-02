@@ -78,6 +78,8 @@ dependencies {
     implementation(libs.apksig)
 
     testImplementation(libs.junit)
+    // Android's own org.json is only a stub in unit tests.
+    testImplementation(libs.json)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

@@ -12,6 +12,8 @@ private const val MOST_PROCESSES = 16 // the main one and the classes of Process
 private const val FACTORY = "robian.embed.Components"
 private const val MENU_SERVICE = "robian.embed.MenuService"
 private const val MENU_PROCESS = ":robian_menu"
+private const val PICK_FILE = "robian.embed.PickFileActivity"
+private val INVISIBLE = Reference(0x01030010) // @android:style/Theme.Translucent.NoTitleBar
 private const val OVERLAY = "android.permission.SYSTEM_ALERT_WINDOW"
 
 // The app's package, which a game's menu reads settings shared by all games from.
@@ -93,8 +95,8 @@ internal class GamePatcher(private val parts: PatchParts, private val work: File
             inspect(set.all.flatMap { it.names }, set.base.manifest, set.splits.isNotEmpty(), replaceEngine)
             libraryPlaces(set)
         }
-        // A game patched before keeps its manifest, which has the engine already, and gets the new
-        // engine in the place of the old one; its manifest changes only to let the menu see the app.
+        // A game patched before keeps its manifest, which has the engine already, but for
+        // what it lacks, and gets the new engine in the place of the old one.
         val earlier = sets.associateWith { set -> if (set.all.any { part -> part.names.any { it.substringAfterLast('/') == LIBRARY } }) EarlierEngine.of(set.base) else null }
         val menu = File(work, "menu.gz")
         val version = MenuPack.pack(parts.app, menu, alive)
@@ -108,8 +110,7 @@ internal class GamePatcher(private val parts: PatchParts, private val work: File
                 set.base.files[free] = dex
             } else {
                 set.base.files[old.dex] = dex
-                val kept = BinaryManifest(set.base.raw)
-                if (askForApp(kept, parts.appPackage)) set.base.files["AndroidManifest.xml"] = Payload.of(kept.pack())
+                updateManifest(set.base.raw, parts.appPackage)?.let { set.base.files["AndroidManifest.xml"] = Payload.of(it) }
             }
             set.base.files["assets/robian/menu.gz"] = packed
             // The game's own component factory, which the engine's passes on to: the
@@ -198,6 +199,21 @@ internal class GamePatcher(private val parts: PatchParts, private val work: File
             return true
         }
 
+        /** The activity that opens the phone's file picker for the menu. False when the manifest has it already. */
+        private fun addFilePicker(manifest: BinaryManifest): Boolean {
+            if (manifest.all("$APPLICATION/activity").any { manifest.value(it, "name") == PICK_FILE }) return false
+            manifest.addElement(manifest.first(APPLICATION)!!, "activity", mapOf("name" to PICK_FILE, "exported" to false, "process" to MENU_PROCESS, "theme" to INVISIBLE))
+            return true
+        }
+
+        /** The manifest of a game patched before, with what a new engine needs besides; null if it has that already. */
+        fun updateManifest(raw: ByteArray, app: String = APP): ByteArray? {
+            val manifest = BinaryManifest(raw)
+            val picker = addFilePicker(manifest)
+            val asked = askForApp(manifest, app)
+            return if (picker || asked) manifest.pack() else null
+        }
+
         fun patchManifest(raw: ByteArray, splits: List<BinaryManifest>, app: String = APP): ByteArray {
             val manifest = BinaryManifest(raw)
             val packageName = manifest.textOf(manifest.first("manifest")!!, "package")
@@ -214,6 +230,7 @@ internal class GamePatcher(private val parts: PatchParts, private val work: File
                 manifest.addElement(manifest.first(APPLICATION)!!, "provider", attributes)
             }
             manifest.addElement(manifest.first(APPLICATION)!!, "service", mapOf("name" to MENU_SERVICE, "exported" to false, "process" to MENU_PROCESS))
+            addFilePicker(manifest)
             manifest.setText(manifest.first(APPLICATION)!!, "appComponentFactory", FACTORY)
             if (manifest.all("manifest/uses-permission").none { manifest.value(it, "name") == OVERLAY }) {
                 manifest.addElement(manifest.first("manifest")!!, "uses-permission", mapOf("name" to OVERLAY))

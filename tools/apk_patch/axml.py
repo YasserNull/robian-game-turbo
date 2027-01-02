@@ -9,10 +9,10 @@ NONE = 0xFFFFFFFF
 STRING_POOL, XML, RESOURCE_MAP = 0x0001, 0x0003, 0x0180
 START_NS, END_NS, START, END, CDATA = 0x0100, 0x0101, 0x0102, 0x0103, 0x0104
 UTF8 = 1 << 8
-STRING, INT, BOOL = 0x03, 0x10, 0x12
+REFERENCE, STRING, INT, BOOL = 0x01, 0x03, 0x10, 0x12
 # Attribute names Android finds by resource id.
 IDS = {
-    "name": 0x01010003, "hasCode": 0x0101000C, "exported": 0x01010010, "process": 0x01010011,
+    "theme": 0x01010000, "name": 0x01010003, "hasCode": 0x0101000C, "exported": 0x01010010, "process": 0x01010011,
     "authorities": 0x01010018, "initOrder": 0x0101001A, "value": 0x01010024,
     "minSdkVersion": 0x0101020C, "appComponentFactory": 0x0101057A, "isSplitRequired": 0x01010591, "requiredSplitTypes": 0x0101064E,
 }
@@ -21,6 +21,10 @@ NAMES = {value: key for key, value in IDS.items()}
 
 class ManifestError(RuntimeError):
     pass
+
+
+class Reference(int):
+    """A value that is the id of a resource."""
 
 
 class Node:
@@ -181,6 +185,8 @@ class Manifest:
             raw = NONE
             if isinstance(value, bool):
                 kind, data = BOOL, NONE if value else 0
+            elif isinstance(value, Reference):
+                kind, data = REFERENCE, value
             elif isinstance(value, int):
                 kind, data = INT, value
             else:

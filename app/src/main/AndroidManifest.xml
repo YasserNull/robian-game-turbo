@@ -189,6 +189,12 @@
             android:label="@string/patch_game"
             android:theme="@style/Theme.RobianGameTurbo" />
         <activity
+            android:name=".ui.activities.pickFile.PickFileActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
             android:name=".ui.activities.frameGenTest.FrameGenTestActivity"
             android:screenOrientation="sensorLandscape"
             android:exported="false"

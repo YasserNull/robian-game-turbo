@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -43,6 +44,7 @@ import com.yassernull.robiangameturbo.core.recorder.RecordingFiles
 import com.yassernull.robiangameturbo.services.overlay.FloatingControls
 import com.yassernull.robiangameturbo.services.overlay.FloatingControlsOwner
 import com.yassernull.robiangameturbo.services.overlay.MenuRecording
+import com.yassernull.robiangameturbo.ui.activities.pickFile.PickFileActivity
 import top.niunaijun.blackbox.core.NativeCore
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
@@ -436,6 +438,8 @@ class OverGameService : Service(), SurfaceHolder.Callback {
 
         // Nothing runs inside the game, so it has no switches or logs of its own.
         override fun gameFiles(): GameFiles? = null
+
+        override fun pickFile(picker: Intent, done: (Uri?) -> Unit) = PickFileActivity.pick(this@OverGameService, picker, done)
 
         override fun failed() = hideMenu()
 

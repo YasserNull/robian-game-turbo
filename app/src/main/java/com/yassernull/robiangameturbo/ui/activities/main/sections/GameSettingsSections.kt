@@ -59,6 +59,7 @@ import com.yassernull.robiangameturbo.ui.components.resolutionReduced
 import com.yassernull.robiangameturbo.ui.components.resolutionSlider
 import com.yassernull.robiangameturbo.ui.components.screenFpsSlider
 import com.yassernull.robiangameturbo.ui.components.sessionRecordingSwitch
+import com.yassernull.robiangameturbo.ui.components.shaderLogButton
 import com.yassernull.robiangameturbo.ui.components.switchRow
 import com.yassernull.robiangameturbo.ui.components.textureQualitySettings
 import com.yassernull.robiangameturbo.ui.components.touchSensitivitySettings
@@ -289,6 +290,7 @@ internal fun logsSettings(values: Map<String, String>, game: String, enabled: Bo
     hookSwitches(game)
     heading(R.string.settings_logs_debug)
     recordingSwitches(values, enabled, onSettingChange)
+    shaderLogButton(game)
     crashCaptureSwitch(game)
     repathLogButton(game) { pathLog = it }
     traceRulesSettings(game)

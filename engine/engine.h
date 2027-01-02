@@ -19,6 +19,15 @@ struct Host {
     // The CPU chosen in the app (cpuinfo_<package>), served as /proc/cpuinfo when the
     // profile names a SoC model; empty to leave it. startFromFile reads it itself.
     std::string cpuInfo;
+    // The folder the game's own shaders are saved in while VIRTUAL_SHADER_CAPTURE is on
+    // (engine/shaderdump). startFromFile has a place for it beside the profile.
+    std::string shaderCapture;
+    // Where the files of the turned-on shader mods are (engine/shadermods): the path of one is this with
+    // the mod's id at the end. startFromFile knows the place beside the profile.
+    std::string shaderMods;
+    // The file of the shader mods' details log while VIRTUAL_SHADER_LOG is on (engine/shadermods/journal.h).
+    // startFromFile has a place for it beside the profile.
+    std::string shaderLog;
 };
 // Starts the engine for a game from its profile text (key=value lines as the
 // app writes them) and installs its hooks. Every environment starts it this

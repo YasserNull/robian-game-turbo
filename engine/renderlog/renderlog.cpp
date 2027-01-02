@@ -2,6 +2,9 @@
 // The hooks themselves are installed by install.cpp (engine builds
 // only); the device tests route the driver's functions through route().
 #include "internal.h"
+#include "../shaderdump/shaderdump.h"
+#include "../shadermods/journal.h"
+#include "../shadermods/shadermods.h"
 #include <android/log.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
@@ -183,8 +186,8 @@ void setLineSink(void (*sink)(const char*)) {
 Mute::Mute() { ++tMuteDepth; }
 Mute::~Mute() { --tMuteDepth; }
 
-bool threadMuted() {
-    if (!enabled() || tMuteDepth > 0) return true;
+bool ownCall() {
+    if (tMuteDepth > 0) return true;
     if (gMutePredicate && gMutePredicate()) return true;
     if (tThreadState < 0) {
         char name[17] = {};
@@ -193,6 +196,16 @@ bool threadMuted() {
         tThreadState = std::strcmp(name, "RenderThread") == 0 ? 1 : 0;
     }
     return tThreadState == 1;
+}
+bool threadMuted() { return !enabled() || ownCall(); }
+bool dumping() { return shader_dump::active() && !ownCall(); }
+bool modding(Api api) {
+    if (api == Api::Egl) return false;
+    return shader_mods::active(api == Api::Gles ? shader_mods::Api::Gles : shader_mods::Api::Vulkan) && !ownCall();
+}
+bool shadersWanted() { return shader_dump::active() || shader_mods::active(); }
+bool wanted(const Entry& entry) {
+    return enabled() || (entry.scene ? shader_mods::wantsScene() : entry.more && shadersWanted());
 }
 
 void emit(const char* line) {
@@ -317,33 +330,53 @@ std::pair<const Table*, int> entryOf(const char* name) {
         found = names->find(key.substr(0, key.size() - 3));
     return found == names->end() ? std::pair<const Table*, int>{nullptr, 0} : found->second;
 }
+bool isWrapper(const Entry& entry, void* function) {
+    for (int slot = 0; slot < kSlots; ++slot)
+        if (function == entry.at(slot)) return true;
+    return false;
+}
+// Slots are given out by whatever thread looks a function up.
+std::mutex gSlotMutex;
 }  // namespace
 
 void* engineOriginal(const char* name, void* original) {
-    if (!enabled() || !name || !original) return original;
+    if (!(enabled() || shadersWanted()) || !name || !original) return original;
     const auto [table, index] = entryOf(name);
-    if (!table) return original;
+    if (!table || !wanted(table->entries[index])) return original;
+    std::lock_guard<std::mutex> lock(gSlotMutex);
     void*& slot = table->originals[index][0];
-    if (slot || original == table->entries[index].wrapper[0] || original == table->entries[index].wrapper[1])
-        return original;
+    if (slot || isWrapper(table->entries[index], original)) return original;
     slot = original;
     return table->entries[index].wrapper[0];
 }
 
 void* route(const char* name, void* resolved) {
-    if (!enabled() || !name || !resolved) return resolved;
+    if (!(enabled() || shadersWanted()) || !name || !resolved) return resolved;
     const auto [found, index] = entryOf(name);
     if (!found) return resolved;
     const Table& table = *found;
-    // An export RenderLog hooked already passes through its wrapper.
-    if (table.originals[index][0] && resolved == hookedTarget(table, index)) return resolved;
-    void*& slot = table.originals[index][1];
-    if (!slot) slot = resolved;
-    if (slot == resolved) return table.entries[index].wrapper[1];
-    // A second device or context with its own driver function: one slot per
-    // name, so this one goes unwrapped.
-    if (shouldLogFirst(table.api, index))
-        emitf("route: %s has a second address %p (first %p); not wrapped", name, resolved, slot);
+    const Entry& entry = table.entries[index];
+    if (!wanted(entry) || isWrapper(entry, resolved)) return resolved;
+    std::lock_guard<std::mutex> lock(gSlotMutex);
+    // A hooked export already passes through its wrapper.
+    for (int i = 0; i < kExports; ++i)
+        if (table.originals[index][kExportSlots[i]] && resolved == table.targets[index][i]) return resolved;
+    for (int slot = 1; slot < kSlots; ++slot) {
+        if (slot == kExportSlots[1] || !entry.at(slot)) continue;
+        void*& original = table.originals[index][slot];
+        if (!original) original = resolved;
+        if (original == resolved) {
+            if (entry.scene) shader_mods::journal::once("hook %s: given to the game when it asked by name", name);
+            return entry.at(slot);
+        }
+    }
+    // Another device or context with its own driver function, and every slot
+    // taken: this one goes unwrapped.
+    if (entry.more && shadersWanted())
+        __android_log_print(ANDROID_LOG_WARN, "RenderLog", "%s has one address too many, %p: its shaders are missed",
+                            name, resolved);
+    if (enabled() && shouldLogFirst(table.api, index))
+        emitf("route: %s has another address %p (first %p); not wrapped", name, resolved, table.originals[index][1]);
     return resolved;
 }
 
