@@ -151,8 +151,8 @@ These open-source frame generators were compared for use on Android:
      after their present` in the `playout` log line).
    - The `path ms` log line splits the time of each real frame shown, from
      its queue time (the image's timestamp) to when it was taken from the
-     reader, to its present, to the display (`EGL_DISPLAY_PRESENT_TIME`). On a
-     separate screen the queue time is the system's, once it has composed the
+     reader, to its present, to the display (`EGL_DISPLAY_PRESENT_TIME`). Through a
+     virtual display the queue time is the system's, once it has composed the
      screen, not the game's.
    - By the log, Android shows these frames in order, one a refresh, so with
      a frame for every refresh a late one pushes all after it back for good
@@ -496,7 +496,7 @@ in-game panel), saved as `VIRTUAL_FRAMEGEN_FORCE` and applied live
 Game first (its measuring pauses and its steps down) are skipped, so the game
 can slow down for the frames of the display's refreshes; extra frames still go
 when they slow it by more than 20%. `KeepUp` never goes below a frame for every
-refresh. Where the game alone fills the display, as on a separate screen,
+refresh. Where the game alone fills the display, as through a virtual display,
 where the game gives at most one frame a refresh, and the generated cap is
 above the display's rate or off, it keeps one extra frame a refresh however far
 the presenter falls behind, so frame blending still has a frame to merge;

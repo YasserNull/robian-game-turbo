@@ -14,22 +14,20 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * The app's side of the separate screen: binds the Shizuku service that makes the screen, opens the
- * game on it and passes input to it. One game at a time.
+ * The app's side of the Shizuku service that copies the phone's screen and shows frame generation over
+ * the game, and copies the screen for the recorder.
  */
 internal object GameDisplay {
     private const val TAG = "GameDisplay"
     private const val CONNECT_TIMEOUT_SECONDS = 5L
 
-    /** The trusted screen's own focus (VIRTUAL_DISPLAY_FLAG_OWN_FOCUS) and VirtualDisplayConfig need Android 14. */
+    /** VirtualDisplayConfig, which the copy is made with, needs Android 14. */
     val supported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 
     private val lock = Any()
-    private var args: Shizuku.UserServiceArgs? = null
-    private var connection: ServiceConnection? = null
     private var service: IGameDisplayUserService? = null
 
-    /** Shizuku runs and lets the app use it: the separate screen can be chosen. */
+    /** Shizuku runs and lets the app use it: frame generation over the game can be chosen. */
     fun available(): Boolean = supported && ShizukuFileProxy.hasPermission()
 
     /**
@@ -69,34 +67,11 @@ internal object GameDisplay {
         }
         val connectedService = IGameDisplayUserService.Stub.asInterface(binder)
         synchronized(lock) {
-            args = serviceArgs
-            connection = serviceConnection
             service = connectedService
         }
         return connectedService
     }
 
-    /**
-     * Shizuku runs as root: only then may the screen show FLAG_SECURE windows (shell lacks
-     * CAPTURE_SECURE_VIDEO_OUTPUT), so such games are not black.
-     */
-    fun runsAsRoot(): Boolean = runCatching { Shizuku.getUid() == 0 }.getOrDefault(false)
-
-    /** The service if it is bound, for calls that must not wait (touches). */
+    /** The service if it is bound, for calls that must not wait. */
     fun current(): IGameDisplayUserService? = synchronized(lock) { service }
-
-    /** Releases the screen (the game moves to the phone's screen) and stops the service. */
-    fun stop() {
-        val (serviceArgs, serviceConnection, bound) = synchronized(lock) {
-            val taken = Triple(args, connection, service)
-            args = null
-            connection = null
-            service = null
-            taken
-        }
-        runCatching { bound?.releaseDisplay() }
-        if (serviceArgs != null && serviceConnection != null) {
-            runCatching { Shizuku.unbindUserService(serviceArgs, serviceConnection, true) }
-        }
-    }
 }

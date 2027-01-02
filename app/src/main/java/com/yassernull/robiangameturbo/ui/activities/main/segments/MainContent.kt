@@ -29,7 +29,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.yassernull.robiangameturbo.R
-import com.yassernull.robiangameturbo.core.display.GameDisplay
 import com.yassernull.robiangameturbo.core.managers.CpuTuning
 import com.yassernull.robiangameturbo.core.managers.RootLaunch
 import com.yassernull.robiangameturbo.core.managers.RootModule
@@ -52,7 +51,6 @@ import com.yassernull.robiangameturbo.data.models.loadScreenOptions
 import com.yassernull.robiangameturbo.services.OverGameService
 import com.yassernull.robiangameturbo.services.overlay.applying
 import com.yassernull.robiangameturbo.services.showFloatingControlsFor
-import com.yassernull.robiangameturbo.ui.activities.displayGame.DisplayGameActivity
 import com.yassernull.robiangameturbo.ui.activities.frameGenTest.FrameGenTestActivity
 import com.yassernull.robiangameturbo.ui.activities.main.sections.cpuSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.deviceSettings
@@ -83,9 +81,6 @@ import kotlinx.coroutines.withContext
 
 // How long one screen takes to fade into another; res/anim/page_fade_* match it.
 private const val PAGE_FADE_MS = 220
-
-// After a separate screen closes: Android moves the game back to the phone's screen.
-private const val GAME_BACK_MS = 500L
 
 @Composable
 internal fun mainContent(
@@ -205,19 +200,13 @@ internal fun mainContent(
     }
 
     /**
-     * Starts the game in the virtual environment, as itself (root module), on a separate screen
-     * (Shizuku), or as itself with frame generation over it.
+     * Starts the game in the virtual environment, as itself (root module), or as itself with
+     * frame generation over it (Shizuku).
      */
     fun launchGame(packageName: String, mode: LaunchMode) {
         virtualAppError = null
         // The engine reads the recorder's settings from the game's profile when the game starts.
         runCatching { RecorderConfig.sync(context, packageName) }
-        if (mode == LaunchMode.DISPLAY) {
-            // The installed game on a screen of its own; the app shows it, through frame generation.
-            runCatching { context.startActivity(DisplayGameActivity.intent(context, packageName)) }
-                .onFailure { virtualAppError = it.message ?: it.javaClass.simpleName }
-            return
-        }
         if (mode == LaunchMode.OVERLAY) {
             // The installed game itself, with Shizuku's copy of the screen and its layer over it.
             val intent = context.packageManager.getLaunchIntentForPackage(packageName)
@@ -234,25 +223,10 @@ internal fun mainContent(
                 }
                 return
             }
-            fun open() = runCatching {
+            runCatching {
                 context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 OverGameService.start(context, packageName)
             }.onFailure { virtualAppError = it.message ?: it.javaClass.simpleName }
-            // A separate screen still open, even in the background, holds the game there and its
-            // touches go to it: it closes first, and the game comes back to the phone's screen.
-            if (DisplayGameActivity.closeOpen() || GameDisplay.current() != null) {
-                virtualAppStarting = true
-                scope.launch {
-                    withContext(Dispatchers.IO) {
-                        DisplayGameActivity.awaitClosed()
-                        delay(GAME_BACK_MS)
-                    }
-                    virtualAppStarting = false
-                    open()
-                }
-            } else {
-                open()
-            }
             return
         }
         if (mode == LaunchMode.ROOT) {

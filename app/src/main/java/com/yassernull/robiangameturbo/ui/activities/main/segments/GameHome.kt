@@ -183,7 +183,6 @@ fun gameHome(
             title = games.firstOrNull { it.packageName == game }?.label ?: game,
             modulePresent = canUseModule(game),
             // A game added from an APK file is not on the phone: Android cannot open it either.
-            displayAvailable = remember(game) { GameDisplay.available() } && games.firstOrNull { it.packageName == game }?.onPhone != false,
             overGameAvailable = remember(game) { GameDisplay.available() } && games.firstOrNull { it.packageName == game }?.onPhone != false,
             autoStart = remember(game) { autoStart(game) },
             onAutoStart = { onAutoStart(game, it) },

@@ -257,11 +257,9 @@
     <string name="home_cannot_launch">تعذر فتح هذه اللعبة</string>
     <string name="launch_virtual">فتح في البيئة الافتراضية</string>
     <string name="launch_root">فتح اللعبة (Root)</string>
-    <string name="launch_display">فتح على شاشة منفصلة (Shizuku)</string>
     <string name="launch_over_game">فتح مع توليد الإطارات فوق اللعبة</string>
     <string name="launch_over_game_note">اللعبة تبقى على شاشتك ولمسك يروح لها مباشرة.</string>
     <string name="launch_over_game_unavailable">توليد الإطارات فوق اللعبة يحتاج Shizuku شغالًا ومسموحًا للتطبيق، وأندرويد 14 أو أحدث.</string>
-    <string name="launch_display_note">الشاشة المنفصلة تحتاج Shizuku شغالًا ومسموحًا للتطبيق، وأندرويد 14 أو أحدث.</string>
     <string name="launch_auto_start">تشغيل تلقائي (Root)</string>
     <string name="launch_auto_start_note">يطبق الإعدادات ويظهر القائمة من أي مكان تُفتح منه اللعبة.</string>
     <string name="more_options">خيارات أخرى</string>
@@ -283,7 +281,7 @@
     <string name="frame_test_benchmark">اختبار الأداء</string>
     <string name="frame_test_virtual_screen">الشاشة الافتراضية</string>
     <string name="frame_test_virtual_screen_stop">إيقاف الشاشة الافتراضية</string>
-    <string name="frame_test_virtual_screen_note">يشغّل هذا المشهد على شاشة افتراضية، وصورتها ترجع هنا عبر مولد الإطارات بهالإعدادات، زي اللعبة على الشاشة المنفصلة. ولو طلعت من التطبيق وهي شغالة، توليد الإطارات يكمل فوق الجوال كله بنفس الإعدادات ومع القائمة العائمة، لين ترجع أو تضغط إيقاف في إشعاره.</string>
+    <string name="frame_test_virtual_screen_note">يشغّل هذا المشهد على شاشة افتراضية، وصورتها ترجع هنا عبر مولد الإطارات بهالإعدادات. ولو طلعت من التطبيق وهي شغالة، توليد الإطارات يكمل فوق الجوال كله بنفس الإعدادات ومع القائمة العائمة، لين ترجع أو تضغط إيقاف في إشعاره.</string>
     <string name="frame_test_whole_phone_needs_shizuku">عشان يكمل فوق الجوال كله، لازم Shizuku يكون شغالًا ومسموحًا للتطبيق</string>
     <string name="frame_test_whole_phone_needs_overlay">عشان يكمل فوق الجوال كله، اسمح بالعرض فوق التطبيقات</string>
     <string name="frame_test_virtual_screen_failed">ما قدرت الشاشة الافتراضية تشتغل</string>
@@ -506,11 +504,7 @@
     <string name="menu_icon_choose">اختيار صورة</string>
     <string name="menu_icon_default">الأيقونة الأصلية</string>
     <string name="menu_icon_unreadable">تعذّرت قراءة الصورة</string>
-    <string name="display_title">الشاشة المنفصلة</string>
     <string name="display_error_shizuku">Shizuku غير مشغّل أو لم يسمح للتطبيق</string>
-    <string name="display_error_android">الشاشة المنفصلة تحتاج أندرويد 14 أو أحدث</string>
-    <string name="display_error_screen">لم ينشئ أندرويد الشاشة المنفصلة</string>
-    <string name="display_error_frames">تعذر بدء توليد الإطارات للشاشة المنفصلة</string>
     <string name="over_game_title">فوق اللعبة</string>
     <string name="over_game_error_frames">ما قدر توليد الإطارات يبدأ فوق اللعبة</string>
     <string name="over_game_running">توليد الإطارات معروض فوق اللعبة</string>
@@ -522,8 +516,6 @@
     <string name="over_game_needs_overlay">اسمح بالعرض فوق التطبيقات، وبعدها افتح اللعبة من جديد</string>
     <string name="over_game_error_layer">ما قدر Shizuku يعرض الإطارات فوق اللعبة</string>
     <string name="over_game_error_copy">ما قدر Shizuku ينسخ الشاشة لتوليد الإطارات</string>
-    <string name="display_needs_game_code">لا أثر له على الشاشة المنفصلة: اللعبة تعمل هناك دون تعديل، وهذا يحتاج إلى عمل داخلها.</string>
-    <string name="display_game_fps_note">على الشاشة المنفصلة هذا هو معدل الشاشة نفسها، ويُضبط عند فتح اللعبة: يُقرَّب إلى أعلى قاسم لمعدل الجوال، ويعمل فقط مع الألعاب التي تنتظر الشاشة.</string>
     <string name="recordings_title">المقاطع المسجلة</string>
     <string name="recordings_empty">ما فيه مقاطع للحين. المقاطع اللي تسجلها تنحفظ هنا.</string>
     <string name="recordings_selected">%1$d محدد</string>

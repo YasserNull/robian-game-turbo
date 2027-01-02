@@ -199,16 +199,6 @@
             android:screenOrientation="sensorLandscape"
             android:exported="false"
             android:theme="@style/Theme.RobianGameTurbo" />
-        <!-- A game on its separate screen (Shizuku): its own task, so it leaves recents on its own and
-             closing it moves the game to the phone's screen. Never restarted on a turn. -->
-        <activity
-            android:name=".ui.activities.displayGame.DisplayGameActivity"
-            android:exported="false"
-            android:label="@string/display_title"
-            android:taskAffinity="${applicationId}.display"
-            android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
-            android:theme="@style/Theme.RobianGameTurbo" />
         <!-- Android's question to record the whole screen, over the game: no screen of its own. -->
         <activity
             android:name=".ui.activities.screenCapture.ScreenCaptureActivity"

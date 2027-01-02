@@ -87,7 +87,7 @@ public class NativeCore {
     /** {real fps, generated fps, tenths of a millisecond between real frames}. */
     public static native int[] getVirtualTestStats();
     /**
-     * A game on a separate screen (Shizuku's virtual display): its frames go through frame
+     * A game shown through a virtual display (Shizuku's copy of the screen): its frames go through frame
      * generation in the app's process and show in output. Returns the surface the screen draws
      * into, width x height, or null. upscaleMode as VIRTUAL_UPSCALER reads (Upscaler.mode).
      */

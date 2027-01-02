@@ -429,7 +429,6 @@ class OverGameService : Service(), SurfaceHolder.Callback {
         override val game: String get() = this@OverGameService.game
         override val virtualMode = false
         override val patched = false
-        override val displayMode = true
         override val overGame = true
 
         override fun translated(context: Context): Context = LocaleManager.wrap(context)

@@ -626,7 +626,6 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             private set
         override val virtualMode: Boolean get() = owner.virtualMode
         override val patched: Boolean get() = owner.patched
-        override val displayMode: Boolean get() = owner.displayMode
         override val overGame: Boolean get() = owner.overGame
         override val gameFiles: GameFiles? get() = runCatching { owner.gameFiles() }.getOrNull()
 
@@ -722,8 +721,8 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
 
     private fun recorderHost(): RecorderHost = when {
         owner.patched -> RecorderHost.PATCHED
-        // A separate screen's engine runs in the app, as the virtual environment's games do.
-        owner.virtualMode || owner.displayMode -> RecorderHost.VIRTUAL
+        // Over the game the engine runs in the app, as the virtual environment's games do.
+        owner.virtualMode || owner.overGame -> RecorderHost.VIRTUAL
         else -> RecorderHost.MODULE
     }
 

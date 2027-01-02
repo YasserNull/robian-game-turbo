@@ -23,14 +23,9 @@ internal interface FloatingControlsOwner {
     val patched: Boolean
 
     /**
-     * The game runs untouched on a separate screen (Shizuku) and the engine in the app, on its finished
-     * picture: what needs code inside the game has no effect.
-     */
-    val displayMode: Boolean get() = false
-
-    /**
-     * Frame generation is shown over the game, which runs untouched on the phone's screen: as
-     * [displayMode], and touches go to the game directly, never through the app.
+     * Frame generation is shown over the game (Shizuku), which runs untouched on the phone's screen, with
+     * the engine in the app, on the finished picture: what needs code inside the game has no effect, and
+     * touches go to the game directly, never through the app.
      */
     val overGame: Boolean get() = false
     fun translated(context: Context): Context

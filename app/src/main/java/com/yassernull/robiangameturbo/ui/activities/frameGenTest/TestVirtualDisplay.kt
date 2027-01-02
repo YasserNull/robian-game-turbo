@@ -16,8 +16,8 @@ import top.niunaijun.blackbox.core.NativeCore
 
 /**
  * The black hole scene drawn on a virtual display of the app's own, with no frame generation of its
- * own, and the display's picture shown in [output] through the engine's display session, as a game
- * on the separate screen is: the scene, the display's composition, then frame generation. The test
+ * own, and the display's picture shown in [output] through the engine's display session, as with
+ * frame generation over the game: the scene, the display's composition, then frame generation. The test
  * screen's settings are the engine's, so they reach the session as they change. The app may make a
  * private display of its own with no permission, so Shizuku is not needed here.
  */

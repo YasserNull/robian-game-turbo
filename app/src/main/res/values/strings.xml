@@ -257,11 +257,9 @@
     <string name="home_cannot_launch">This game can\'t be opened</string>
     <string name="launch_virtual">Open in virtual environment</string>
     <string name="launch_root">Open game (Root)</string>
-    <string name="launch_display">Open on a separate screen (Shizuku)</string>
     <string name="launch_over_game">Open with frame generation over the game</string>
     <string name="launch_over_game_note">The game stays on your screen and gets your touches directly.</string>
     <string name="launch_over_game_unavailable">Frame generation over the game needs Shizuku running with the app allowed, and Android 14 or later.</string>
-    <string name="launch_display_note">A separate screen needs Shizuku running with the app allowed, and Android 14 or later.</string>
     <string name="launch_auto_start">Auto start (Root)</string>
     <string name="launch_auto_start_note">Applies the settings and shows the menu wherever the game is opened from.</string>
     <string name="more_options">More options</string>
@@ -283,7 +281,7 @@
     <string name="frame_test_benchmark">Benchmark test</string>
     <string name="frame_test_virtual_screen">Virtual screen</string>
     <string name="frame_test_virtual_screen_stop">Stop virtual screen</string>
-    <string name="frame_test_virtual_screen_note">Runs this scene on a virtual screen, whose picture comes back here through frame generation with these settings, as a game on the separate screen does. Leave the app while it runs and frame generation goes on over the whole phone, with these settings and the floating menu, until you come back or press Stop in its notification.</string>
+    <string name="frame_test_virtual_screen_note">Runs this scene on a virtual screen, whose picture comes back here through frame generation with these settings. Leave the app while it runs and frame generation goes on over the whole phone, with these settings and the floating menu, until you come back or press Stop in its notification.</string>
     <string name="frame_test_whole_phone_needs_shizuku">To go on over the whole phone, Shizuku has to be running with the app allowed</string>
     <string name="frame_test_whole_phone_needs_overlay">To go on over the whole phone, allow display over other apps</string>
     <string name="frame_test_virtual_screen_failed">The virtual screen could not start</string>
@@ -542,11 +540,7 @@
     <string name="menu_icon_choose">Choose a picture</string>
     <string name="menu_icon_default">Default icon</string>
     <string name="menu_icon_unreadable">The picture could not be read</string>
-    <string name="display_title">Separate screen</string>
     <string name="display_error_shizuku">Shizuku is not running or does not allow the app</string>
-    <string name="display_error_android">The separate screen needs Android 14 or later</string>
-    <string name="display_error_screen">Android did not make the separate screen</string>
-    <string name="display_error_frames">Frame generation could not start for the separate screen</string>
     <string name="over_game_title">Over the game</string>
     <string name="over_game_error_frames">Frame generation could not start over the game</string>
     <string name="over_game_running">Frame generation is shown over the game</string>
@@ -558,8 +552,6 @@
     <string name="over_game_needs_overlay">Allow display over other apps, then open the game again</string>
     <string name="over_game_error_layer">Shizuku could not show frames over the game</string>
     <string name="over_game_error_copy">Shizuku could not copy the screen for frame generation</string>
-    <string name="display_needs_game_code">No effect on a separate screen: the game runs untouched there, and this needs code inside it.</string>
-    <string name="display_game_fps_note">On a separate screen this is the screen\'s own rate, set when the game opens: rounded up to a divisor of the phone\'s rate, and only for games that wait for the screen.</string>
     <string name="recordings_title">Recordings</string>
     <string name="recordings_empty">No recordings yet. Recordings you make are kept here.</string>
     <string name="recordings_selected">%1$d selected</string>

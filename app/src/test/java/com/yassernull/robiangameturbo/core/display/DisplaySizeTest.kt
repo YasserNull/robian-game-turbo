@@ -1,6 +1,5 @@
 package com.yassernull.robiangameturbo.core.display
 
-import android.content.pm.ActivityInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,30 +52,5 @@ class DisplaySizeTest {
             assertTrue("$percent%: ${smallestWidthDp(size)}dp", smallestWidthDp(size) <= phone + 1e-9)
             assertTrue("$percent%: ${smallestWidthDp(size)}dp", smallestWidthDp(size) < 600)
         }
-    }
-
-    @Test
-    fun viewTakesTheGamesShape() {
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, viewOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE))
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, viewOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE))
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, viewOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT))
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, viewOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED))
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, viewOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR))
-    }
-
-    @Test
-    fun gameCapBecomesTheScreensRate() {
-        assertEquals(60f, screenRefreshRate("60", 120f), 0f)
-        assertEquals(30f, screenRefreshRate(" 30 ", 120f), 0f)
-        assertEquals(45f, screenRefreshRate("45", 0f), 0f)
-    }
-
-    @Test
-    fun noCapAsksForThePhonesFastestRate() {
-        // A virtual display asked for nothing runs at 60.
-        for (value in listOf(null, "", "0", "max", "Max", "Default", "-5", "NaN", "120", "144")) {
-            assertEquals(value.toString(), 120f, screenRefreshRate(value, 120f), 0f)
-        }
-        assertEquals(0f, screenRefreshRate("max", 0f), 0f)
     }
 }

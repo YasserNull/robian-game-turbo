@@ -5,7 +5,7 @@ import com.yassernull.robiangameturbo.core.preferences.appConfigFile
 import java.io.File
 
 /**
- * Writes the separate screen's frame counts where the floating menu and counter read a game's
+ * Writes the frame counts of frame generation over the game where the floating menu and counter read a game's
  * (readFrameReports): beside the game's settings, as "<game>.fps.<source>", in the engine's own
  * format, "native generated frameTenths displayed". The engine runs in the app here, and its counts
  * reach the app through NativeCore.getDisplayGameStats instead of the file the virtual

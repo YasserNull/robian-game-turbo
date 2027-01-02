@@ -1,5 +1,5 @@
-// A game on a separate screen (a virtual display Shizuku made): its frames reach a frame generation
-// session in the app's own process, which shows them, real and generated, in the app's view.
+// A game shown through a virtual display (the copy of the phone's screen Shizuku makes): its frames reach
+// a frame generation session in the app's own process, which shows them, real and generated.
 // Nothing runs inside the game, so only what works on the finished picture applies.
 #include <android/log.h>
 #include <android/native_window.h>
@@ -39,7 +39,7 @@ void publish(int native, int generated, int displayed, int frameTenths) {
 void recordArrival() { robian::engine::recordNativeFrame(); }
 
 // ANativeWindow_toSurface is Android 8.0's and Bcore builds for 7.0, so it is looked up when used.
-// The separate screen needs Android 14, where it is always there.
+// The copy of the screen needs Android 14, where it is always there.
 jobject toSurface(JNIEnv* env, ANativeWindow* window) {
     using ToSurface = jobject (*)(JNIEnv*, ANativeWindow*);
     static const auto convert = reinterpret_cast<ToSurface>(dlsym(RTLD_DEFAULT, "ANativeWindow_toSurface"));

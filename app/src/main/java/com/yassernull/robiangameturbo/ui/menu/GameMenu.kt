@@ -136,10 +136,7 @@ internal interface GameMenuHost {
     /** The game carries the engine itself: nothing outside its own process can be changed. */
     val patched: Boolean
 
-    /** The game is on a separate screen: settings that need code inside it are grayed (FloatingControlsOwner.displayMode). */
-    val displayMode: Boolean get() = false
-
-    /** Frame generation is shown over the game, which gets touches directly (FloatingControlsOwner.overGame). */
+    /** Frame generation is shown over the game: settings that need code inside it are grayed (FloatingControlsOwner.overGame). */
     val overGame: Boolean get() = false
 
     /** The game's switches and logs (a patched or module game), null in the virtual environment. */
@@ -394,13 +391,13 @@ private fun ColumnScope.menuSection(tab: MenuTab, menu: MenuActions) {
     when (tab) {
         MenuTab.OVERVIEW -> overviewSection(menu)
         // The device the game is told of and the memory it sees are answered inside it.
-        MenuTab.DEVICE -> needsGameCode(menu.host.displayMode, menu.host.overGame) { deviceSection(menu) }
+        MenuTab.DEVICE -> needsGameCode(menu.host.overGame) { deviceSection(menu) }
         MenuTab.CPU -> cpuSettings(menu.host.values, remember { loadCpuTuningOptions() }, menu.host.rooted, menu::save)
-        MenuTab.RAM -> needsGameCode(menu.host.displayMode, menu.host.overGame) { ramSettings(menu.host.values, onSettingChange = menu::save) }
-        MenuTab.FRAMES -> if (menu.host.displayMode) displayFramesSection(menu) else framesSettings(menu.host.values, enabled = true, menu::save)
-        MenuTab.GRAPHICS -> if (menu.host.displayMode) displayGraphicsSection(menu) else graphicsSettings(menu.host.values, enabled = true, menu::save)
+        MenuTab.RAM -> needsGameCode(menu.host.overGame) { ramSettings(menu.host.values, onSettingChange = menu::save) }
+        MenuTab.FRAMES -> if (menu.host.overGame) overGameFramesSection(menu) else framesSettings(menu.host.values, enabled = true, menu::save)
+        MenuTab.GRAPHICS -> if (menu.host.overGame) overGameGraphicsSection(menu) else graphicsSettings(menu.host.values, enabled = true, menu::save)
         MenuTab.FILTERS -> filterProfilesSettings(menu.host.values, menu::save, menu::askText)
-        MenuTab.SHADERS -> needsGameCode(menu.host.displayMode, menu.host.overGame) { shaderModsSettings(remember(menu.host) { MenuShaderHost(menu) }) }
+        MenuTab.SHADERS -> needsGameCode(menu.host.overGame) { shaderModsSettings(remember(menu.host) { MenuShaderHost(menu) }) }
         MenuTab.SCREEN -> screenSection(menu)
         MenuTab.HUD -> hudSection(menu)
         // Over the game, touches go straight to the game, never through the app.
