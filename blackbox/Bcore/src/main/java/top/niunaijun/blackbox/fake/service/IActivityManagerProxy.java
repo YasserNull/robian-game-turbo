@@ -113,27 +113,32 @@ public class IActivityManagerProxy extends ClassInvocationStub {
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
         try {
             return super.invoke(proxy, method, args);
-        } catch (SecurityException e) {
-            
-            String methodName = method.getName();
-            Slog.w(TAG, "ActivityManager invoke: SecurityException in " + methodName + ", returning safe default", e);
-            
-            
-            if (methodName.startsWith("set") || methodName.startsWith("update")) {
-                return null; 
-            } else if (methodName.startsWith("get") || methodName.startsWith("query")) {
-                return null; 
-            } else if (methodName.startsWith("start") || methodName.startsWith("bind")) {
-                return false; 
-            } else if (methodName.startsWith("stop") || methodName.startsWith("unbind")) {
-                return true; 
-            } else {
-                return null; 
-            }
-        } catch (Exception e) {
-            Slog.e(TAG, "ActivityManager invoke: Unexpected error in " + method.getName(), e);
-            return super.invoke(proxy, method, args);
+        } catch (SecurityException refused) {
+            return answerRefusal(method, refused);
         }
+    }
+
+    /**
+     * Android refuses some calls only because it knows the host and not the guest. The guest goes
+     * on where an empty answer is one the method can give. Elsewhere it gets Android's exception,
+     * which apps expect, and not the ClassCastException or NullPointerException that an answer of
+     * the wrong type turns into.
+     */
+    static Object answerRefusal(Method method, SecurityException refused) {
+        String name = method.getName();
+        Class<?> type = method.getReturnType();
+        boolean starts = name.startsWith("start") || name.startsWith("bind");
+        boolean stops = name.startsWith("stop") || name.startsWith("unbind");
+        Object answer;
+        if (type == void.class || (!type.isPrimitive() && !starts && !stops)) {
+            answer = null;
+        } else if (type == boolean.class && (starts || stops)) {
+            answer = stops;
+        } else {
+            throw refused;
+        }
+        Slog.w(TAG, "Android refused " + name + ", answered " + answer, refused);
+        return answer;
     }
 
     // The RAM the game is told it has (the profile's ram> overrides).
