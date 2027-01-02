@@ -33,7 +33,9 @@ import top.niunaijun.blackbox.entity.am.PendingResultData;
 import top.niunaijun.blackbox.entity.am.ReceiverData;
 import top.niunaijun.blackbox.proxy.ProxyBroadcastReceiver;
 import top.niunaijun.blackbox.proxy.record.ProxyBroadcastRecord;
+import top.niunaijun.blackbox.proxy.record.ProxyPendingRecord;
 import top.niunaijun.blackbox.utils.Slog;
+import top.niunaijun.blackbox.utils.compat.ActivityManagerCompat;
 
 import static android.content.pm.PackageManager.GET_META_DATA;
 
@@ -157,7 +159,7 @@ public class BroadcastManager implements PackageMonitor {
             mReceiversData.put(data.data.mBToken, data.data);
             mHandler.sendMessageDelayed(Message.obtain(mHandler, MSG_TIME_OUT, data.data), TIMEOUT);
         }
-        getLane(info, userId).execute(() -> {
+        getLane(userId + "/" + info.packageName + "/" + info.processName).execute(() -> {
             try {
                 IBActivityThread thread = getThread(info, userId, start);
                 if (thread != null) {
@@ -171,13 +173,45 @@ public class BroadcastManager implements PackageMonitor {
         });
     }
 
+    /** Does what a guest's pending intent is for. Android sent [received] for it, with what the sender added. */
+    public void send(ProxyPendingRecord pending, Intent received, BroadcastReceiver.PendingResult result) {
+        Intent target = pending.fillIn(received);
+        int userId = pending.mUserId;
+        if (pending.mType == ActivityManagerCompat.INTENT_SENDER_BROADCAST) {
+            if (target.getComponent() != null) {
+                deliver(target.getComponent(), target, userId, true, result);
+            } else {
+                BlackBoxCore.getContext().sendBroadcast(standIn(target, userId));
+                result.finish();
+            }
+            return;
+        }
+        // The service's process may have to start first.
+        String packageName = target.getComponent() != null ? target.getComponent().getPackageName() : target.getPackage();
+        getLane(userId + "/" + packageName).execute(() -> {
+            try {
+                if (mayStart(packageName, userId)) {
+                    mAms.startService(target, target.resolveTypeIfNeeded(BlackBoxCore.getContext().getContentResolver()),
+                            pending.mType == ActivityManagerCompat.INTENT_SENDER_FOREGROUND_SERVICE, userId);
+                }
+            } catch (Throwable e) {
+                Slog.w(TAG, "Could not start " + target, e);
+            }
+            result.finish();
+        });
+    }
+
+    /** Google's packages set alarms for ever: without an app to serve, they would keep the phone awake. */
+    private static boolean mayStart(String packageName, int userId) {
+        return !GmsCore.isGoogleAppOrService(packageName) || BProcessManagerService.get().isAppRunning(userId);
+    }
+
     /**
      * Where deliveries to a process wait, as it may have to start first: in order, and without
      * holding up those to other processes. Its thread ends by itself.
      */
-    private Executor getLane(ActivityInfo info, int userId) {
+    private Executor getLane(String process) {
         synchronized (mLanes) {
-            String process = userId + "/" + info.packageName + "/" + info.processName;
             ThreadPoolExecutor lane = mLanes.get(process);
             if (lane == null) {
                 lane = new ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
@@ -191,8 +225,7 @@ public class BroadcastManager implements PackageMonitor {
     private static IBActivityThread getThread(ActivityInfo info, int userId, boolean start) {
         BProcessManagerService processes = BProcessManagerService.get();
         ProcessRecord process = processes.findProcessRecord(info.packageName, info.processName, userId);
-        // Google's packages set alarms for ever: without an app to serve, they would keep the phone awake.
-        if (start && (process != null || !GmsCore.isGoogleAppOrService(info.packageName) || processes.isAppRunning(userId))) {
+        if (start && (process != null || mayStart(info.packageName, userId))) {
             process = processes.startProcessLocked(info.packageName, info.processName, userId, -1, Process.myPid());
         }
         // One that is still starting has no receiver yet, like one that does not run.

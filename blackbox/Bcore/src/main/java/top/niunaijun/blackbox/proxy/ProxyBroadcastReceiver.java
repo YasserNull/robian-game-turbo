@@ -8,6 +8,7 @@ import android.content.Intent;
 
 import top.niunaijun.blackbox.core.system.am.BroadcastManager;
 import top.niunaijun.blackbox.proxy.record.ProxyBroadcastRecord;
+import top.niunaijun.blackbox.proxy.record.ProxyPendingRecord;
 
 
 /** Receives for the receivers of the guests' manifests, always in the server's process. */
@@ -16,7 +17,7 @@ public class ProxyBroadcastReceiver extends BroadcastReceiver {
 
     private final ComponentName mReceiver;
 
-    /** The one in Bcore's manifest: it receives what names the guest's receiver. */
+    /** The one in Bcore's manifest: it receives what names the guest's receiver, and the guests' pending intents. */
     public ProxyBroadcastReceiver() {
         this(null);
     }
@@ -29,6 +30,11 @@ public class ProxyBroadcastReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         intent.setExtrasClassLoader(context.getClassLoader());
+        ProxyPendingRecord pending = mReceiver == null ? ProxyPendingRecord.create(intent) : null;
+        if (pending != null && pending.mTarget != null) {
+            BroadcastManager.get().send(pending, intent, goAsync());
+            return;
+        }
         ProxyBroadcastRecord record = ProxyBroadcastRecord.create(intent);
         Intent target = record.mIntent;
         if (mReceiver == null) {

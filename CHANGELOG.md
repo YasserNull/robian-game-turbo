@@ -34,6 +34,7 @@
 - Virtual environment: Google Play services inside the virtual environment keeps its settings and the device's number in its own storage. It was sent to the phone's Play services, which refused it.
 - Virtual environment: apps are told when data they watch changes, in their own content providers and in the phone's, such as the volume and settings. These notices never arrived: Google sign-in waited for one to learn that the device was registered, and then reported a network error.
 - Virtual environment: messages between the parts of a game arrive once, and also when the part they are for does not run: it is started for them. They came twice or more when several filters matched, never reached a part that was closed, and lost their first result.
+- Virtual environment: what a game asks Android to do later, such as the buttons of its notifications and its messages to itself, reaches the game, and starts it when it does not run. Google sign-in and other services see the game as the one that asked, not Robian Game Turbo.
 - Corrected the name of the NFC transaction permission.
 
 ## 1.1.0

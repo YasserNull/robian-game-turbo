@@ -23,7 +23,9 @@ import java.util.ArrayList;
 import java.util.Objects;
 
 import black.android.app.BRActivityManagerNative;
+import black.android.app.ActivityManagerPendingIntentInfoContext;
 import black.android.app.BRActivityManagerOreo;
+import black.android.app.BRActivityManagerPendingIntentInfo;
 import black.android.app.BRLoadedApkReceiverDispatcher;
 import com.yassernull.robiangameturbo.overrides.MemoryOverrides;
 import com.yassernull.robiangameturbo.overrides.OverrideHooks;
@@ -46,7 +48,6 @@ import top.niunaijun.blackbox.fake.delegate.ContentProviderDelegate;
 import top.niunaijun.blackbox.fake.delegate.InnerReceiverDelegate;
 import top.niunaijun.blackbox.fake.delegate.ServiceConnectionDelegate;
 import top.niunaijun.blackbox.fake.frameworks.BActivityManager;
-import top.niunaijun.blackbox.fake.frameworks.BPackageManager;
 import top.niunaijun.blackbox.fake.hook.ClassInvocationStub;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.hook.ProxyMethod;
@@ -54,6 +55,7 @@ import top.niunaijun.blackbox.fake.hook.ScanClass;
 import top.niunaijun.blackbox.fake.service.base.PkgMethodProxy;
 import top.niunaijun.blackbox.fake.service.context.providers.ContentProviderStub;
 import top.niunaijun.blackbox.fake.service.context.providers.DownloadProviderStub;
+import top.niunaijun.blackbox.proxy.ProxyBroadcastReceiver;
 import top.niunaijun.blackbox.proxy.ProxyManifest;
 import top.niunaijun.blackbox.proxy.record.ProxyPendingRecord;
 import top.niunaijun.blackbox.utils.MethodParameterUtils;
@@ -657,25 +659,37 @@ public class IActivityManagerProxy extends ClassInvocationStub {
 
             for (int i = 0; i < intents.length; i++) {
                 Intent intent = intents[i];
+                // Android takes two pending intents for one when action, data, type, package,
+                // component and categories match. The action carries the target's, or every
+                // pending intent with the same request code would do the same.
+                String target = intent.cloneFilter().toUri(Intent.URI_INTENT_SCHEME);
+                Intent shadow;
                 switch (type) {
                     case ActivityManagerCompat.INTENT_SENDER_ACTIVITY:
-                        // Android takes two pending intents for one when action, data, type, package,
-                        // component and categories match. The action carries the target's, or every
-                        // pending intent with the same request code would open the same screen.
-                        Intent shadow = new Intent(intent.cloneFilter().toUri(Intent.URI_INTENT_SCHEME));
+                        shadow = new Intent(target);
                         shadow.setComponent(new ComponentName(BlackBoxCore.getHostPkg(), ProxyManifest.getProxyPendingActivity(BActivityThread.getAppPid())));
-                        ProxyPendingRecord.saveStub(shadow, intent, BActivityThread.getUserId());
-                        intents[i] = shadow;
                         break;
+                    case ActivityManagerCompat.INTENT_SENDER_BROADCAST:
+                    case ActivityManagerCompat.INTENT_SENDER_SERVICE:
+                    case ActivityManagerCompat.INTENT_SENDER_FOREGROUND_SERVICE:
+                        // Android knows neither the receivers nor the services of a guest: all of
+                        // these reach the host's receiver, which starts the guest when it has to.
+                        shadow = new Intent(type + "/" + BActivityThread.getUserId() + "/" + BActivityThread.getAppPackageName() + "/" + target);
+                        shadow.setComponent(new ComponentName(BlackBoxCore.getHostPkg(), ProxyBroadcastReceiver.class.getName()));
+                        // What starts a service does not wait for other broadcasts.
+                        shadow.setFlags(type == ActivityManagerCompat.INTENT_SENDER_BROADCAST
+                                ? intent.getFlags() & Intent.FLAG_RECEIVER_FOREGROUND : Intent.FLAG_RECEIVER_FOREGROUND);
+                        args[0] = ActivityManagerCompat.INTENT_SENDER_BROADCAST;
+                        break;
+                    default:
+                        continue;
                 }
+                ProxyPendingRecord.saveStub(shadow, intent, BActivityThread.getUserId(), type);
+                intents[i] = shadow;
             }
             IInterface invoke = (IInterface) method.invoke(who, args);
             if (invoke != null) {
-                String[] packagesForUid = BPackageManager.get().getPackagesForUid(BActivityThread.getCallingBUid());
-                if (packagesForUid.length < 1) {
-                    packagesForUid = new String[]{BlackBoxCore.getHostPkg()};
-                }
-                BlackBoxCore.getBActivityManager().getIntentSender(invoke.asBinder(), packagesForUid[0], BActivityThread.getCallingBUid());
+                BlackBoxCore.getBActivityManager().getIntentSender(invoke.asBinder(), BActivityThread.getAppPackageName(), BActivityThread.getBUid());
             }
             return invoke;
         }
@@ -700,6 +714,23 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             IInterface invoke = (IInterface) args[0];
             return BlackBoxCore.getBActivityManager().getPackageForIntentSender(invoke.asBinder());
+        }
+    }
+
+    /** Since Android 12, in place of the two around it. */
+    @ProxyMethod("getInfoForIntentSender")
+    public static class getInfoForIntentSender extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Object info = method.invoke(who, args);
+            IBinder sender = ((IInterface) args[0]).asBinder();
+            String creator = BlackBoxCore.getBActivityManager().getPackageForIntentSender(sender);
+            if (info != null && creator != null) {
+                ActivityManagerPendingIntentInfoContext context = BRActivityManagerPendingIntentInfo.get(info);
+                context._set_mCreatorPackage(creator);
+                context._set_mCreatorUid(BlackBoxCore.getBActivityManager().getUidForIntentSender(sender));
+            }
+            return info;
         }
     }
 
