@@ -1,5 +1,7 @@
 package top.niunaijun.blackbox.core.system;
 
+import android.util.Log;
+
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -18,6 +20,13 @@ public final class DeathNotices {
 
     /** Returns at once; the work is done in the order given. */
     public static void handle(Runnable work) {
-        sWorker.execute(work);
+        sWorker.execute(() -> {
+            try {
+                work.run();
+            } catch (RuntimeException e) {
+                // As Android does with a death notice that fails: the server goes on.
+                Log.w("DeathNotices", "Cleaning up after a process failed", e);
+            }
+        });
     }
 }
