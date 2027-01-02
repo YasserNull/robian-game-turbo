@@ -52,7 +52,7 @@ public class IUserManagerProxy extends BinderInvocationStub {
         }
     }
 
-    private static Object nothing(Class<?> type) {
+    static Object nothing(Class<?> type) {
         if (List.class.isAssignableFrom(type)) return new ArrayList<>();
         if (type.isArray()) return Array.newInstance(type.getComponentType(), 0);
         // The zero of a primitive, read from an array of one; null for every other type.

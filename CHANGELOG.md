@@ -28,6 +28,7 @@
 - Virtual environment: Java's file functions follow the app's own folder again, so a file's canonical path is the same wherever an app asks for it. The hooks for them were never put in place.
 - Virtual environment: apps made for Android 13 or older that load code from a file no longer fail on Android 14 and later.
 - Virtual environment: a service runs once whatever it is asked to do, stops only when its last task is done, and ends when nothing uses it. Each kind of request used to start another copy of it, which left Google's sign-in screen waiting for ever.
+- Virtual environment: apps that ask about the phone's SIM cards, such as Google Play services while it registers the device, no longer crash when Android does not tell them.
 - Corrected the name of the NFC transaction permission.
 
 ## 1.1.0
