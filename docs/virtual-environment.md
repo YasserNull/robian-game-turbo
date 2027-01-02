@@ -3,6 +3,7 @@
 ## Compatibility fixes
 - **JNI hooks**: ART's layout is checked before hooking. If the check fails, JNI hooks are turned off instead of guessed.
 - **Files**: fixed path replacement, argument types and `O_TMPFILE` in the native file hooks.
+- **The app's own folder**: `/data/data/<package>` written in an app reaches its virtual folder from `java.nio` and C++ too, and not only from `java.io.File`. Not covered: programs the app starts, `dlopen`, and direct system calls.
 - **Jobs and providers**: job IDs are found by signature, and providers are not added twice.
 
 ## Crashes
@@ -19,8 +20,11 @@ Do not repeat these.
 - **Another UID from `Binder.getCallingUid`**: Android compares it with the process's real one in every content provider, so a guest was refused its own provider's files. Since Android 12 that method may not call Java either.
 - **Another UID from `Os.getuid` or `Process.myUid`**: apps compare it with `Binder.getCallingUid`, which stays the real one. Firebase Messaging crashed the app on each message, and Android refused permissions the app has.
 - **Hook memory placed with `MAP_FIXED`**: it could replace the game's own executable code and crash it. Dobby now only takes a free address.
+- **A hook on `faccessat`**: on 32-bit ARM its first instructions are a branch that Dobby moves wrongly, and the call crashed.
 
 ## Testing
+The native file hooks run without a phone: `blackbox/Bcore/src/test/cpp/native_paths/run.sh` (NDK and QEMU).
+
 Build the app, start a game and watch:
 
 ```bash

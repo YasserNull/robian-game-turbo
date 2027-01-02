@@ -12,6 +12,7 @@
 #include <dirent.h>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <map>
 #include <mutex>
 #include <set>
 #include <string>
@@ -227,6 +228,89 @@ int sandboxUnlink(const char* path) {
     return checked("unlink", path, resolved, originalUnlink(resolved));
 }
 
+// The calls below are the ones bionic's other functions end in: rmdir and remove in unlinkat, chmod
+// in fchmodat, symlink in symlinkat, and so on, so one hook serves each group. Without them a folder
+// can be opened and filled but not emptied, linked or made executable. A call that came through a
+// hook above has its path mapped already, so only a refusal on a path mapped here is reported.
+// Not faccessat: on 32-bit ARM its first instructions are a branch that Dobby moves wrongly, and the
+// call crashes. access, which is what programs use, has its own hook.
+int (*originalUnlinkAt)(int, const char*, int) = nullptr;
+int (*originalRenameAt)(int, const char*, int, const char*) = nullptr;
+int (*originalSymlinkAt)(const char*, int, const char*) = nullptr;
+int (*originalLinkAt)(int, const char*, int, const char*, int) = nullptr;
+ssize_t (*originalReadlinkAt)(int, const char*, char*, size_t) = nullptr;
+int (*originalFchmodAt)(int, const char*, mode_t, int) = nullptr;
+int (*originalFchownAt)(int, const char*, uid_t, gid_t, int) = nullptr;
+int (*originalUtimensAt)(int, const char*, const struct timespec*, int) = nullptr;
+int (*originalTruncate)(const char*, off_t) = nullptr;
+int (*originalTruncate64)(const char*, off64_t) = nullptr;
+
+template<class Result>
+Result checkedRefusal(const char* operation, const char* path, const char* resolved, Result result) {
+    const int error = errno;
+    if (result == -1 && resolved != path && (error == EACCES || error == EPERM || error == EROFS)) {
+        reportFailure(operation, path, resolved, error);
+        errno = error;
+    }
+    return result;
+}
+int sandboxUnlinkAt(int dir, const char* path, int flags) {
+    std::string storage;
+    const char* resolved = mapped(path, storage, "unlinkat");
+    return checkedRefusal("unlinkat", path, resolved, originalUnlinkAt(dir, resolved, flags));
+}
+int sandboxRenameAt(int fromDir, const char* from, int toDir, const char* to) {
+    std::string source, destination;
+    const char* resolvedFrom = mapped(from, source, "renameat-from");
+    const char* resolvedTo = mapped(to, destination, "renameat-to");
+    return checkedRefusal("renameat", to, resolvedTo,
+                          originalRenameAt(fromDir, resolvedFrom, toDir, resolvedTo));
+}
+// The kernel follows a link's target itself, past these hooks, so the target is mapped too.
+int sandboxSymlinkAt(const char* target, int dir, const char* path) {
+    std::string targetStorage, storage;
+    const char* resolvedTarget = mapped(target, targetStorage, "symlinkat-target");
+    const char* resolved = mapped(path, storage, "symlinkat");
+    return checkedRefusal("symlinkat", path, resolved, originalSymlinkAt(resolvedTarget, dir, resolved));
+}
+int sandboxLinkAt(int fromDir, const char* from, int toDir, const char* to, int flags) {
+    std::string source, destination;
+    const char* resolvedFrom = mapped(from, source, "linkat-from");
+    const char* resolvedTo = mapped(to, destination, "linkat-to");
+    return checkedRefusal("linkat", to, resolvedTo,
+                          originalLinkAt(fromDir, resolvedFrom, toDir, resolvedTo, flags));
+}
+ssize_t sandboxReadlinkAt(int dir, const char* path, char* result, size_t size) {
+    std::string storage;
+    const char* resolved = mapped(path, storage, "readlinkat");
+    return checkedRefusal("readlinkat", path, resolved, originalReadlinkAt(dir, resolved, result, size));
+}
+int sandboxFchmodAt(int dir, const char* path, mode_t mode, int flags) {
+    std::string storage;
+    const char* resolved = mapped(path, storage, "fchmodat");
+    return checkedRefusal("fchmodat", path, resolved, originalFchmodAt(dir, resolved, mode, flags));
+}
+int sandboxFchownAt(int dir, const char* path, uid_t owner, gid_t group, int flags) {
+    std::string storage;
+    const char* resolved = mapped(path, storage, "fchownat");
+    return checkedRefusal("fchownat", path, resolved, originalFchownAt(dir, resolved, owner, group, flags));
+}
+int sandboxUtimensAt(int dir, const char* path, const struct timespec* times, int flags) {
+    std::string storage;
+    const char* resolved = mapped(path, storage, "utimensat");
+    return checkedRefusal("utimensat", path, resolved, originalUtimensAt(dir, resolved, times, flags));
+}
+int sandboxTruncate(const char* path, off_t length) {
+    std::string storage;
+    const char* resolved = mapped(path, storage, "truncate");
+    return checkedRefusal("truncate", path, resolved, originalTruncate(resolved, length));
+}
+int sandboxTruncate64(const char* path, off64_t length) {
+    std::string storage;
+    const char* resolved = mapped(path, storage, "truncate64");
+    return checkedRefusal("truncate64", path, resolved, originalTruncate64(resolved, length));
+}
+
 // Free and total space of a redirected path must come from its destination:
 // the source usually does not exist outside the sandbox, and StatFs then
 // reports 0 bytes (games refuse to save). bionic's statvfs calls statfs, so a
@@ -285,13 +369,22 @@ int sandboxFallocate64(int fd, int mode, off64_t offset, off64_t length) {
     return checkedSize("fallocate64", fd, originalFallocate64(fd, mode, offset, length));
 }
 
+// Where the original of each hooked function is kept, for chainNativePathHook.
+std::mutex ownedMutex;
+std::map<void*, void**> owned;
+
 template<class Function>
 void hook(void* libc, const char* name, void* replacement, Function& original,
           std::set<void*>& hooked) {
     void* symbol = dlsym(libc, name);
     if (!symbol || !hooked.insert(symbol).second) return;
     const int result = DobbyHook(symbol, replacement, reinterpret_cast<void**>(&original));
-    if (result != 0) original = nullptr;
+    if (result != 0) {
+        original = nullptr;
+    } else {
+        std::lock_guard<std::mutex> lock(ownedMutex);
+        owned[symbol] = reinterpret_cast<void**>(&original);
+    }
     __android_log_print(result == 0 ? ANDROID_LOG_INFO : ANDROID_LOG_WARN,
                         "VirtualSandbox", "Hook %s result=%d", name, result);
 }
@@ -318,13 +411,33 @@ void installHooks() {
     hook(libc, "unlink", reinterpret_cast<void*>(sandboxUnlink), originalUnlink, hooked);
     hook(libc, "statfs", reinterpret_cast<void*>(sandboxStatfs), originalStatfs, hooked);
     hook(libc, "statvfs", reinterpret_cast<void*>(sandboxStatvfs), originalStatvfs, hooked);
+    hook(libc, "unlinkat", reinterpret_cast<void*>(sandboxUnlinkAt), originalUnlinkAt, hooked);
+    hook(libc, "renameat", reinterpret_cast<void*>(sandboxRenameAt), originalRenameAt, hooked);
+    hook(libc, "symlinkat", reinterpret_cast<void*>(sandboxSymlinkAt), originalSymlinkAt, hooked);
+    hook(libc, "linkat", reinterpret_cast<void*>(sandboxLinkAt), originalLinkAt, hooked);
+    hook(libc, "readlinkat", reinterpret_cast<void*>(sandboxReadlinkAt), originalReadlinkAt, hooked);
+    hook(libc, "fchmodat", reinterpret_cast<void*>(sandboxFchmodAt), originalFchmodAt, hooked);
+    hook(libc, "fchownat", reinterpret_cast<void*>(sandboxFchownAt), originalFchownAt, hooked);
+    hook(libc, "utimensat", reinterpret_cast<void*>(sandboxUtimensAt), originalUtimensAt, hooked);
     // On 64-bit each pair is one function, which |hooked| takes only once.
+    hook(libc, "truncate", reinterpret_cast<void*>(sandboxTruncate), originalTruncate, hooked);
+    hook(libc, "truncate64", reinterpret_cast<void*>(sandboxTruncate64), originalTruncate64, hooked);
     hook(libc, "ftruncate", reinterpret_cast<void*>(sandboxFtruncate), originalFtruncate, hooked);
     hook(libc, "ftruncate64", reinterpret_cast<void*>(sandboxFtruncate64), originalFtruncate64, hooked);
     hook(libc, "fallocate", reinterpret_cast<void*>(sandboxFallocate), originalFallocate, hooked);
     hook(libc, "fallocate64", reinterpret_cast<void*>(sandboxFallocate64), originalFallocate64, hooked);
     dlclose(libc);
 }
+}
+
+bool chainNativePathHook(void* symbol, void* replacement, void** original) {
+    std::lock_guard<std::mutex> lock(ownedMutex);
+    const auto owner = owned.find(symbol);
+    if (owner == owned.end()) return false;
+    // The replacement must know its original before a call can reach it.
+    __atomic_store_n(original, *owner->second, __ATOMIC_RELEASE);
+    __atomic_store_n(owner->second, replacement, __ATOMIC_RELEASE);
+    return true;
 }
 
 void installNativePathRedirect(const char* source, const char* destination) {

@@ -1,5 +1,6 @@
 #include "FsProxyClient.h"
 #include "FsProxyProtocol.h"
+#include "Utils/SandboxPaths.h"
 
 #include "Dobby/dobby.h"
 
@@ -1158,6 +1159,8 @@ template <typename Function>
 void hook(void* libc, const char* name, void* replacement, Function& original, std::set<void*>& hooked) {
     void* symbol = dlsym(libc, name);
     if (symbol == nullptr || !hooked.insert(symbol).second) return;
+    // The app's own folder is redirected by hooks on the same functions.
+    if (chainNativePathHook(symbol, replacement, reinterpret_cast<void**>(&original))) return;
     const int result = DobbyHook(symbol, replacement, reinterpret_cast<void**>(&original));
     if (result != 0) {
         original = nullptr;

@@ -71,6 +71,7 @@
 - Services that apps bind to on Android 16 QPR1 and later are handed to them, and each service runs once instead of in several copies.
 - Messages between the parts of a game arrive once. They came twice, or never.
 - Apps are told when data they watch changes, such as the volume, and when there is no network.
+- Apps and games that open their own data folder by its full path, `/data/data/<package>`, from native code or Java's newer file functions find their files.
 - Apps can open, save and share files through a file provider, use content providers of other processes on Android 12 and later, and find the other apps in the virtual environment.
 
 **Virtual environment: installing and removing apps**

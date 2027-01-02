@@ -111,8 +111,11 @@ void IO::addRule(const char *targetPath, const char *relocatePath) {
     relocate_rule.push_back(info);
     if (strcmp(targetPath, "/sandbox") == 0) {
         installSandboxPaths(relocatePath);
-    } else if (strstr(targetPath, "/Android/data/") != nullptr ||
+    } else if (strncmp(targetPath, "/data/data/", 11) == 0 || strncmp(targetPath, "/data/user/", 11) == 0 ||
+               strstr(targetPath, "/Android/data/") != nullptr ||
                strstr(targetPath, "/Android/obb/") != nullptr) {
+        // java.nio and C++ code reach the app's own folder by a path written in them, past the
+        // Java hooks, which see only java.io.File and android.system.Os.
         installNativePathRedirect(targetPath, relocatePath);
     }
 }
