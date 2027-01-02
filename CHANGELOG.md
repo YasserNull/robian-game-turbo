@@ -48,6 +48,7 @@
 - Virtual environment: apps that ask for all accounts at once now get them. They were told there are none.
 - Virtual environment: apps now find the screens and services of the other apps in the virtual environment. Links to the Play Store found no app, and the Play Store could not read its own saved settings.
 - Virtual environment: the Play Store can answer a game that checks its license. It refused every game, which then asked to install or update Google Play.
+- Virtual environment: the Play Store no longer closes when you open one of its pages. Android refused its question about work profiles.
 - Corrected the name of the NFC transaction permission.
 
 ## 1.1.0
