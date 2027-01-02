@@ -173,6 +173,15 @@ public class BroadcastManager implements PackageMonitor {
         });
     }
 
+    /**
+     * Has the user's Play services register the device with Google, unless they did lately. On a phone
+     * they do so as it starts, and a virtual user never starts: without it no message token is given out.
+     */
+    public void askToCheckIn(int userId) {
+        Intent intent = new Intent("android.server.checkin.CHECKIN").setPackage(GmsCore.GMS_PKG);
+        BlackBoxCore.getContext().sendBroadcast(standIn(intent, userId));
+    }
+
     /** Does what a guest's pending intent is for. Android sent [received] for it, with what the sender added. */
     public void send(ProxyPendingRecord pending, Intent received, BroadcastReceiver.PendingResult result) {
         Intent target = pending.fillIn(received);

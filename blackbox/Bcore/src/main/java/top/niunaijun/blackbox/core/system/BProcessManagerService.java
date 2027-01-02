@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import top.niunaijun.blackbox.BlackBoxCore;
@@ -27,6 +28,7 @@ import top.niunaijun.blackbox.core.env.BEnvironment;
 import top.niunaijun.blackbox.core.system.notification.BNotificationManagerService;
 import top.niunaijun.blackbox.core.system.pm.BPackageManagerService;
 import top.niunaijun.blackbox.core.system.user.BUserHandle;
+import top.niunaijun.blackbox.core.system.am.BroadcastManager;
 import top.niunaijun.blackbox.entity.AppConfig;
 import top.niunaijun.blackbox.proxy.ProxyManifest;
 import top.niunaijun.blackbox.utils.FileUtils;
@@ -43,6 +45,8 @@ public class BProcessManagerService implements ISystemService {
     private final Map<Integer, Map<String, ProcessRecord>> mProcessMap = new HashMap<>();
     private final List<ProcessRecord> mPidsSelfLocked = new CopyOnWriteArrayList<>();
     private final Object mProcessLock = new Object();
+    /** The users whose Play services were asked to register the device since the server started. */
+    private final Set<Integer> mCheckedIn = ConcurrentHashMap.newKeySet();
 
     public static BProcessManagerService get() {
         return sBProcessManagerService;
@@ -105,6 +109,9 @@ public class BProcessManagerService implements ISystemService {
             } else {
                 app.pid = getPid(BlackBoxCore.getContext(), ProxyManifest.getProcessName(app.bpid));
             }
+        }
+        if (app != null && GmsCore.GMS_PKG.equals(packageName) && mCheckedIn.add(userId)) {
+            BroadcastManager.get().askToCheckIn(userId);
         }
         return app;
     }
