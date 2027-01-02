@@ -1,11 +1,17 @@
 package top.niunaijun.blackbox.fake.service;
 
 import android.content.Context;
+import android.os.WorkSource;
+
+import java.lang.reflect.Method;
 
 import black.android.os.BRIPowerManagerStub;
 import black.android.os.BRServiceManager;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
+import top.niunaijun.blackbox.fake.hook.MethodHook;
+import top.niunaijun.blackbox.fake.hook.ProxyMethod;
 import top.niunaijun.blackbox.fake.service.base.ValueMethodProxy;
+import top.niunaijun.blackbox.utils.MethodParameterUtils;
 
 
 public class IPowerManagerProxy extends BinderInvocationStub {
@@ -31,10 +37,24 @@ public class IPowerManagerProxy extends BinderInvocationStub {
     @Override
     protected void onBindMethod() {
         super.onBindMethod();
-        addMethodHook(new ValueMethodProxy("acquireWakeLock", 0));
+        // These name others as the cause, which only system apps may.
         addMethodHook(new ValueMethodProxy("acquireWakeLockWithUid", 0));
-        addMethodHook(new ValueMethodProxy("releaseWakeLock", 0));
         addMethodHook(new ValueMethodProxy("updateWakeLockWorkSource", 0));
-        addMethodHook(new ValueMethodProxy("isWakeLockLevelSupported", true));
+    }
+
+    @ProxyMethod("acquireWakeLock")
+    public static class AcquireWakeLock extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            MethodParameterUtils.replaceAllAppPkg(args);
+            for (int i = 0; i < args.length; i++) {
+                if (args[i] instanceof WorkSource) args[i] = null;
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("acquireWakeLockAsync")
+    public static class AcquireWakeLockAsync extends AcquireWakeLock {
     }
 }
