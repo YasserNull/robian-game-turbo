@@ -9,7 +9,7 @@ import com.yassernull.robiangameturbo.services.RecordingService
 import com.yassernull.robiangameturbo.ui.activities.main.MainActivity
 
 internal fun MainActivity.handleOnResume() {
-    if (Preferences.getLanguage(this) != currentLanguage || RootModule.isPresent(this) != currentModulePresent) {
+    if (Preferences.getLanguage(this) != currentLanguage || RootModule.isInstalled(this) != currentModulePresent) {
         recreate()
         return
     }

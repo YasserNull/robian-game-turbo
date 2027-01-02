@@ -564,7 +564,13 @@ void watchLiveProfile(void (*apply)(const std::string& text)) {
         }
     }).detach();
 }
+const char appPackage[] = "com.yassernull.robiangameturbo";
+static bool answered = false;
+bool companionAnswered() {
+    return answered;
+}
 bool loadSettings(zygisk::Api* api, const char* package, uint32_t uid) {
+    answered = false;
     current = {};
     currentPackage = package ? package : "";
     currentProfile.clear();
@@ -644,6 +650,7 @@ bool loadSettings(zygisk::Api* api, const char* package, uint32_t uid) {
         MODULE_WARN("[Settings] profile lookup failed for %s; no hooks installed", currentPackage.c_str());
         return false;
     }
+    answered = true;
     if (!reply.configured) return false;
     current = reply.value;
     currentProfile = std::move(profile);

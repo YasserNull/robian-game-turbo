@@ -100,8 +100,8 @@ internal fun mainContent(
     var showPicker by remember { mutableStateOf(false) }
     var virtualAppStarting by remember { mutableStateOf(false) }
     var virtualAppError by remember { mutableStateOf<String?>(null) }
-    // Without it a game opens only in the virtual environment.
-    val modulePresent = remember { RootModule.isPresent(context) }
+    // Installed but not running: Zygisk is off, or the phone was not restarted since.
+    val moduleIdle = remember { !RootModule.isRunning && RootModule.isInstalled(context) }
     var pending by remember { mutableStateOf(emptySet<String>()) }
     var appSearch by remember { mutableStateOf("") }
     // System apps stay out of the app picker unless turned on in its menu.
@@ -322,7 +322,8 @@ internal fun mainContent(
                         prefs.edit().putString("active_package", packageName).apply()
                     }
                 },
-                modulePresent = modulePresent,
+                moduleRuns = RootModule.isRunning,
+                moduleIdle = moduleIdle,
                 autoStart = { readAppConfig(context, it).getProperty(RootLaunch.AUTO_START_KEY).toBoolean() },
                 onAutoStart = { game, on ->
                     writeAppConfig(context, game, mapOf(RootLaunch.AUTO_START_KEY to on.toString()))

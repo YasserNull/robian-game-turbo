@@ -18,13 +18,14 @@ import com.yassernull.robiangameturbo.ui.components.appDialog
 import com.yassernull.robiangameturbo.ui.components.switchRow
 
 /**
- * Without the root module the game cannot be opened as itself; without Shizuku (or below Android
- * 14) not with frame generation over it.
+ * Without the root module running the game cannot be opened as itself ([moduleIdle]: it is installed, but
+ * nothing loads it); without Shizuku (or below Android 14) not on the virtual screen.
  */
 @Composable
 internal fun launchDialog(
     title: String,
-    modulePresent: Boolean,
+    moduleUsable: Boolean,
+    moduleIdle: Boolean,
     overGameAvailable: Boolean,
     autoStart: Boolean,
     onAutoStart: (Boolean) -> Unit,
@@ -39,21 +40,18 @@ internal fun launchDialog(
                 FilledTonalButton(onClick = { onOpen(LaunchMode.VIRTUAL) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.launch_virtual))
                 }
-                FilledTonalButton(onClick = { onOpen(LaunchMode.ROOT) }, enabled = modulePresent, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = { onOpen(LaunchMode.ROOT) }, enabled = moduleUsable, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.launch_root))
                 }
+                if (moduleIdle) launchNote(R.string.launch_root_idle)
                 FilledTonalButton(onClick = { onOpen(LaunchMode.OVERLAY) }, enabled = overGameAvailable, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.launch_over_game))
                 }
-                Text(
-                    stringResource(if (overGameAvailable) R.string.launch_over_game_note else R.string.launch_over_game_unavailable),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                launchNote(if (overGameAvailable) R.string.launch_over_game_note else R.string.launch_over_game_unavailable)
                 switchRow(
                     title = stringResource(R.string.launch_auto_start),
-                    checked = autoStart && modulePresent,
-                    enabled = modulePresent,
+                    checked = autoStart && moduleUsable,
+                    enabled = moduleUsable,
                     note = stringResource(R.string.launch_auto_start_note),
                     onCheckedChange = onAutoStart,
                 )
@@ -64,3 +62,6 @@ internal fun launchDialog(
         },
     )
 }
+
+@Composable
+private fun launchNote(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

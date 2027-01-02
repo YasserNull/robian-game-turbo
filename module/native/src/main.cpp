@@ -9,6 +9,7 @@
 #include "profile_config.h"
 #include "engine_host.h"
 #include "screen/screen.h"
+#include <cstdlib>
 #include <string>
 #include <unistd.h>
 #include "log.h"
@@ -43,6 +44,10 @@ public:
         }
         target_ = game_module::loadSettings(api_, package.c_str(), uint32_t(args->uid));
         if (target_) MODULE_INFO("[Zygisk] preAppSpecialize target=%s", game_module::packageName());
+        // Tells the app that the module runs: that it is installed does not say so, as Zygisk can be off.
+        // The app reads it in RootModule. Only its main process: games of the virtual environment run in the others.
+        if (game_module::companionAnswered() && read(args->nice_name) == game_module::appPackage)
+            setenv("ROBIAN_MODULE_RUNS", "1", 1);
         if (!target_) api_->setOption(zygisk::DLCLOSE_MODULE_LIBRARY);
     }
     void postAppSpecialize(const zygisk::AppSpecializeArgs*) override {

@@ -48,7 +48,7 @@ internal object ShaderJobs {
     /** The captured shaders of a game, in the virtual environment and, where the module runs games, in the game's own files. */
     fun capture(context: Context, game: String): ShaderCapture {
         val app = context.applicationContext
-        val own = RootCaptured(game, Process.myUid() / 100000, app.cacheDir).takeIf { RootModule.isPresent(app) }
+        val own = RootCaptured(game, Process.myUid() / 100000, app.cacheDir).takeIf { RootModule.isInstalled(app) }
         return ShaderCapture(game, listOfNotNull(LocalCaptured(folder(app, game).captured), own))
     }
 
@@ -57,7 +57,7 @@ internal object ShaderJobs {
         val app = context.applicationContext
         require(game.matches(Regex("[A-Za-z0-9_.]+"))) { "Not a package name: $game" }
         val local = folder(app, game).log.takeIf(File::isFile)?.readText()
-        val own = if (RootModule.isPresent(app)) RootShell.run("cat '/data/user/${Process.myUid() / 100000}/$game/files/robian/shaders.log'")?.takeIf { it.isSuccess }?.out?.joinToString("\n") else null
+        val own = if (RootModule.isInstalled(app)) RootShell.run("cat '/data/user/${Process.myUid() / 100000}/$game/files/robian/shaders.log'")?.takeIf { it.isSuccess }?.out?.joinToString("\n") else null
         return listOfNotNull(local, own).filter { it.isNotBlank() }
     }
 

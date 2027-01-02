@@ -130,7 +130,8 @@ fun gameHome(
     starting: Boolean,
     error: String?,
     onActiveChange: (String) -> Unit,
-    modulePresent: Boolean,
+    moduleRuns: Boolean,
+    moduleIdle: Boolean,
     autoStart: (String) -> Boolean,
     onAutoStart: (String, Boolean) -> Unit,
     onPlay: (game: String, mode: LaunchMode) -> Unit,
@@ -176,12 +177,13 @@ fun gameHome(
         }
     }
     // A game added from an APK file is not on the phone: the root module cannot open it.
-    fun canUseModule(game: String) = modulePresent && games.firstOrNull { it.packageName == game }?.onPhone != false
+    fun canUseModule(game: String) = moduleRuns && games.firstOrNull { it.packageName == game }?.onPhone != false
     var choosing by remember { mutableStateOf<String?>(null) }
     choosing?.let { game ->
         launchDialog(
             title = games.firstOrNull { it.packageName == game }?.label ?: game,
-            modulePresent = canUseModule(game),
+            moduleUsable = canUseModule(game),
+            moduleIdle = moduleIdle,
             // A game added from an APK file is not on the phone: Android cannot open it either.
             overGameAvailable = remember(game) { GameDisplay.available() } && games.firstOrNull { it.packageName == game }?.onPhone != false,
             autoStart = remember(game) { autoStart(game) },

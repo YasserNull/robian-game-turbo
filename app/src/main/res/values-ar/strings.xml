@@ -264,6 +264,7 @@
     <string name="home_cannot_launch">تعذر فتح هذه اللعبة</string>
     <string name="launch_virtual">فتح في البيئة الافتراضية</string>
     <string name="launch_root">فتح اللعبة (Root)</string>
+    <string name="launch_root_idle">الوحدة مثبتة، لكن Zygisk لا يشغّلها. فعّل Zygisk في مدير الروت (يحتاج KernelSU وAPatch إلى وحدة Zygisk مفعّلة)، وحدّث وحدتنا إن كانت أقدم من التطبيق، ثم أعد تشغيل الهاتف.</string>
     <string name="launch_over_game">فتح مع توليد الإطارات فوق اللعبة</string>
     <string name="launch_over_game_note">تبقى اللعبة على شاشتك وتصلها لمساتك مباشرة.</string>
     <string name="launch_over_game_unavailable">يحتاج توليد الإطارات فوق اللعبة إلى تشغيل Shizuku والسماح للتطبيق باستخدامه، وإلى Android 14 أو أحدث.</string>

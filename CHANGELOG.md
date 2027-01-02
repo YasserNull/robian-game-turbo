@@ -45,6 +45,10 @@
 
 ### Fixed
 
+**Root module**
+
+- The app now checks that Zygisk really runs the module, not only that it is installed. With Zygisk off, games were opened as if the module worked. Holding Play says what to turn on. It needs this version's module.
+
 **Virtual environment: Google sign-in, Play Store and Play services**
 
 - Google's sign-in screen opens and works. It could stay closed, crash, close itself or wait for ever.

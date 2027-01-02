@@ -24,9 +24,9 @@ import com.yassernull.robiangameturbo.ui.theme.robianGameTurboTheme
 
 internal fun MainActivity.handleOnCreate() {
     currentLanguage = Preferences.getLanguage(this)
-    currentModulePresent = RootModule.isPresent(this)
+    currentModulePresent = RootModule.isInstalled(this)
     virtualPermissionGate = VirtualPermissionGate(this)
-    // The game settings show Apply settings only where the root module can apply them.
+    // Holding Play says why the installed root module cannot be used, when it does not run.
     Thread {
         if (RootModule.refresh(applicationContext)) runOnUiThread { if (!isDestroyed) recreate() }
     }.start()

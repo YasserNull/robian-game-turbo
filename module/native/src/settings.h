@@ -18,6 +18,10 @@ const Settings& settings();
 // The app's profile for this process, as written by the app (key=value lines).
 const std::string& profileText();
 bool loadSettings(zygisk::Api* api, const char* package, uint32_t uid);
+// The last loadSettings got a proper answer from the companion, settings or not.
+bool companionAnswered();
+// Robian Game Turbo itself, whose config folder holds the profiles.
+extern const char appPackage[];
 const char* packageName();
 // Sends the engine's frame counters to the companion, which publishes them for
 // the app's floating counter. A no-op unless the profile asked for the counter.
