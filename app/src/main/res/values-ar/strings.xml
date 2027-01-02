@@ -8,7 +8,7 @@
     <string name="virtual_permission_denied">لم تُمنح الصلاحية: %1$s. فعّلها من إعدادات Robian Game Turbo ثم حاول مرة أخرى.</string>
     <string name="virtual_permission_open_settings">فتح الإعدادات</string>
     <string name="virtual_permission_all_files_title">الوصول إلى كل الملفات</string>
-    <string name="virtual_permission_all_files_message">تحتاج التطبيقات الافتراضية إلى الوصول لكل الملفات. في الشاشة التالية اسمح لتطبيق Robian Game Turbo بإدارة كل الملفات، ثم ارجع إلى التطبيق.</string>
+    <string name="virtual_permission_all_files_message">تحتاج التطبيقات الافتراضية إلى الوصول إلى كل الملفات. في الشاشة التالية اسمح لتطبيق Robian Game Turbo بإدارة كل الملفات، ثم ارجع إلى التطبيق.</string>
     <string name="virtual_permission_missing">التطبيق المضيف لا يعلن الصلاحية المطلوبة: %1$s</string>
     <string name="virtual_permission_request_busy">لا يزال طلب صلاحيات آخر مفتوحًا.</string>
     <string name="menu_source_code">الشيفرة المصدرية</string>
@@ -65,7 +65,7 @@
     <string name="frame_generation_mode_note">الجودة: أكثر سلاسة. اللعبة أولًا: يقلل الإطارات المولّدة إذا تباطأت اللعبة.</string>
     <string name="motion_blur_strength">قوة التأثير (0–8)</string>
     <string name="motion_blur_exposure">التعريض (1–50 ms)</string>
-    <string name="motion_blur_quality">مقياس صور الحركة</string>
+    <string name="motion_blur_quality">مقياس صور الحركة السابقة</string>
     <string name="motion_blur_quality_hint">1 هو الأوضح. القيم الأعلى أسرع.</string>
     <string name="motion_blur_timeout">مهلة السجل (16–250 ms)</string>
     <string name="motion_blur_memory">حد الذاكرة (8–128 MB)</string>
@@ -118,7 +118,7 @@
     <string name="anti_aliasing_title">تنعيم الحواف</string>
     <string name="anti_aliasing_strength">القوة</string>
     <string name="anti_aliasing_strength_note">مقدار تنعيم الحواف.</string>
-    <string name="anti_aliasing_precision">الإحكام</string>
+    <string name="anti_aliasing_precision">دقة الكشف</string>
     <string name="anti_aliasing_precision_note">القيم الأعلى تلتقط حوافًا أكثر، وأبطأ قليلًا.</string>
     <string name="anti_aliasing_quality">الجودة</string>
     <string name="anti_aliasing_fxaa_note">سريع، مع صورة أنعم قليلًا.</string>
@@ -171,7 +171,7 @@
     <string name="filter_profile_new">ملف تعريف جديد</string>
     <string name="filter_profile_rename">تغيير اسم ملف التعريف</string>
     <string name="filter_profile_delete">حذف ملف التعريف</string>
-    <string name="filter_exposure">الإضاءة</string>
+    <string name="filter_exposure">التعريض</string>
     <string name="filter_contrast">التباين</string>
     <string name="filter_saturation">التشبّع</string>
     <string name="filter_vibrance">الحيوية</string>
@@ -199,7 +199,7 @@
     <string name="cpu_max_frequency">أعلى تردد للمعالج</string>
     <string name="gpu_name">اسم المعالج الرسومي</string>
     <string name="gpu_vendor">الشركة المصنعة للمعالج الرسومي</string>
-    <string name="section_ram">ذ.و.ع</string>
+    <string name="section_ram">الذاكرة العشوائية</string>
     <string name="ram_total">سعة الذاكرة العشوائية</string>
     <string name="ram_total_summary">السعة التي تُخبَر اللعبة أنها في الجهاز. لا تضيف ذاكرة.</string>
     <string name="ram_free">المساحة الفارغة</string>
@@ -231,7 +231,7 @@
     <string name="search_apps">البحث في التطبيقات</string>
     <string name="select_apk">اختيار APK</string>
     <string name="remove_games_title">حذف من الوضع الافتراضي؟</string>
-    <string name="remove_games_text">ستُحذف هذه الألعاب وبياناتها من الوضع الافتراضي، وتبقى الألعاب المثبتة في الجوال.\n\n%1$s</string>
+    <string name="remove_games_text">ستُحذف هذه الألعاب وبياناتها من الوضع الافتراضي، وتبقى الألعاب المثبتة في الهاتف.\n\n%1$s</string>
     <string name="settings_trace_rules_label">القواعد، واحدة في كل سطر</string>
     <string name="settings_trace_rules_help">break &lt;loc&gt; [log|dump|snapshot|count] [count=N]\nwatch &lt;loc|[loc]+off&gt; [w|rw] [len=1|2|4|8] [action] [count=N]\non &lt;loc&gt; watch [&lt;reg&gt;+&lt;off&gt;] [w|rw] [len=N] [action] [count=N]\n&lt;loc&gt;: 0xADDR أو module+0xOFF أو mapping+0xOFF</string>
     <string name="settings_trace_rules_ok">%1$d قاعدة صالحة</string>
@@ -258,8 +258,8 @@
     <string name="launch_virtual">فتح في البيئة الافتراضية</string>
     <string name="launch_root">فتح اللعبة (Root)</string>
     <string name="launch_over_game">فتح مع توليد الإطارات فوق اللعبة</string>
-    <string name="launch_over_game_note">اللعبة تبقى على شاشتك ولمسك يروح لها مباشرة.</string>
-    <string name="launch_over_game_unavailable">توليد الإطارات فوق اللعبة يحتاج Shizuku شغالًا ومسموحًا للتطبيق، وأندرويد 14 أو أحدث.</string>
+    <string name="launch_over_game_note">تبقى اللعبة على شاشتك وتصلها لمساتك مباشرة.</string>
+    <string name="launch_over_game_unavailable">يحتاج توليد الإطارات فوق اللعبة إلى تشغيل Shizuku والسماح للتطبيق باستخدامه، وإلى Android 14 أو أحدث.</string>
     <string name="launch_auto_start">تشغيل تلقائي (Root)</string>
     <string name="launch_auto_start_note">يطبق الإعدادات ويظهر القائمة من أي مكان تُفتح منه اللعبة.</string>
     <string name="more_options">خيارات أخرى</string>
@@ -281,15 +281,15 @@
     <string name="frame_test_benchmark">اختبار الأداء</string>
     <string name="frame_test_virtual_screen">الشاشة الافتراضية</string>
     <string name="frame_test_virtual_screen_stop">إيقاف الشاشة الافتراضية</string>
-    <string name="frame_test_virtual_screen_note">يشغّل هذا المشهد على شاشة افتراضية، وصورتها ترجع هنا عبر مولد الإطارات بهالإعدادات. ولو طلعت من التطبيق وهي شغالة، توليد الإطارات يكمل فوق الجوال كله بنفس الإعدادات ومع القائمة العائمة، لين ترجع أو تضغط إيقاف في إشعاره.</string>
-    <string name="frame_test_whole_phone_needs_shizuku">عشان يكمل فوق الجوال كله، لازم Shizuku يكون شغالًا ومسموحًا للتطبيق</string>
-    <string name="frame_test_whole_phone_needs_overlay">عشان يكمل فوق الجوال كله، اسمح بالعرض فوق التطبيقات</string>
-    <string name="frame_test_virtual_screen_failed">ما قدرت الشاشة الافتراضية تشتغل</string>
+    <string name="frame_test_virtual_screen_note">يشغّل هذا المشهد على شاشة افتراضية، وتعود صورتها إلى هنا عبر توليد الإطارات بهذه الإعدادات. وإذا خرجت من التطبيق أثناء عملها، استمر توليد الإطارات فوق الهاتف كله بالإعدادات نفسها ومع القائمة العائمة، إلى أن تعود أو تضغط «إيقاف» في إشعاره.</string>
+    <string name="frame_test_whole_phone_needs_shizuku">للاستمرار فوق الهاتف كله، يجب أن يكون Shizuku قيد التشغيل والتطبيق مسموحًا له باستخدامه</string>
+    <string name="frame_test_whole_phone_needs_overlay">للاستمرار فوق الهاتف كله، اسمح بالعرض فوق التطبيقات الأخرى</string>
+    <string name="frame_test_virtual_screen_failed">تعذّر تشغيل الشاشة الافتراضية</string>
     <string name="frame_test_benchmark_running" formatted="false">اختبار الأداء %1$d / %2$d</string>
     <string name="frame_test_benchmark_results">نتائج اختبار الأداء</string>
     <string name="frame_test_benchmark_best">الأفضل إجمالاً</string>
     <string name="frame_test_benchmark_apply">تطبيق الأفضل</string>
-    <string name="frame_test_benchmark_note" formatted="false">يقارن السرعة فقط وليس جودة الصورة. كل خيار يعمل 5 ثوان عند ضغط معالج 0% و50% و100%.</string>
+    <string name="frame_test_benchmark_note" formatted="false">يقارن السرعة فقط وليس جودة الصورة. كل خيار يعمل 5 ثوانٍ عند ضغط معالج 0% و50% و100%.</string>
     <string name="frame_test_benchmark_row" formatted="false">%1$s: %2$d FPS (حقيقي %3$d)</string>
     <string name="frame_test_benchmark_load" formatted="false">ضغط المعالج %d%%</string>
     <string name="frame_test_variant_off">بدون مولّد الإطارات</string>
@@ -380,7 +380,7 @@
     <string name="virtual_error_no_launch">ليس للعبة شاشة بدء.</string>
     <string name="virtual_error_launch_missing">شاشة البدء مفقودة من التثبيت الافتراضي.</string>
     <string name="virtual_error_start">تعذّر بدء اللعبة (الرمز %1$d).</string>
-    <string name="virtual_error_apk_missing">هذه اللعبة أُضيفت من ملف APK ولم تعد في الوضع الافتراضي. أضفها مرة ثانية من اختيار APK.</string>
+    <string name="virtual_error_apk_missing">هذه اللعبة أُضيفت من ملف APK ولم تعد في الوضع الافتراضي. أضفها مرة أخرى من اختيار APK.</string>
     <string name="apk_error_invalid">هذا الملف ليس APK يمكن قراءته.</string>
     <string name="apk_error_install">تعذّرت إضافة الـ APK: %1$s</string>
     <string name="unit_hz">%1$d Hz</string>
@@ -506,18 +506,18 @@
     <string name="menu_icon_unreadable">تعذّرت قراءة الصورة</string>
     <string name="display_error_shizuku">Shizuku غير مشغّل أو لم يسمح للتطبيق</string>
     <string name="over_game_title">فوق اللعبة</string>
-    <string name="over_game_error_frames">ما قدر توليد الإطارات يبدأ فوق اللعبة</string>
+    <string name="over_game_error_frames">تعذّر بدء توليد الإطارات فوق اللعبة</string>
     <string name="over_game_running">توليد الإطارات معروض فوق اللعبة</string>
-    <string name="over_game_whole_phone_running">توليد الإطارات معروض فوق الجوال كله</string>
+    <string name="over_game_whole_phone_running">توليد الإطارات معروض فوق الهاتف كله</string>
     <string name="over_game_stop">إيقاف</string>
-    <string name="over_game_needs_game_code">ما له أثر فوق اللعبة: اللعبة تشتغل بدون تعديل، وهذا يحتاج شغل داخلها.</string>
-    <string name="over_game_fps_note">فوق اللعبة، اللعبة ترسم على شاشتك بالمعدل اللي تختاره هي: اضبط إطاراتها من إعدادات اللعبة نفسها.</string>
-    <string name="over_game_touch_note">فوق اللعبة، لمسك يروح للعبة مباشرة، فالتطبيق ما يقدر يغيّره.</string>
-    <string name="over_game_needs_overlay">اسمح بالعرض فوق التطبيقات، وبعدها افتح اللعبة من جديد</string>
-    <string name="over_game_error_layer">ما قدر Shizuku يعرض الإطارات فوق اللعبة</string>
-    <string name="over_game_error_copy">ما قدر Shizuku ينسخ الشاشة لتوليد الإطارات</string>
+    <string name="over_game_needs_game_code">لا أثر له فوق اللعبة: تعمل اللعبة دون تعديل، وهذا يحتاج إلى شيفرة داخلها.</string>
+    <string name="over_game_fps_note">فوق اللعبة، ترسم اللعبة على شاشتك بالمعدل الذي تختاره هي: اضبط معدل إطاراتها من إعدادات اللعبة نفسها.</string>
+    <string name="over_game_touch_note">فوق اللعبة، تذهب لمساتك إلى اللعبة مباشرة، فلا يستطيع التطبيق تغييرها.</string>
+    <string name="over_game_needs_overlay">اسمح بالعرض فوق التطبيقات الأخرى، ثم افتح اللعبة من جديد</string>
+    <string name="over_game_error_layer">تعذّر على Shizuku عرض الإطارات فوق اللعبة</string>
+    <string name="over_game_error_copy">تعذّر على Shizuku نسخ الشاشة لتوليد الإطارات</string>
     <string name="recordings_title">المقاطع المسجلة</string>
-    <string name="recordings_empty">ما فيه مقاطع للحين. المقاطع اللي تسجلها تنحفظ هنا.</string>
+    <string name="recordings_empty">لا توجد مقاطع بعد. تُحفظ هنا المقاطع التي تسجلها.</string>
     <string name="recordings_selected">%1$d محدد</string>
     <string name="recordings_select_all">تحديد الكل</string>
     <string name="recordings_more">المزيد</string>
@@ -527,15 +527,15 @@
     <string name="recordings_play">تشغيل</string>
     <string name="recordings_pause">إيقاف مؤقت</string>
     <string name="recordings_name">الاسم</string>
-    <string name="recordings_saving">جاري الحفظ · %1$d%%</string>
+    <string name="recordings_saving">جارٍ الحفظ · %1$d%%</string>
     <string name="recordings_waiting">بانتظار الحفظ</string>
-    <string name="recordings_failed">ما قدر ينحفظ</string>
+    <string name="recordings_failed">تعذّر الحفظ</string>
     <string name="recordings_remove_failed">إزالة</string>
     <string name="recordings_delete_one">حذف \"%1$s\"؟</string>
-    <string name="recordings_delete_many">حذف %1$d مقاطع؟</string>
-    <string name="recordings_delete_note">تنحذف من جوالك، مو بس من هذي القائمة.</string>
-    <string name="recordings_delete_failed">بعض المقاطع ما قدرت تنحذف.</string>
-    <string name="recordings_rename_failed">ما قدرت أغير اسم المقطع.</string>
+    <string name="recordings_delete_many">حذف المقاطع المحددة (%1$d)؟</string>
+    <string name="recordings_delete_note">تُحذف من هاتفك، لا من هذه القائمة فقط.</string>
+    <string name="recordings_delete_failed">تعذّر حذف بعض المقاطع.</string>
+    <string name="recordings_rename_failed">تعذّر تغيير اسم المقطع.</string>
     <string name="recordings_size">الحجم</string>
     <string name="recordings_duration">المدة</string>
     <string name="recordings_resolution">الدقة</string>
@@ -587,7 +587,7 @@
     <string name="shader_error_field">%1$s: القيمة %2$s ناقصة أو خاطئة.</string>
     <string name="shader_error_source">يجب أن يكون المصدر صفحة على github.com أو gitlab.com، وليس %1$s</string>
     <string name="shader_error_package">هذا المود للعبة أخرى: %1$s</string>
-    <string name="shader_error_native">الكود الأصلي (native) والبرامج ممنوعة: %1$s</string>
+    <string name="shader_error_native">الشيفرة الأصلية (native) والبرامج ممنوعة: %1$s</string>
     <string name="shader_error_compiled">ملف مترجم لمعالج رسوميات واحد ولا يمكن تعديله: %1$s. عدّل GLSL أو SPIR-V بدلًا منه.</string>
     <string name="shader_error_code">هذا ليس GLSL ولا SPIR-V: %1$s</string>
     <string name="shader_error_file">لا مكان لهذا الملف في مود الشيدر: %1$s</string>
