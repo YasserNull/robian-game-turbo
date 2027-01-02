@@ -19,6 +19,7 @@
 - Virtual environment: games that download extra files with Android's download manager can now do so, and are told when a download ends.
 - Virtual environment: games that ask Android for their game mode no longer crash on Android 12 and later.
 - Virtual environment: notifications and widgets of an app that open different screens no longer all open the same one.
+- Virtual environment: a pending intent that an app sends itself is now sent, and the app is told when it is done. It was dropped without a word.
 - Corrected the name of the NFC transaction permission.
 
 ## 1.1.0

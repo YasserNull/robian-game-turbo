@@ -789,16 +789,6 @@ public class IActivityManagerProxy extends ClassInvocationStub {
     }
 
     
-    @ProxyMethod("sendIntentSender")
-    public static class SendIntentSender extends MethodHook {
-
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            return 0;
-        }
-    }
-
-    
     @ProxyMethod("registerReceiverWithFeature")
     public static class RegisterReceiverWithFeature extends MethodHook{
         @Override
