@@ -23,6 +23,7 @@
 - Virtual environment: apps can open, save and share files through their own or another app's file provider. The file mode was lost on the way.
 - Virtual environment: apps that note the use of a permission no longer crash on Android 12 and later.
 - Virtual environment: when Android refuses a request, the app now gets the refusal it can handle. It crashed on an answer of the wrong type, and a request that failed was made twice.
+- Virtual environment: apps are now told when there is no network, and no longer try to connect through one that does not exist.
 - Corrected the name of the NFC transaction permission.
 
 ## 1.1.0
