@@ -16,6 +16,7 @@ import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
+import android.content.pm.Signature;
 import android.content.res.Resources;
 import android.content.res.TypedArray;
 import android.content.res.XmlResourceParser;
@@ -64,6 +65,7 @@ import top.niunaijun.blackbox.core.system.BProcessManagerService;
 import top.niunaijun.blackbox.core.system.ISystemService;
 import top.niunaijun.blackbox.core.system.ProcessRecord;
 import top.niunaijun.blackbox.core.system.pm.BPackageManagerService;
+import top.niunaijun.blackbox.core.system.pm.BPackageSettings;
 import top.niunaijun.blackbox.core.system.pm.PackageMonitor;
 import top.niunaijun.blackbox.core.system.user.BUserHandle;
 import top.niunaijun.blackbox.utils.ArrayUtils;
@@ -214,36 +216,21 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     @Override
     public Account[] getAccountsForPackage(String packageName, int uid, int userId) throws RemoteException {
-        
         BUserAccounts userAccounts = getUserAccounts(userId);
-        List<Account> accounts = new ArrayList<>();
         synchronized (userAccounts.lock) {
-            for (BAccount account : userAccounts.accounts) {
-                Integer visibility = account.visibility.get(packageName);
-                if (visibility != null && visibility == AccountManager.VISIBILITY_VISIBLE) {
-                    accounts.add(account.account);
-                }
-            }
+            return filterAccounts(userAccounts, userAccounts.toAccounts(), packageName, true);
         }
-        return accounts.toArray(new Account[]{});
     }
 
     @Override
     public Account[] getAccountsByTypeForPackage(String type, String packageName, int userId) throws RemoteException {
-        
         BUserAccounts userAccounts = getUserAccounts(userId);
-        List<Account> accounts = new ArrayList<>();
+        // Those the user has yet to allow are for the app of that account type alone, which asks the user.
+        boolean managed = type != null && isSignedAsAuthenticator(type, getCallingPackageName());
         synchronized (userAccounts.lock) {
-            for (BAccount account : userAccounts.accounts) {
-                if (account.account.type.equals(type)) {
-                    Integer visibility = account.visibility.get(packageName);
-                    if (visibility != null && visibility == AccountManager.VISIBILITY_VISIBLE) {
-                        accounts.add(account.account);
-                    }
-                }
-            }
+            return filterAccounts(userAccounts, type == null ? userAccounts.toAccounts() : userAccounts.getAccountsByType(type),
+                    packageName, managed);
         }
-        return accounts.toArray(new Account[]{});
     }
 
     @Override
@@ -949,9 +936,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         synchronized (userAccounts.lock) {
             for (BAccount account : userAccounts.accounts) {
                 if (account.account.type.equals(accountType)) {
-                    Integer integer = userAccounts.getVisibility(account.account).get(packageName);
-                    if (integer != null)
-                        hashMap.put(account.account, integer);
+                    hashMap.put(account.account, resolveAccountVisibility(account.account, packageName, userAccounts));
                 }
             }
         }
@@ -1006,7 +991,9 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
             if (bAccount == null)
                 return false;
 
-            bAccount.visibility.put(packageName, newVisibility);
+            Integer former = bAccount.visibility.put(packageName, newVisibility);
+            // Kept: an app that was let see an account has to see it after a restart too.
+            if (former == null || former != newVisibility) saveAllAccounts();
             return true;
         }
     }
@@ -1079,12 +1066,36 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
             return AccountManager.VISIBILITY_NOT_VISIBLE;
         }
 
-        
+        AuthenticatorInfo authenticator = mAuthenticatorCache.authenticators.get(account.type);
+        if (authenticator != null && authenticator.desc.packageName.equals(packageName)) {
+            return AccountManager.VISIBILITY_VISIBLE;
+        }
         int visibility = getAccountVisibilityFromCache(account, packageName, accounts);
         if (AccountManager.VISIBILITY_UNDEFINED != visibility) {
             return visibility;
         }
-        return AccountManager.VISIBILITY_NOT_VISIBLE;
+        // As Android: an app signed by the maker of the account type, as the Play Store is for Google's
+        // accounts, sees the account unless told otherwise; the user has to allow any other.
+        boolean trusted = isSignedAsAuthenticator(account.type, packageName);
+        visibility = getAccountVisibilityFromCache(account, trusted
+                ? AccountManager.PACKAGE_NAME_KEY_LEGACY_VISIBLE : AccountManager.PACKAGE_NAME_KEY_LEGACY_NOT_VISIBLE, accounts);
+        if (AccountManager.VISIBILITY_UNDEFINED != visibility) {
+            return visibility;
+        }
+        return trusted ? AccountManager.VISIBILITY_USER_MANAGED_VISIBLE : AccountManager.VISIBILITY_USER_MANAGED_NOT_VISIBLE;
+    }
+
+    /** Whether [packageName] is the app that handles accounts of [accountType], or is signed as it is. */
+    private boolean isSignedAsAuthenticator(String accountType, String packageName) {
+        AuthenticatorInfo authenticator = mAuthenticatorCache.authenticators.get(accountType);
+        if (authenticator == null) return false;
+        if (authenticator.desc.packageName.equals(packageName)) return true;
+        return Signers.areOfOneMaker(getSignatures(authenticator.desc.packageName), getSignatures(packageName));
+    }
+
+    private Signature[] getSignatures(String packageName) {
+        BPackageSettings settings = mPms.getBPackageSetting(packageName);
+        return settings == null ? null : settings.pkg.mSignatures;
     }
 
     
@@ -1111,7 +1122,9 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
             int userId) {
 
         if (needToStartChooseAccountActivity(accounts, callingPackage, userId)) {
-
+            // Android's own screen to choose one does not know these accounts. Without an answer
+            // the app would wait for ever.
+            onResult(response, new Bundle());
             return;
         }
         if (accounts.length == 1) {
