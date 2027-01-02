@@ -209,7 +209,7 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                                     new ContentProviderStub()
                                             .wrapper(
                                                     BRContentProviderNative.get().asInterface(providerBinder),
-                                                    providerInfo.packageName));
+                                                    BActivityThread.getAppPackageName()));
                 }
 
                 return content;
