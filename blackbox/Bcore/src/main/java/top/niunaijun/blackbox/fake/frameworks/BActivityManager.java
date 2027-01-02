@@ -383,10 +383,6 @@ public class BActivityManager extends BlackManager<IBActivityManagerService> {
         return null;
     }
 
-    public void scheduleBroadcastReceiver(Intent intent, PendingResultData pendingResultData, int userId) throws RemoteException {
-        getService().scheduleBroadcastReceiver(intent, pendingResultData, userId);
-    }
-
     public void finishBroadcast(PendingResultData data) {
         try {
             getService().finishBroadcast(data);

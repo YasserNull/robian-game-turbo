@@ -18,8 +18,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import top.niunaijun.blackbox.BlackBoxCore;
+import top.niunaijun.blackbox.core.GmsCore;
 import top.niunaijun.blackbox.core.IBActivityThread;
 import top.niunaijun.blackbox.core.env.BEnvironment;
 import top.niunaijun.blackbox.core.system.notification.BNotificationManagerService;
@@ -39,7 +41,7 @@ public class BProcessManagerService implements ISystemService {
 
     public static BProcessManagerService sBProcessManagerService = new BProcessManagerService();
     private final Map<Integer, Map<String, ProcessRecord>> mProcessMap = new HashMap<>();
-    private final List<ProcessRecord> mPidsSelfLocked = new ArrayList<>();
+    private final List<ProcessRecord> mPidsSelfLocked = new CopyOnWriteArrayList<>();
     private final Object mProcessLock = new Object();
 
     public static BProcessManagerService get() {
@@ -239,6 +241,14 @@ public class BProcessManagerService implements ISystemService {
                 return null;
             return processRecordMap.get(processName);
         }
+    }
+
+    /** Whether the user has an app at work, apart from the Google services that serve them. */
+    public boolean isAppRunning(int userId) {
+        for (ProcessRecord process : mPidsSelfLocked) {
+            if (process.userId == userId && !GmsCore.isGoogleService(process.getPackageName())) return true;
+        }
+        return false;
     }
 
     public void killAllByPackageName(String packageName) {

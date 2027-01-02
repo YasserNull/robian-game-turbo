@@ -48,7 +48,6 @@ interface IBActivityManagerService {
     RunningAppProcessInfo getRunningAppProcesses(String callerPackage, int userId);
     RunningServiceInfo getRunningServices(String callerPackage, int userId);
 
-    void scheduleBroadcastReceiver(in Intent intent, in PendingResultData pendingResultData, int userId);
     void finishBroadcast(in PendingResultData data);
 
     String getCallingPackage(in IBinder token, int userId);

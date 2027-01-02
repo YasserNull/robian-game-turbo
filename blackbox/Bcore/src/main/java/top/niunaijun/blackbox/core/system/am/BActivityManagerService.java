@@ -24,7 +24,6 @@ import top.niunaijun.blackbox.core.system.pm.BPackageManagerService;
 import top.niunaijun.blackbox.entity.AppConfig;
 import top.niunaijun.blackbox.entity.UnbindRecord;
 import top.niunaijun.blackbox.entity.am.PendingResultData;
-import top.niunaijun.blackbox.entity.am.ReceiverData;
 import top.niunaijun.blackbox.entity.am.RunningAppProcessInfo;
 import top.niunaijun.blackbox.entity.am.RunningServiceInfo;
 import top.niunaijun.blackbox.utils.Slog;
@@ -91,11 +90,7 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
                 e.printStackTrace();
             }
         }
-        Intent shadow = new Intent();
-        shadow.setPackage(BlackBoxCore.getHostPkg());
-        shadow.setComponent(null);
-        shadow.setAction(intent.getAction());
-        return shadow;
+        return BroadcastManager.standIn(intent, userId);
     }
 
     @Override
@@ -186,30 +181,6 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
         UserSpace userSpace = getOrCreateSpaceLocked(userId);
         synchronized (userSpace.mActiveServices) {
             return userSpace.mActiveServices.getRunningServiceInfo(callerPackage, userId);
-        }
-    }
-
-    @Override
-    public void scheduleBroadcastReceiver(Intent intent, PendingResultData pendingResultData, int userId) throws RemoteException {
-        List<ResolveInfo> resolves = BPackageManagerService.get().queryBroadcastReceivers(intent, GET_META_DATA, null, userId);
-
-        if (resolves.isEmpty()) {
-            pendingResultData.build().finish();
-            Slog.d(TAG, "scheduleBroadcastReceiver empty");
-            return;
-        }
-        mBroadcastManager.sendBroadcast(pendingResultData);
-        for (ResolveInfo resolve : resolves) {
-            ProcessRecord processRecord = BProcessManagerService.get().findProcessRecord(resolve.activityInfo.packageName, resolve.activityInfo.processName, userId);
-            // One that is still starting has no receiver yet, like one that does not run.
-            IBActivityThread thread = processRecord == null ? null : processRecord.bActivityThread;
-            if (thread != null) {
-                ReceiverData data = new ReceiverData();
-                data.intent = intent;
-                data.activityInfo = resolve.activityInfo;
-                data.data = pendingResultData;
-                thread.scheduleReceiver(data);
-            }
         }
     }
 
