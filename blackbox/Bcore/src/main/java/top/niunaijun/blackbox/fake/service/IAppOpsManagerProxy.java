@@ -13,6 +13,7 @@ import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.hook.ProxyMethod;
+import top.niunaijun.blackbox.utils.ArrayUtils;
 import top.niunaijun.blackbox.utils.MethodParameterUtils;
 import top.niunaijun.blackbox.utils.Slog;
 
@@ -51,7 +52,7 @@ public class IAppOpsManagerProxy extends BinderInvocationStub {
             methodName.startsWith("note") || 
             methodName.startsWith("start")) {
             Slog.d(TAG, "AppOps invoke: Bypassing system for " + methodName + ", allowing operation");
-            return AppOpsManager.MODE_ALLOWED;
+            return allowed(method, args);
         }
         
         
@@ -68,12 +69,25 @@ public class IAppOpsManagerProxy extends BinderInvocationStub {
         } catch (SecurityException e) {
             
             Slog.w(TAG, "AppOps invoke: SecurityException caught for " + methodName + ", allowing operation", e);
-            return AppOpsManager.MODE_ALLOWED;
+            return allowed(method, args);
         } catch (Exception e) {
             Slog.e(TAG, "AppOps invoke: Error in method " + methodName, e);
             
-            return AppOpsManager.MODE_ALLOWED;
+            return allowed(method, args);
         }
+    }
+
+    /** "Allowed" in the type [method] returns: since Android 12, noting an operation returns an object. */
+    static Object allowed(Method method, Object[] args) throws ReflectiveOperationException {
+        Class<?> type = method.getReturnType();
+        if (type == int.class) return AppOpsManager.MODE_ALLOWED;
+        if (type == boolean.class) return false; // whether an operation is running
+        if (!"SyncNotedAppOp".equals(type.getSimpleName())) return null;
+        // (client, if any), op, uid, package, attribution tag, ... or, for a proxy, op, AttributionSource, ...
+        int op = ArrayUtils.indexOfFirst(args, Integer.class);
+        boolean named = op + 3 < args.length && args[op + 1] instanceof Integer;
+        return type.getConstructor(int.class, int.class, String.class, String.class).newInstance(
+                AppOpsManager.MODE_ALLOWED, args[op], named ? args[op + 3] : null, named ? args[op + 2] : null);
     }
 
     @Override
