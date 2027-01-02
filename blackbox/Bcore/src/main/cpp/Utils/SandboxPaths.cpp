@@ -5,7 +5,9 @@
 #include <android/log.h>
 #include <atomic>
 #include <cerrno>
+#include <climits>
 #include <cstdarg>
+#include <cstdio>
 #include <cstring>
 #include <dirent.h>
 #include <dlfcn.h>
@@ -53,10 +55,16 @@ const char* mapped(const char* path, std::string& storage, const char* operation
 // Failed file operations are what the sandbox changes most often for a game
 // (a redirect without the file, a folder the host cannot reach), and a game
 // rarely reports them. Each failed path is logged once, with its errno: every
-// failure on a redirected path, and permission errors on any path.
+// failure on a redirected path, and permission errors on any path. Missing files
+// only read have a limit of their own: a game probes for hundreds in its first
+// seconds, which used up the whole log before the failure that mattered. One
+// that was to be written is not a probe.
 std::mutex failureMutex;
 std::set<std::string> failedPaths;
-void reportFailure(const char* operation, const char* path, const char* resolved, int error) {
+int missingReported = 0;
+std::set<std::string> failedSizes;
+void reportFailure(const char* operation, const char* path, const char* resolved, int error,
+                   bool writing = false) {
     if (!path) return;
     const bool redirected = resolved != path;
     if (!redirected && error != EACCES && error != EPERM && error != EROFS) return;
@@ -65,7 +73,12 @@ void reportFailure(const char* operation, const char* path, const char* resolved
                             !std::strcmp(operation, "fstatat") || !std::strcmp(operation, "access"))) return;
     {
         std::lock_guard<std::mutex> lock(failureMutex);
-        if (failedPaths.size() >= 256 || !failedPaths.insert(std::string(operation) + path).second) return;
+        const bool missing = error == ENOENT && !writing;
+        const int reported = missing ? missingReported
+                                     : static_cast<int>(failedPaths.size()) - missingReported;
+        if (reported >= (missing ? 128 : 512) ||
+            !failedPaths.insert(std::string(operation) + path).second) return;
+        if (missing) ++missingReported;
     }
     __android_log_print(ANDROID_LOG_WARN, "VirtualPathFailure", "%s %s%s%s failed: %s (errno %d)", operation, path,
                         redirected ? " -> " : "", redirected ? resolved : "", strerror(error), error);
@@ -73,13 +86,14 @@ void reportFailure(const char* operation, const char* path, const char* resolved
 // Reports |result| when it is a failure (-1 or null) and passes it through
 // with errno unchanged.
 template<class Result>
-Result checked(const char* operation, const char* path, const char* resolved, Result result) {
+Result checked(const char* operation, const char* path, const char* resolved, Result result,
+               bool writing = false) {
     bool failed;
     if constexpr (std::is_pointer<Result>::value) failed = result == nullptr;
     else failed = result == -1;
     if (failed) {
         const int error = errno;
-        reportFailure(operation, path, resolved, error);
+        reportFailure(operation, path, resolved, error, writing);
         errno = error;
     }
     return result;
@@ -122,45 +136,46 @@ static bool needsMode(int flags) {
     return false;
 #endif
 }
+static bool forWriting(int flags) { return (flags & (O_WRONLY | O_RDWR | O_CREAT)) != 0; }
 int sandboxOpen(const char* path, int flags, ...) {
     std::string storage;
     const char* resolved = mapped(path, storage, "open");
-    if (!needsMode(flags)) return checked("open", path, resolved, originalOpen(resolved, flags));
+    if (!needsMode(flags)) return checked("open", path, resolved, originalOpen(resolved, flags), forWriting(flags));
     va_list args; va_start(args, flags); mode_t mode = va_arg(args, mode_t); va_end(args);
-    return checked("open", path, resolved, originalOpen(resolved, flags, mode));
+    return checked("open", path, resolved, originalOpen(resolved, flags, mode), forWriting(flags));
 }
 int sandboxOpen64(const char* path, int flags, ...) {
     std::string storage;
     const char* resolved = mapped(path, storage, "open64");
-    if (!needsMode(flags)) return checked("open64", path, resolved, originalOpen64(resolved, flags));
+    if (!needsMode(flags)) return checked("open64", path, resolved, originalOpen64(resolved, flags), forWriting(flags));
     va_list args; va_start(args, flags); mode_t mode = va_arg(args, mode_t); va_end(args);
-    return checked("open64", path, resolved, originalOpen64(resolved, flags, mode));
+    return checked("open64", path, resolved, originalOpen64(resolved, flags, mode), forWriting(flags));
 }
 int sandboxOpenAt(int dir, const char* path, int flags, ...) {
     std::string storage;
     const char* resolved = mapped(path, storage, "openat");
-    if (!needsMode(flags)) return checked("openat", path, resolved, originalOpenAt(dir, resolved, flags));
+    if (!needsMode(flags)) return checked("openat", path, resolved, originalOpenAt(dir, resolved, flags), forWriting(flags));
     va_list args; va_start(args, flags); mode_t mode = va_arg(args, mode_t); va_end(args);
-    return checked("openat", path, resolved, originalOpenAt(dir, resolved, flags, mode));
+    return checked("openat", path, resolved, originalOpenAt(dir, resolved, flags, mode), forWriting(flags));
 }
 int sandboxOpenAt64(int dir, const char* path, int flags, ...) {
     std::string storage;
     const char* resolved = mapped(path, storage, "openat64");
-    if (!needsMode(flags)) return checked("openat64", path, resolved, originalOpenAt64(dir, resolved, flags));
+    if (!needsMode(flags)) return checked("openat64", path, resolved, originalOpenAt64(dir, resolved, flags), forWriting(flags));
     va_list args; va_start(args, flags); mode_t mode = va_arg(args, mode_t); va_end(args);
-    return checked("openat64", path, resolved, originalOpenAt64(dir, resolved, flags, mode));
+    return checked("openat64", path, resolved, originalOpenAt64(dir, resolved, flags, mode), forWriting(flags));
 }
 // What open and openat become in code built with FORTIFY when the flags are
 // not a constant. bionic does not send them through open or openat.
 int sandboxOpen2(const char* path, int flags) {
     std::string storage;
     const char* resolved = mapped(path, storage, "__open_2");
-    return checked("__open_2", path, resolved, originalOpen2(resolved, flags));
+    return checked("__open_2", path, resolved, originalOpen2(resolved, flags), forWriting(flags));
 }
 int sandboxOpenAt2(int dir, const char* path, int flags) {
     std::string storage;
     const char* resolved = mapped(path, storage, "__openat_2");
-    return checked("__openat_2", path, resolved, originalOpenAt2(dir, resolved, flags));
+    return checked("__openat_2", path, resolved, originalOpenAt2(dir, resolved, flags), forWriting(flags));
 }
 int sandboxStat(const char* path, struct stat* result) {
     std::string storage;
@@ -185,7 +200,8 @@ int sandboxAccess(const char* path, int mode) {
 FILE* sandboxFopen(const char* path, const char* mode) {
     std::string storage;
     const char* resolved = mapped(path, storage, "fopen");
-    return checked("fopen", path, resolved, originalFopen(resolved, mode));
+    return checked("fopen", path, resolved, originalFopen(resolved, mode),
+                   mode && std::strpbrk(mode, "wa+") != nullptr);
 }
 DIR* sandboxOpendir(const char* path) {
     std::string storage;
@@ -231,6 +247,44 @@ int sandboxStatvfs(const char* path, struct statvfs* result) {
     return rc;
 }
 
+// A file that opens but cannot be given its size: a download fails there and the
+// game only says it could not write. The path comes from the descriptor.
+int (*originalFtruncate)(int, off_t) = nullptr;
+int (*originalFtruncate64)(int, off64_t) = nullptr;
+int (*originalFallocate)(int, int, off_t, off_t) = nullptr;
+int (*originalFallocate64)(int, int, off64_t, off64_t) = nullptr;
+
+int checkedSize(const char* operation, int fd, int result) {
+    if (result == 0) return result;
+    const int error = errno;
+    char link[32], path[PATH_MAX];
+    snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
+    const ssize_t length = readlink(link, path, sizeof(path) - 1);
+    path[length > 0 ? length : 0] = '\0';
+    bool first;
+    {
+        std::lock_guard<std::mutex> lock(failureMutex);
+        first = failedSizes.size() < 64 && failedSizes.insert(std::string(operation) + path).second;
+    }
+    if (first)
+        __android_log_print(ANDROID_LOG_WARN, "VirtualPathFailure", "%s %s failed: %s (errno %d)",
+                            operation, path, strerror(error), error);
+    errno = error;
+    return result;
+}
+int sandboxFtruncate(int fd, off_t length) {
+    return checkedSize("ftruncate", fd, originalFtruncate(fd, length));
+}
+int sandboxFtruncate64(int fd, off64_t length) {
+    return checkedSize("ftruncate64", fd, originalFtruncate64(fd, length));
+}
+int sandboxFallocate(int fd, int mode, off_t offset, off_t length) {
+    return checkedSize("fallocate", fd, originalFallocate(fd, mode, offset, length));
+}
+int sandboxFallocate64(int fd, int mode, off64_t offset, off64_t length) {
+    return checkedSize("fallocate64", fd, originalFallocate64(fd, mode, offset, length));
+}
+
 template<class Function>
 void hook(void* libc, const char* name, void* replacement, Function& original,
           std::set<void*>& hooked) {
@@ -264,6 +318,11 @@ void installHooks() {
     hook(libc, "unlink", reinterpret_cast<void*>(sandboxUnlink), originalUnlink, hooked);
     hook(libc, "statfs", reinterpret_cast<void*>(sandboxStatfs), originalStatfs, hooked);
     hook(libc, "statvfs", reinterpret_cast<void*>(sandboxStatvfs), originalStatvfs, hooked);
+    // On 64-bit each pair is one function, which |hooked| takes only once.
+    hook(libc, "ftruncate", reinterpret_cast<void*>(sandboxFtruncate), originalFtruncate, hooked);
+    hook(libc, "ftruncate64", reinterpret_cast<void*>(sandboxFtruncate64), originalFtruncate64, hooked);
+    hook(libc, "fallocate", reinterpret_cast<void*>(sandboxFallocate), originalFallocate, hooked);
+    hook(libc, "fallocate64", reinterpret_cast<void*>(sandboxFallocate64), originalFallocate64, hooked);
     dlclose(libc);
 }
 }

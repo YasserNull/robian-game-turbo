@@ -16,6 +16,7 @@ import android.content.pm.ServiceInfo;
 import android.content.res.AssetManager;
 import android.content.res.Resources;
 import android.os.Build;
+import android.os.Process;
 
 import java.io.File;
 import java.util.HashSet;
@@ -319,7 +320,9 @@ public class PackageManagerCompat {
         ai.processName = BPackageManagerService.fixProcessName(p.packageName, ai.packageName);
         ai.publicSourceDir = sourceDir;
         ai.sourceDir = sourceDir;
-        ai.uid = p.mExtras.appId;
+        // The one Android runs every guest under, and so the one a caller is seen with: the Play Store
+        // gives a game its license only when the two are the same.
+        ai.uid = Process.myUid();
 
 
         if (BuildCompat.isL()) {

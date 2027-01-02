@@ -4,6 +4,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.ComponentInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
@@ -13,6 +14,9 @@ import android.os.Build;
 import android.util.Log;
 
 import java.lang.reflect.Method;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -22,13 +26,16 @@ import black.android.app.BRActivityThread;
 import black.android.app.BRContextImpl;
 import black.android.app.ContextImpl;
 import black.android.content.pm.BRPackageManager;
+import black.android.content.pm.BRParceledListSlice;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.core.env.AppSystemEnv;
 import top.niunaijun.blackbox.fake.FakeCore;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
+import top.niunaijun.blackbox.entity.pm.InstalledPackage;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.hook.ProxyMethod;
+import top.niunaijun.blackbox.fake.hook.ProxyMethods;
 import top.niunaijun.blackbox.fake.service.base.PkgMethodProxy;
 import top.niunaijun.blackbox.fake.service.base.ValueMethodProxy;
 import top.niunaijun.blackbox.utils.MethodParameterUtils;
@@ -103,6 +110,68 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         }
     }
 
+    /**
+     * What answers an intent: the virtual user's apps, then the phone's for the rest. The phone alone
+     * does not know the former: an app found no one for a Play Store link, and the Play Store, asking
+     * for a service of its own to learn whether the phone is unlocked, took the silence for a no and
+     * would not read what it had saved.
+     */
+    private abstract static class QueryIntent extends MethodHook {
+        abstract List<ResolveInfo> queryVirtual(Intent intent, String resolvedType, int flags, int userId);
+
+        abstract ComponentInfo component(ResolveInfo info);
+
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Intent intent = (Intent) args[0];
+            int flags = MethodParameterUtils.toInt(args[2]);
+            boolean all = intent.getComponent() != null || (flags & PackageManager.MATCH_DISABLED_COMPONENTS) != 0;
+            List<ResolveInfo> found = new ArrayList<>();
+            Set<String> virtual = new HashSet<>();
+            for (ResolveInfo info : queryVirtual(intent, (String) args[1], flags, BActivityThread.getUserId())) {
+                ComponentInfo component = component(info);
+                virtual.add(component.packageName);
+                if (all || component.enabled) found.add(info);
+            }
+            Object phone = method.invoke(who, args);
+            boolean slice = ParceledListSliceCompat.isReturnParceledListSlice(method);
+            List<?> others = slice && phone != null ? BRParceledListSlice.get(phone).getList() : (List<?>) phone;
+            if (others != null) {
+                for (Object other : others) {
+                    // An app that is in both is the virtual user's.
+                    if (!virtual.contains(component((ResolveInfo) other).packageName)) found.add((ResolveInfo) other);
+                }
+            }
+            return slice ? ParceledListSliceCompat.create(found) : found;
+        }
+    }
+
+    @ProxyMethod("queryIntentActivities")
+    public static class QueryIntentActivities extends QueryIntent {
+        @Override
+        List<ResolveInfo> queryVirtual(Intent intent, String resolvedType, int flags, int userId) {
+            return BlackBoxCore.getBPackageManager().queryIntentActivities(intent, flags, resolvedType, userId);
+        }
+
+        @Override
+        ComponentInfo component(ResolveInfo info) {
+            return info.activityInfo;
+        }
+    }
+
+    @ProxyMethod("queryIntentServices")
+    public static class QueryIntentServices extends QueryIntent {
+        @Override
+        List<ResolveInfo> queryVirtual(Intent intent, String resolvedType, int flags, int userId) {
+            return BlackBoxCore.getBPackageManager().queryIntentServices(intent, flags, userId);
+        }
+
+        @Override
+        ComponentInfo component(ResolveInfo info) {
+            return info.serviceInfo;
+        }
+    }
+
     @ProxyMethod("resolveService")
     public static class ResolveService extends MethodHook {
         @Override
@@ -118,7 +187,8 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         }
     }
 
-    @ProxyMethod("setComponentEnabledSetting")
+    /** Android lets an app change only itself, and a guest asks for itself or its virtual user. */
+    @ProxyMethods({"setComponentEnabledSetting", "setComponentEnabledSettings", "setApplicationEnabledSetting"})
     public static class SetComponentEnabledSetting extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
@@ -126,12 +196,24 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         }
     }
 
+    /**
+     * Hides hardware that no guest can use: Android gives it only to apps with a system permission. Play
+     * services have that on the phone and take it for granted where the feature is there, and crashed.
+     */
+    @ProxyMethod("hasSystemFeature")
+    public static class HasSystemFeature extends MethodHook {
+        private static final Set<String> SYSTEM_ONLY = new HashSet<>(Arrays.asList("android.hardware.uwb"));
+
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            return SYSTEM_ONLY.contains(args[0]) ? false : method.invoke(who, args);
+        }
+    }
+
     @ProxyMethod("getPackageInfo")
     public static class GetPackageInfo extends MethodHook {
-        // Fix 6 (API 37): PropertyInvalidatedCache.query() now calls Binder.getCallingUid()
-        // internally, and our getCallingUid hook calls getPackageInfo(), creating infinite
-        // recursion. This guard detects re-entry and falls through to the real IPackageManager
-        // (method.invoke) instead of re-entering our hook logic.
+        // A call from inside this hook goes to the real IPackageManager (method.invoke) instead of
+        // entering the hook again without end.
         private static final ThreadLocal<Boolean> sInHook = new ThreadLocal<>();
 
         @Override
@@ -450,11 +532,18 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             int uid = (Integer) args[0];
+            String[] packagesForUid;
             if (uid == BlackBoxCore.getHostUid()) {
-                args[0] = BActivityThread.getBUid();
-                uid = (int) args[0];
+                // All guests share it. The asking one comes first, for apps that look at no other.
+                Set<String> names = new LinkedHashSet<>(Arrays.asList(
+                        BlackBoxCore.getBPackageManager().getPackagesForUid(BActivityThread.getBUid())));
+                for (InstalledPackage installed : BlackBoxCore.getBPackageManager().getInstalledPackagesAsUser(BActivityThread.getUserId())) {
+                    names.add(installed.packageName);
+                }
+                packagesForUid = names.toArray(new String[0]);
+            } else {
+                packagesForUid = BlackBoxCore.getBPackageManager().getPackagesForUid(uid);
             }
-            String[] packagesForUid = BlackBoxCore.getBPackageManager().getPackagesForUid(uid);
             Slog.d(TAG, args[0] + " , " + BActivityThread.getAppProcessName() + " GetPackagesForUid: " + Arrays.toString(packagesForUid));
             return packagesForUid;
         }

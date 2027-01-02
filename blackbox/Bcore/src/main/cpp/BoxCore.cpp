@@ -10,7 +10,6 @@
 #include <Hook/VMClassLoaderHook.h>
 #include <Hook/UnixFileSystemHook.h>
 #include <Hook/FileSystemHook.h>
-#include <Hook/BinderHook.h>
 #include <Hook/DexFileHook.h>
 #include "Utils/HexDump.h"
 #include "Utils/VirtualCrashCapture.h"
@@ -27,7 +26,6 @@
 struct {
     JavaVM *vm;
     jclass NativeCoreClass;
-    jmethodID getCallingUidId;
     jmethodID redirectPathString;
     jmethodID redirectPathFile;
     jmethodID loadEmptyDex;
@@ -48,11 +46,6 @@ JNIEnv *ensureEnvCreated() {
         VMEnv.vm->AttachCurrentThread(&env, NULL);
     }
     return env;
-}
-
-int BoxCore::getCallingUid(JNIEnv *env, int orig) {
-    env = ensureEnvCreated();
-    return env->CallStaticIntMethod(VMEnv.NativeCoreClass, VMEnv.getCallingUidId, orig);
 }
 
 jstring BoxCore::redirectPathString(JNIEnv *env, jstring path) {
@@ -84,7 +77,6 @@ void nativeHook(JNIEnv *env) {
     FileSystemHook::init();
     VMClassLoaderHook::init(env);
 
-    BinderHook::init(env);
     DexFileHook::init(env);
 }
 
@@ -98,7 +90,6 @@ void init(JNIEnv *env, jobject clazz, jint api_level) {
     ALOGD("NativeCore init.");
     VMEnv.api_level = api_level;
     VMEnv.NativeCoreClass = (jclass) env->NewGlobalRef(env->FindClass(VMCORE_CLASS));
-    VMEnv.getCallingUidId = env->GetStaticMethodID(VMEnv.NativeCoreClass, "getCallingUid", "(I)I");
     VMEnv.redirectPathString = env->GetStaticMethodID(VMEnv.NativeCoreClass, "redirectPath",
                                                       "(Ljava/lang/String;)Ljava/lang/String;");
     VMEnv.redirectPathFile = env->GetStaticMethodID(VMEnv.NativeCoreClass, "redirectPath",

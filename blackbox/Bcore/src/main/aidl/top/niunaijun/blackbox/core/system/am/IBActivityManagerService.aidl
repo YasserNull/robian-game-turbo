@@ -31,11 +31,10 @@ interface IBActivityManagerService {
     Intent bindService(in Intent service, in IBinder binder, String resolvedType, int userId);
     void unbindService(in IBinder binder, int userId);
 
-    void stopServiceToken(in ComponentName className, in IBinder token, int userId);
+    boolean stopServiceToken(in ComponentName className, in IBinder token, int startId, int userId);
 
-    void onStartCommand(in Intent proxyIntent, int userId);
     UnbindRecord onServiceUnbind(in Intent proxyIntent, int userId);
-    void onServiceDestroy(in Intent proxyIntent, int userId);
+    void onServiceDestroy(in Intent intent, int userId);
 
     IBinder acquireContentProviderClient(in ProviderInfo providerInfo);
     Intent sendBroadcast(in Intent intent, String resolvedType, int userId);
@@ -49,13 +48,13 @@ interface IBActivityManagerService {
     RunningAppProcessInfo getRunningAppProcesses(String callerPackage, int userId);
     RunningServiceInfo getRunningServices(String callerPackage, int userId);
 
-    void scheduleBroadcastReceiver(in Intent intent, in PendingResultData pendingResultData, int userId);
     void finishBroadcast(in PendingResultData data);
 
     String getCallingPackage(in IBinder token, int userId);
     ComponentName getCallingActivity(in IBinder token, int userId);
 
-    void getIntentSender(in IBinder target, String packageName, int uid, int userId);
+    void getIntentSender(in IBinder target, String packageName, int uid, in Intent activity, int flags, int userId);
+    Intent getActivityOfIntentSender(in IBinder target, in Intent fillIn, int flagsMask, int flagsValues, int userId);
     String getPackageForIntentSender(in IBinder target, int userId);
     int getUidForIntentSender(in IBinder target, int userId);
 }

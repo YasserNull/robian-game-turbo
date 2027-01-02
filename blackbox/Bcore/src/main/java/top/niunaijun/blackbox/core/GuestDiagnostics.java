@@ -202,6 +202,9 @@ public final class GuestDiagnostics {
     }
 
     public static synchronized void event(String stage, String message, Throwable error) {
+        // A session bundle holds the journals of the processes it started. Play services may
+        // already be running, so its bind steps also go to logcat, which the bundle always has.
+        if (stage.startsWith("SERVICE_")) android.util.Log.i("BindTrace", stage + " " + message);
         if (journal == null || writing) return;
         writing = true;
         try {
@@ -220,6 +223,55 @@ public final class GuestDiagnostics {
         } finally {
             writing = false;
         }
+    }
+
+    private static final java.util.Set<String> threadsScheduled = new java.util.HashSet<>();
+
+    /**
+     * Records, once per process and reason, where its threads stand {@code delayMs} from now, the
+     * waiting one first if there is one. For a request that is never answered and leaves no error.
+     */
+    public static synchronized void recordThreadsLater(String reason, Thread waiting, long delayMs) {
+        if (!threadsScheduled.add(reason)) return;
+        Thread recorder = new Thread(() -> {
+            SystemClock.sleep(delayMs);
+            java.util.Map<Thread, StackTraceElement[]> all = Thread.getAllStackTraces();
+            if (waiting != null) {
+                event("SERVICE_STACK", describe(reason + " waiting", waiting, waiting.getStackTrace()), null);
+            }
+            // event() keeps 32 records a second; the rest of the app's events need some too.
+            int left = 24;
+            for (java.util.Map.Entry<Thread, StackTraceElement[]> entry : all.entrySet()) {
+                Thread thread = entry.getKey();
+                if (thread == waiting || thread == Thread.currentThread() || idle(entry.getValue())) continue;
+                if (left-- == 0) break;
+                event("SERVICE_STACK", describe(reason + " other", thread, entry.getValue()), null);
+            }
+        }, "stack-recorder");
+        recorder.setDaemon(true);
+        recorder.start();
+    }
+
+    /** A thread with no Java frames, or one only waiting for its next message or task. */
+    private static boolean idle(StackTraceElement[] frames) {
+        if (frames.length == 0 || "nativePollOnce".equals(frames[0].getMethodName())) return true;
+        for (StackTraceElement frame : frames) {
+            if ("getTask".equals(frame.getMethodName())
+                    && frame.getClassName().endsWith("ThreadPoolExecutor")) return true;
+        }
+        return false;
+    }
+
+    private static String describe(String role, Thread thread, StackTraceElement[] frames) {
+        StringBuilder text = new StringBuilder(role).append(' ').append(thread.getName())
+                .append(' ').append(thread.getState());
+        for (StackTraceElement frame : frames) {
+            String type = frame.getClassName();
+            text.append(" < ").append(type.substring(type.lastIndexOf('.') + 1))
+                    .append('.').append(frame.getMethodName()).append(':').append(frame.getLineNumber());
+            if (text.length() > 2000) break;
+        }
+        return text.toString();
     }
 
     private static void append(String stage, String detail) throws IOException {

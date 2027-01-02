@@ -1,7 +1,6 @@
 package top.niunaijun.blackbox.test;
 
 import android.content.Context;
-import android.os.Process;
 import android.system.Os;
 import android.system.OsConstants;
 
@@ -17,16 +16,10 @@ import java.util.UUID;
 
 import top.niunaijun.blackbox.core.NativeCore;
 
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 @RunWith(AndroidJUnit4.class)
 public class NativeExternalDataRedirectTest {
-    @Test
-    public void getCallingUidPassesThroughSystemUidWithoutVirtualRuntimeState() {
-        assertEquals(Process.SYSTEM_UID, NativeCore.getCallingUid(Process.SYSTEM_UID));
-    }
-
     @Test
     public void nativeDirectoryAndFileOperationsUseVirtualDestination() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();

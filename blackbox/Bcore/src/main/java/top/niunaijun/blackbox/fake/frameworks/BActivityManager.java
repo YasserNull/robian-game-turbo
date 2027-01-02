@@ -243,26 +243,16 @@ public class BActivityManager extends BlackManager<IBActivityManagerService> {
         }
     }
 
-    public void stopServiceToken(ComponentName componentName, IBinder token, int userId) {
+    public boolean stopServiceToken(ComponentName componentName, IBinder token, int startId, int userId) {
         try {
             IBActivityManagerService service = getService();
             if (service != null) {
-                service.stopServiceToken(componentName, token, userId);
+                return service.stopServiceToken(componentName, token, startId, userId);
             }
         } catch (RemoteException e) {
             e.printStackTrace();
         }
-    }
-
-    public void onStartCommand(Intent proxyIntent, int userId) {
-        try {
-            IBActivityManagerService service = getService();
-            if (service != null) {
-                service.onStartCommand(proxyIntent, userId);
-            }
-        } catch (RemoteException e) {
-            e.printStackTrace();
-        }
+        return true;
     }
 
     public UnbindRecord onServiceUnbind(Intent proxyIntent, int userId) {
@@ -277,11 +267,11 @@ public class BActivityManager extends BlackManager<IBActivityManagerService> {
         return null;
     }
 
-    public void onServiceDestroy(Intent proxyIntent, int userId) {
+    public void onServiceDestroy(Intent intent, int userId) {
         try {
             IBActivityManagerService service = getService();
             if (service != null) {
-                service.onServiceDestroy(proxyIntent, userId);
+                service.onServiceDestroy(intent, userId);
             }
         } catch (RemoteException e) {
             e.printStackTrace();
@@ -393,10 +383,6 @@ public class BActivityManager extends BlackManager<IBActivityManagerService> {
         return null;
     }
 
-    public void scheduleBroadcastReceiver(Intent intent, PendingResultData pendingResultData, int userId) throws RemoteException {
-        getService().scheduleBroadcastReceiver(intent, pendingResultData, userId);
-    }
-
     public void finishBroadcast(PendingResultData data) {
         try {
             getService().finishBroadcast(data);
@@ -423,12 +409,16 @@ public class BActivityManager extends BlackManager<IBActivityManagerService> {
         return null;
     }
 
-    public void getIntentSender(IBinder target, String packageName, int uid) {
+    public void getIntentSender(IBinder target, String packageName, int uid, Intent activity, int flags) {
         try {
-            getService().getIntentSender(target, packageName, uid, BActivityThread.getUserId());
+            getService().getIntentSender(target, packageName, uid, activity, flags, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
+    }
+
+    public Intent getActivityOfIntentSender(IBinder target, Intent fillIn, int flagsMask, int flagsValues) throws RemoteException {
+        return getService().getActivityOfIntentSender(target, fillIn, flagsMask, flagsValues, BActivityThread.getUserId());
     }
 
     public String getPackageForIntentSender(IBinder target) {

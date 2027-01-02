@@ -21,6 +21,7 @@ import android.content.pm.ServiceInfo;
 import android.content.res.Resources;
 import android.os.Binder;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.ConditionVariable;
 import android.os.Handler;
 import android.os.IBinder;
@@ -40,6 +41,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import black.android.app.ActivityThreadAppBindDataContext;
 import black.android.app.BRActivity;
@@ -59,6 +61,7 @@ import black.android.graphics.BRCompatibility;
 import black.android.security.net.config.BRNetworkSecurityConfigProvider;
 import black.com.android.internal.content.BRReferrerIntent;
 import black.dalvik.system.BRVMRuntime;
+import top.niunaijun.blackbox.fake.service.context.providers.DownloadProviderStub;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.configuration.AppLifecycleCallback;
 import top.niunaijun.blackbox.app.dispatcher.AppServiceDispatcher;
@@ -72,6 +75,7 @@ import top.niunaijun.blackbox.core.NativeCore;
 import top.niunaijun.blackbox.core.env.VirtualRuntime;
 import top.niunaijun.blackbox.core.system.user.BUserHandle;
 import top.niunaijun.blackbox.entity.AppConfig;
+import top.niunaijun.blackbox.entity.am.PendingResultData;
 import top.niunaijun.blackbox.entity.am.ReceiverData;
 
 import top.niunaijun.blackbox.fake.delegate.AppInstrumentation;
@@ -91,6 +95,8 @@ import top.niunaijun.blackbox.core.system.JarManager;
 
 
 public class BActivityThread extends IBActivityThread.Stub {
+    /** The broadcasts the guest's receivers are at work on, by the token they finish with. */
+    private static final Map<IBinder, PendingResultData> sReceivers = new ConcurrentHashMap<>();
     public static final String TAG = "BActivityThread";
 
     private static BActivityThread sBActivityThread;
@@ -190,10 +196,6 @@ public class BActivityThread extends IBActivityThread.Stub {
 
     public static int getBUid() {
         return getAppConfig() == null ? BUserHandle.AID_APP_START : getAppConfig().buid;
-    }
-
-    public static int getBAppId() {
-        return BUserHandle.getAppId(getBUid());
     }
 
     public static int getCallingBUid() {
@@ -1276,11 +1278,13 @@ public class BActivityThread extends IBActivityThread.Stub {
         if (!isInit()) {
             bindApplication();
         }
+        DownloadProviderStub.onBroadcast(data.intent);
         mH.post(() -> {
             BroadcastReceiver mReceiver = null;
             Intent intent = data.intent;
             ActivityInfo activityInfo = data.activityInfo;
-            BroadcastReceiver.PendingResult pendingResult = data.data.build();
+            IBinder token = new Binder();
+            sReceivers.put(token, data.data);
 
             try {
                 Context baseContext = mInitialApplication.getBaseContext();
@@ -1288,20 +1292,36 @@ public class BActivityThread extends IBActivityThread.Stub {
                 intent.setExtrasClassLoader(classLoader);
 
                 mReceiver = (BroadcastReceiver) classLoader.loadClass(activityInfo.name).newInstance();
-                BRBroadcastReceiver.get(mReceiver).setPendingResult(pendingResult);
+                BRBroadcastReceiver.get(mReceiver).setPendingResult(data.data.buildForGuest(token));
                 mReceiver.onReceive(baseContext, intent);
+                // None when the receiver took it along to finish later.
                 BroadcastReceiver.PendingResult finish = BRBroadcastReceiver.get(mReceiver).getPendingResult();
                 if (finish != null) {
                     finish.finish();
                 }
-                BlackBoxCore.getBActivityManager().finishBroadcast(data.data);
             } catch (Throwable throwable) {
                 throwable.printStackTrace();
                 Slog.e(TAG,
                         "Error receiving broadcast " + intent
                                 + " in " + mReceiver);
+                PendingResultData pending = sReceivers.remove(token);
+                if (pending != null) {
+                    BlackBoxCore.getBActivityManager().finishBroadcast(pending);
+                }
             }
         });
+    }
+
+    /** Takes the end of a receiver of the guest's manifest to the server, which tells Android; false for other receivers. */
+    public static boolean finishReceiver(IBinder token, int resultCode, String resultData, Bundle resultExtras, boolean abortBroadcast) {
+        PendingResultData pending = token == null ? null : sReceivers.remove(token);
+        if (pending == null) return false;
+        pending.mResultCode = resultCode;
+        pending.mResultData = resultData;
+        pending.mResultExtras = resultExtras;
+        pending.mAbortBroadcast = abortBroadcast;
+        BlackBoxCore.getBActivityManager().finishBroadcast(pending);
+        return true;
     }
 
     public static Activity getActivityByToken(IBinder token) {

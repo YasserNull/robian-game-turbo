@@ -190,6 +190,13 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
     private ResolveInfo chooseBestActivity(Intent intent, String resolvedType,
                                            int flags, List<ResolveInfo> query) {
         if (query != null) {
+            // One that its app keeps switched off is no choice beside others: the Play Store has two for
+            // its links, one of them off, and with two equal ones none was chosen.
+            List<ResolveInfo> enabled = new ArrayList<>();
+            for (ResolveInfo info : query) {
+                if (info.activityInfo.enabled) enabled.add(info);
+            }
+            if (!enabled.isEmpty()) query = enabled;
             final int N = query.size();
             if (N == 1) {
                 return query.get(0);
@@ -458,8 +465,8 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 }
                 return result;
             }
+            return mComponentResolver.queryActivities(intent, resolvedType, flags, userId);
         }
-        return Collections.emptyList();
     }
 
     @Override
@@ -558,15 +565,17 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 if (ps == null)
                     return;
                 BProcessManagerService.get().killAllByPackageName(packageName);
-                    for (Integer userId : ps.getUserIds()) {
-                        int i = BPackageInstallerService.get().uninstallPackageAsUser(ps, true, userId);
-                        if (i < 0) {
-                            continue;
-                        }
-                        onPackageUninstalled(packageName, true, userId);
-                    }
+                List<Integer> userIds = ps.getUserIds();
+                for (Integer userId : userIds) {
+                    BPackageInstallerService.get().uninstallPackageAsUser(ps, true, userId);
+                }
                 mSettings.removePackage(packageName);
                 mComponentResolver.removeAllComponents(ps.pkg);
+                // Only now, as uninstallPackageAsUser does: a listener that reads the packages again,
+                // as the account service does, must not find this one.
+                for (Integer userId : userIds) {
+                    onPackageUninstalled(packageName, true, userId);
+                }
             }
         }
     }
@@ -716,18 +725,22 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             }
             mComponentResolver.removeAllComponents(bPackageSettings.pkg);
             mComponentResolver.addAllComponents(bPackageSettings.pkg);
+            // Reads the package back from disk, and drops it without a word if it cannot.
             mSettings.scanPackage(aPackage.packageName);
+            if (!isInstalled(aPackage.packageName, userId)) {
+                return result.installError("install failed: the saved package cannot be read.");
+            }
             onPackageInstalled(bPackageSettings.pkg.packageName, userId);
             return result;
         } catch (Throwable t) {
-            t.printStackTrace();
+            Slog.e(TAG, "install failed: " + file, t);
+            return result.installError("install failed: " + t);
         } finally {
             if (apkFile != null && option.isFlag(InstallOption.FLAG_URI_FILE)) {
                 FileUtils.deleteDir(apkFile);
             }
             Slog.d(TAG, "install finish: " + (System.currentTimeMillis() - l) + "ms");
         }
-        return result;
     }
 
     private PackageParser.Package parserApk(String file) {
@@ -842,7 +855,13 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
     void onPackageInstalled(String packageName, int userId) {
         for (PackageMonitor packageMonitor : mPackageMonitors) {
-            packageMonitor.onPackageInstalled(packageName, userId);
+            // The package is in place by now: a listener that fails must not make the install a
+            // failure, nor keep the news from the listeners after it.
+            try {
+                packageMonitor.onPackageInstalled(packageName, userId);
+            } catch (RuntimeException e) {
+                Slog.e(TAG, packageMonitor.getClass().getSimpleName() + " failed after installing " + packageName, e);
+            }
         }
         Slog.d(TAG, "onPackageInstalled: " + packageName + ", userId: " + userId);
     }

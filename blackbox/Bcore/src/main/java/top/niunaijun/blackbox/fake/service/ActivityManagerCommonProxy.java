@@ -2,11 +2,14 @@ package top.niunaijun.blackbox.fake.service;
 
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.pm.PackageInfo;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.IInterface;
+import android.os.Parcel;
 
 import java.io.File;
 import java.lang.reflect.Method;
@@ -158,11 +161,39 @@ public class ActivityManagerCommonProxy {
         }
     }
 
-    @ProxyMethod("startIntentSenderForResult")
-    public static class StartIntentSenderForResult extends MethodHook {
+    /**
+     * Opens the screen of a guest's pending intent for a guest that waits for its answer: a purchase, the
+     * choice of an account, a sign-in to Play Games. Android opens the stand-in of such a pending intent,
+     * which ends at once, and the guest was told that the player cancelled.
+     */
+    @ProxyMethod("startActivityIntentSender")
+    public static class StartActivityIntentSender extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            return method.invoke(who, args);
+            // (caller, target, [allowlist token since Android 8,] fillIn, type, resultTo, resultWho, requestCode, mask, values, options)
+            int first = BuildCompat.isOreo() ? 3 : 2;
+            IBinder resultTo = (IBinder) args[first + 2];
+            int requestCode = (int) args[first + 4];
+            if (resultTo == null || requestCode < 0) return method.invoke(who, args);
+            Intent intent = BlackBoxCore.getBActivityManager().getActivityOfIntentSender(
+                    getTarget(args[1]), (Intent) args[first], (int) args[first + 5], (int) args[first + 6]);
+            if (intent == null) return method.invoke(who, args);
+            return BlackBoxCore.getBActivityManager().startActivityAms(BActivityThread.getUserId(), intent,
+                    intent.resolveTypeIfNeeded(BActivityThread.getApplication().getContentResolver()),
+                    resultTo, (String) args[first + 3], requestCode, 0, (Bundle) args[first + 7]);
+        }
+
+        private static IBinder getTarget(Object sender) {
+            if (sender instanceof IInterface) return ((IInterface) sender).asBinder();
+            // Before Android 8, wrapped in an object that gives it out only when written.
+            Parcel parcel = Parcel.obtain();
+            try {
+                ((IntentSender) sender).writeToParcel(parcel, 0);
+                parcel.setDataPosition(0);
+                return parcel.readStrongBinder();
+            } finally {
+                parcel.recycle();
+            }
         }
     }
 

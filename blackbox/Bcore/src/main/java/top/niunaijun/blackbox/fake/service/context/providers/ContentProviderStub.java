@@ -10,6 +10,8 @@ import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.fake.hook.ClassInvocationStub;
 import top.niunaijun.blackbox.utils.compat.ContextCompat;
 import top.niunaijun.blackbox.utils.Slog;
+import android.content.AttributionSource;
+import android.os.Build;
 import android.os.Bundle;
 import top.niunaijun.blackbox.utils.AttributionSourceUtils;
 
@@ -55,23 +57,14 @@ public class ContentProviderStub extends ClassInvocationStub implements BContent
         if ("call".equals(methodName)) {
             
             AttributionSourceUtils.fixAttributionSourceInArgs(args);
+            nameCaller(args);
         } else {
             
-            if (args != null && args.length > 0) {
-                for (int i = 0; i < args.length; i++) {
-                    Object arg = args[i];
-                    if (arg instanceof String) {
-                        String strArg = (String) arg;
-                        
-                        if (!isSystemProviderAuthority(strArg)) {
-                            
-                            args[i] = mAppPkg;
-                        }
-                    }
-                }
-                
-                AttributionSourceUtils.fixAttributionSourceInArgs(args);
-            }
+            // Before Android 12 the caller's package is the first argument. Any other string belongs
+            // to the request: a file mode, a MIME type, a selection, an authority.
+            if (args != null && args.length > 0 && args[0] instanceof String) args[0] = mAppPkg;
+            AttributionSourceUtils.fixAttributionSourceInArgs(args);
+            nameCaller(args);
         }
         
         
@@ -121,6 +114,23 @@ public class ContentProviderStub extends ClassInvocationStub implements BContent
         }
     }
     
+    /**
+     * Since Android 12: tells a provider of a guest which guest calls, as it asks for with
+     * getCallingPackage(). The source is a copy, as the guest's context uses its own for Android too,
+     * which knows the host only.
+     */
+    private void nameCaller(Object[] args) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || args == null || BlackBoxCore.getHostPkg().equals(mAppPkg)) return;
+        for (int i = 0; i < args.length; i++) {
+            if (args[i] instanceof AttributionSource) {
+                args[i] = new AttributionSource.Builder(BlackBoxCore.getHostUid())
+                        .setPackageName(mAppPkg)
+                        .setAttributionTag(((AttributionSource) args[i]).getAttributionTag())
+                        .build();
+            }
+        }
+    }
+
     private Object getSafeDefaultValue(String methodName) {
         switch (methodName) {
             case "query":
@@ -145,20 +155,6 @@ public class ContentProviderStub extends ClassInvocationStub implements BContent
         }
     }
 
-    private boolean isSystemProviderAuthority(String authority) {
-        if (authority == null) return false;
-        
-        
-        return authority.equals("settings") || 
-               authority.equals("settings_global") || 
-               authority.equals("settings_system") || 
-               authority.equals("settings_secure") ||
-               authority.equals("media") ||
-               authority.equals("telephony") ||
-               authority.startsWith("android.provider.Settings");
-    }
-    
-    
     private boolean isUidMismatchError(Throwable error) {
         if (error == null) return false;
         

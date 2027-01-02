@@ -33,8 +33,10 @@ import top.niunaijun.blackbox.fake.service.IDeviceIdentifiersPolicyProxy;
 import top.niunaijun.blackbox.fake.service.IDevicePolicyManagerProxy;
 import top.niunaijun.blackbox.fake.service.IDisplayManagerProxy;
 import top.niunaijun.blackbox.fake.service.IFingerprintManagerProxy;
+import top.niunaijun.blackbox.fake.service.IGameManagerProxy;
 import top.niunaijun.blackbox.fake.service.IGraphicsStatsProxy;
 import top.niunaijun.blackbox.fake.service.IJobServiceProxy;
+import top.niunaijun.blackbox.fake.service.ICrossProfileAppsProxy;
 import top.niunaijun.blackbox.fake.service.ILauncherAppsProxy;
 import top.niunaijun.blackbox.fake.service.ILocationManagerProxy;
 import top.niunaijun.blackbox.fake.service.ILocaleManagerProxy;
@@ -75,6 +77,7 @@ import top.niunaijun.blackbox.fake.service.IShortcutManagerProxy;
 import top.niunaijun.blackbox.fake.service.IStorageManagerProxy;
 import top.niunaijun.blackbox.fake.service.IStorageStatsManagerProxy;
 import top.niunaijun.blackbox.fake.service.ISystemUpdateProxy;
+import top.niunaijun.blackbox.fake.service.ISubProxy;
 import top.niunaijun.blackbox.fake.service.ITelephonyManagerProxy;
 import top.niunaijun.blackbox.fake.service.ITelephonyRegistryProxy;
 import top.niunaijun.blackbox.fake.service.IUserManagerProxy;
@@ -88,6 +91,7 @@ import top.niunaijun.blackbox.fake.service.context.RestrictionsManagerStub;
 import top.niunaijun.blackbox.fake.service.libcore.OsStub;
 import top.niunaijun.blackbox.utils.Slog;
 import top.niunaijun.blackbox.utils.compat.BuildCompat;
+import top.niunaijun.blackbox.fake.service.ISafetyCenterManagerProxy;
 import top.niunaijun.blackbox.fake.service.ISettingsProviderProxy;
 import top.niunaijun.blackbox.fake.service.FeatureFlagUtilsProxy;
 import top.niunaijun.blackbox.fake.service.WorkManagerProxy;
@@ -147,6 +151,10 @@ public class HookManager {
             addInjector(new ILocationManagerProxy());
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 addInjector(new ILocaleManagerProxy());
+                addInjector(new ISafetyCenterManagerProxy());
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                addInjector(new IGameManagerProxy());
             }
             addInjector(new IStorageManagerProxy());
             addInjector(new ILauncherAppsProxy());
@@ -168,6 +176,7 @@ public class HookManager {
         addInjector(new IXiaomiSettingsProxy());
         addInjector(new IXiaomiMiuiServicesProxy());
             addInjector(new IPhoneSubInfoProxy());
+            addInjector(new ISubProxy());
             addInjector(new IMediaRouterServiceProxy());
             addInjector(new IPowerManagerProxy());
             addInjector(new IContextHubServiceProxy());
@@ -199,6 +208,7 @@ public class HookManager {
             }
             
             if (BuildCompat.isPie()) {
+                addInjector(new ICrossProfileAppsProxy());
                 addInjector(new ISystemUpdateProxy());
             }
             

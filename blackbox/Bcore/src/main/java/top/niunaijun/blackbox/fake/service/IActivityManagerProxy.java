@@ -2,14 +2,17 @@ package top.niunaijun.blackbox.fake.service;
 
 import android.Manifest;
 import android.app.ActivityManager;
+import android.app.DownloadManager;
 import android.app.IServiceConnection;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.IIntentReceiver;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ResolveInfo;
+import android.os.Bundle;
 import android.os.IBinder;
 import android.os.IInterface;
 import android.util.Log;
@@ -20,7 +23,9 @@ import java.util.ArrayList;
 import java.util.Objects;
 
 import black.android.app.BRActivityManagerNative;
+import black.android.app.ActivityManagerPendingIntentInfoContext;
 import black.android.app.BRActivityManagerOreo;
+import black.android.app.BRActivityManagerPendingIntentInfo;
 import black.android.app.BRLoadedApkReceiverDispatcher;
 import com.yassernull.robiangameturbo.overrides.MemoryOverrides;
 import com.yassernull.robiangameturbo.overrides.OverrideHooks;
@@ -33,6 +38,7 @@ import black.android.content.pm.BRUserInfo;
 import black.android.util.BRSingleton;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
+import top.niunaijun.blackbox.core.GmsCore;
 import top.niunaijun.blackbox.core.NativeCore;
 import top.niunaijun.blackbox.core.env.AppSystemEnv;
 import top.niunaijun.blackbox.entity.AppConfig;
@@ -42,15 +48,15 @@ import top.niunaijun.blackbox.fake.delegate.ContentProviderDelegate;
 import top.niunaijun.blackbox.fake.delegate.InnerReceiverDelegate;
 import top.niunaijun.blackbox.fake.delegate.ServiceConnectionDelegate;
 import top.niunaijun.blackbox.fake.frameworks.BActivityManager;
-import top.niunaijun.blackbox.fake.frameworks.BPackageManager;
 import top.niunaijun.blackbox.fake.hook.ClassInvocationStub;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.hook.ProxyMethod;
 import top.niunaijun.blackbox.fake.hook.ScanClass;
 import top.niunaijun.blackbox.fake.service.base.PkgMethodProxy;
 import top.niunaijun.blackbox.fake.service.context.providers.ContentProviderStub;
+import top.niunaijun.blackbox.fake.service.context.providers.DownloadProviderStub;
+import top.niunaijun.blackbox.proxy.ProxyBroadcastReceiver;
 import top.niunaijun.blackbox.proxy.ProxyManifest;
-import top.niunaijun.blackbox.proxy.record.ProxyBroadcastRecord;
 import top.niunaijun.blackbox.proxy.record.ProxyPendingRecord;
 import top.niunaijun.blackbox.utils.MethodParameterUtils;
 import top.niunaijun.blackbox.utils.Reflector;
@@ -109,27 +115,32 @@ public class IActivityManagerProxy extends ClassInvocationStub {
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
         try {
             return super.invoke(proxy, method, args);
-        } catch (SecurityException e) {
-            
-            String methodName = method.getName();
-            Slog.w(TAG, "ActivityManager invoke: SecurityException in " + methodName + ", returning safe default", e);
-            
-            
-            if (methodName.startsWith("set") || methodName.startsWith("update")) {
-                return null; 
-            } else if (methodName.startsWith("get") || methodName.startsWith("query")) {
-                return null; 
-            } else if (methodName.startsWith("start") || methodName.startsWith("bind")) {
-                return false; 
-            } else if (methodName.startsWith("stop") || methodName.startsWith("unbind")) {
-                return true; 
-            } else {
-                return null; 
-            }
-        } catch (Exception e) {
-            Slog.e(TAG, "ActivityManager invoke: Unexpected error in " + method.getName(), e);
-            return super.invoke(proxy, method, args);
+        } catch (SecurityException refused) {
+            return answerRefusal(method, refused);
         }
+    }
+
+    /**
+     * Android refuses some calls only because it knows the host and not the guest. The guest goes
+     * on where an empty answer is one the method can give. Elsewhere it gets Android's exception,
+     * which apps expect, and not the ClassCastException or NullPointerException that an answer of
+     * the wrong type turns into.
+     */
+    static Object answerRefusal(Method method, SecurityException refused) {
+        String name = method.getName();
+        Class<?> type = method.getReturnType();
+        boolean starts = name.startsWith("start") || name.startsWith("bind");
+        boolean stops = name.startsWith("stop") || name.startsWith("unbind");
+        Object answer;
+        if (type == void.class || (!type.isPrimitive() && !starts && !stops)) {
+            answer = null;
+        } else if (type == boolean.class && (starts || stops)) {
+            answer = stops;
+        } else {
+            throw refused;
+        }
+        Slog.w(TAG, "Android refused " + name + ", answered " + answer, refused);
+        return answer;
     }
 
     // The RAM the game is told it has (the profile's ram> overrides).
@@ -163,30 +174,16 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     args[1] = BlackBoxCore.getHostPkg();
                 }
 
-                if (auth.equals("settings")
-                        || auth.equals("media")
-                        || auth.equals("telephony")
-                        || ((String) auth).contains("com.google.android.gms")
-                        || ((String) auth).contains("com.android.vending")
-                        || ((String) auth).contains("com.google.android.gsf")
-                        || auth.equals("com.google.android.gms.chimera")
-                        || auth.equals("com.huawei.android.launcher.settings")
-                        || auth.equals("com.hihonor.android.launcher.settings")) {
-                    content = method.invoke(who, args);
-                    ContentProviderDelegate.update(content, (String) auth);
-                    return content;
-                } else {
-                    
-
-                    ProviderInfo providerInfo = BlackBoxCore.getBPackageManager()
-                            .resolveContentProvider(
-                                    (String) auth, GET_META_DATA, BActivityThread.getUserId());
-                    if (providerInfo == null) {
-                        
+                String authority = (String) auth;
+                ProviderInfo providerInfo = resolveGuestProvider(authority);
+                if (providerInfo == null) {
+                    if (!PHONE_PROVIDERS.contains(authority) && !GmsCore.isGoogleProvider(authority)) {
                         return null;
                     }
-
-                    
+                    content = method.invoke(who, args);
+                    ContentProviderDelegate.update(content, authority);
+                    return content;
+                } else {
                     IBinder providerBinder = null;
                     if (BActivityThread.getAppPid() != -1) {
                         AppConfig appConfig = BlackBoxCore.getBActivityManager()
@@ -212,7 +209,7 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                                     new ContentProviderStub()
                                             .wrapper(
                                                     BRContentProviderNative.get().asInterface(providerBinder),
-                                                    providerInfo.packageName));
+                                                    BActivityThread.getAppPackageName()));
                 }
 
                 return content;
@@ -241,6 +238,11 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             Intent intent = (Intent) args[1];
             String resolvedType = (String) args[2];
             ResolveInfo resolveInfo = BlackBoxCore.getBPackageManager().resolveService(intent, 0, resolvedType, BActivityThread.getUserId());
+            if (BindService.isGoogle(intent)) {
+                top.niunaijun.blackbox.core.GuestDiagnostics.event("SERVICE_START", intent + (resolveInfo == null
+                        ? " | not found in the virtual user"
+                        : " | " + resolveInfo.serviceInfo.name + " in " + resolveInfo.serviceInfo.processName), null);
+            }
             if (resolveInfo == null) {
                 return method.invoke(who, args);
             }
@@ -277,18 +279,18 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                             
                             if (!servicePackage.equals(currentPackage)) {
                                 Slog.w(TAG, "StopService: Attempting to stop service from different package: " +
-                                        servicePackage + " (current: " + currentPackage + "), returning false");
-                                return false;
+                                        servicePackage + " (current: " + currentPackage + ")");
+                                return 0;
                             }
                         }
                 
                 return BlackBoxCore.getBActivityManager().stopService(intent, resolvedType, BActivityThread.getUserId());
             } catch (SecurityException e) {
-                Slog.w(TAG, "StopService: SecurityException caught, returning false", e);
-                return false;
+                Slog.w(TAG, "StopService: SecurityException caught", e);
+                return 0;
             } catch (Exception e) {
                 Slog.e(TAG, "StopService: Error stopping service", e);
-                return false;
+                return 0;
             }
         }
     }
@@ -314,8 +316,7 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                             }
                         }
                 
-                BlackBoxCore.getBActivityManager().stopServiceToken(componentName, token, BActivityThread.getUserId());
-                return true;
+                return BlackBoxCore.getBActivityManager().stopServiceToken(componentName, token, (int) args[2], BActivityThread.getUserId());
             } catch (SecurityException e) {
                 Slog.w(TAG, "StopServiceToken: SecurityException caught, returning true", e);
                 return true;
@@ -356,11 +357,9 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         }
     }
 
-    private static final java.util.Set<String> UNANSWERED_GOOGLE_SERVICES = new java.util.HashSet<>(java.util.Arrays.asList(
-            "com.google.android.gms.ads.identifier.service.START",
+    /** The services of the Play Store that need an account to answer. */
+    private static final java.util.Set<String> ACCOUNT_SERVICES = new java.util.HashSet<>(java.util.Arrays.asList(
             "com.android.vending.licensing.ILicensingService",
-            "com.google.android.c2dm.intent.REGISTER",
-            "com.google.android.gms.games.internal.connect.service.START",
             "com.android.vending.billing.InAppBillingService.BIND"));
 
     // Whether someone signed in to Google inside the virtual user. The phone's own
@@ -376,22 +375,49 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         }
     }
 
+    /** Providers a guest always gets from the phone. */
+    private static final java.util.Set<String> PHONE_PROVIDERS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "settings",
+            "media",
+            "telephony",
+            DownloadProviderStub.AUTHORITY,
+            "com.huawei.android.launcher.settings",
+            "com.hihonor.android.launcher.settings"));
+
+    /** The provider of the virtual user that answers a guest for [authority]; null when none does, or the phone's. */
+    public static ProviderInfo resolveGuestProvider(String authority) {
+        if (PHONE_PROVIDERS.contains(authority)
+                || (GmsCore.isGoogleProvider(authority) && !usesGuestGoogleProvider(authority))) {
+            return null;
+        }
+        return BlackBoxCore.getBPackageManager().resolveContentProvider(
+                authority, GET_META_DATA, BActivityThread.getUserId());
+    }
+
+    /**
+     * Whether a provider of a Google package is the virtual user's, when it has one, or the phone's.
+     * Google's own packages need theirs: the phone's refuse what Play services stores as it
+     * registers the device, and most are closed to other apps. A game gets it once someone signed
+     * in: before that, it would wait for services that do not answer yet.
+     */
+    private static boolean usesGuestGoogleProvider(String authority) {
+        if (GmsCore.isGoogleAppOrService(BActivityThread.getAppPackageName())) return true;
+        return !GmsCore.isPublicModuleProvider(authority) && hasVirtualGoogleAccount();
+    }
+
     public static Object BindServiceCommon(Object who, Method method, Object[] args,int callingPackageIndex) throws Throwable {
         try {
             Intent intent = (Intent) args[2];
             String resolvedType = (String) args[3];
             IServiceConnection connection = (IServiceConnection) args[4];
 
-            // Without an account the virtual Play services and Play Store were seen never
-            // to check in (Android ID 0): these services accept a bind and then never
-            // answer. Apps wait on them: Drift Max 2 froze on the advertising ID, Minecraft
-            // at its loading screen on licensing, Firebase tokens, Play Games sign-in and
-            // billing.
+            // Without an account the virtual Play Store was seen to accept a bind to these and
+            // then never answer. Apps wait on them: Minecraft stayed at its loading screen.
             // Unavailable instead, as on a device without them: bindService returns
             // false and the app goes on at once, or, when it must check its license,
             // asks for Google Play. Only the Play Store can answer that, for the
             // account that owns the app: with one signed in, the bind goes through.
-            if (intent != null && UNANSWERED_GOOGLE_SERVICES.contains(intent.getAction())
+            if (intent != null && ACCOUNT_SERVICES.contains(intent.getAction())
                     && !hasVirtualGoogleAccount()) {
                 top.niunaijun.blackbox.core.GuestDiagnostics.event("GOOGLE_BIND_BLOCKED",
                         intent + " (no Google account in the virtual Play Store)", null);
@@ -450,6 +476,21 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             int userId = intent.getIntExtra("_B_|_UserId", -1);
             userId = userId == -1 ? BActivityThread.getUserId() : userId;
             ResolveInfo resolveInfo = BlackBoxCore.getBPackageManager().resolveService(intent, 0, resolvedType, userId);
+            // A bind that never connects leaves its caller waiting without an error.
+            // Record where each Google bind goes; SERVICE_ONBIND and SERVICE_CONNECTED
+            // are the two later steps.
+            boolean google = BindService.isGoogle(intent);
+            if (google) {
+                top.niunaijun.blackbox.core.GuestDiagnostics.event("SERVICE_BIND", intent + (resolveInfo == null
+                        ? " | not found in the virtual user"
+                        : " | " + resolveInfo.serviceInfo.name + " in " + resolveInfo.serviceInfo.processName), null);
+            }
+            // Play services binds this while asked to add an account, then was seen never to
+            // answer: record where the asking thread ends up.
+            if (intent.getComponent() != null
+                    && intent.getComponent().getClassName().endsWith(".DefaultAuthDelegateService")) {
+                top.niunaijun.blackbox.core.GuestDiagnostics.recordThreadsLater("account", Thread.currentThread(), 8000);
+            }
             if (resolveInfo != null || AppSystemEnv.isOpenPackage(intent.getComponent())) {
                 Intent proxyIntent = BlackBoxCore.getBActivityManager().bindService(intent,
                         connection == null ? null : connection.asBinder(),
@@ -482,7 +523,13 @@ public class IActivityManagerProxy extends ClassInvocationStub {
 
                 if (proxyIntent != null) {
                     args[2] = proxyIntent;
-                    return method.invoke(who, args);
+                    Object result = method.invoke(who, args);
+                    if (google) {
+                        top.niunaijun.blackbox.core.GuestDiagnostics.event("SERVICE_BIND_RESULT",
+                                result + " for " + intent.getAction() + " " + intent.getComponent()
+                                        + " through " + proxyIntent.getComponent(), null);
+                    }
+                    return result;
                 }
             }
             return method.invoke(who, args);
@@ -504,6 +551,13 @@ public class IActivityManagerProxy extends ClassInvocationStub {
     }
     @ProxyMethod("bindService")
     public static class BindService extends MethodHook {
+
+        static boolean isGoogle(Intent intent) {
+            String target = intent.getComponent() != null
+                    ? intent.getComponent().getPackageName() : intent.getPackage();
+            return "com.google.android.gms".equals(target) || "com.android.vending".equals(target)
+                    || "com.google.android.gsf".equals(target);
+        }
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
@@ -595,27 +649,47 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             int type = (int) args[0];
-            Intent[] intents = (Intent[]) args[getIntentsIndex(args)];
+            int intentsIndex = getIntentsIndex(args);
+            Intent[] intents = (Intent[]) args[intentsIndex];
+            int flags = (int) args[intentsIndex + 2]; // after the resolved types
+            Intent activity = type == ActivityManagerCompat.INTENT_SENDER_ACTIVITY && intents.length == 1
+                    ? new Intent(intents[0]) : null;
             MethodParameterUtils.replaceFirstAppPkg(args);
 
             for (int i = 0; i < intents.length; i++) {
                 Intent intent = intents[i];
+                // Android takes two pending intents for one when action, data, type, package,
+                // component and categories match. The action carries the target's, or every
+                // pending intent with the same request code would do the same.
+                String target = intent.cloneFilter().toUri(Intent.URI_INTENT_SCHEME);
+                Intent shadow;
                 switch (type) {
                     case ActivityManagerCompat.INTENT_SENDER_ACTIVITY:
-                        Intent shadow = new Intent();
+                        shadow = new Intent(target);
                         shadow.setComponent(new ComponentName(BlackBoxCore.getHostPkg(), ProxyManifest.getProxyPendingActivity(BActivityThread.getAppPid())));
-                        ProxyPendingRecord.saveStub(shadow, intent, BActivityThread.getUserId());
-                        intents[i] = shadow;
                         break;
+                    case ActivityManagerCompat.INTENT_SENDER_BROADCAST:
+                    case ActivityManagerCompat.INTENT_SENDER_SERVICE:
+                    case ActivityManagerCompat.INTENT_SENDER_FOREGROUND_SERVICE:
+                        // Android knows neither the receivers nor the services of a guest: all of
+                        // these reach the host's receiver, which starts the guest when it has to.
+                        shadow = new Intent(type + "/" + BActivityThread.getUserId() + "/" + BActivityThread.getAppPackageName() + "/" + target);
+                        shadow.setComponent(new ComponentName(BlackBoxCore.getHostPkg(), ProxyBroadcastReceiver.class.getName()));
+                        // What starts a service does not wait for other broadcasts.
+                        shadow.setFlags(type == ActivityManagerCompat.INTENT_SENDER_BROADCAST
+                                ? intent.getFlags() & Intent.FLAG_RECEIVER_FOREGROUND : Intent.FLAG_RECEIVER_FOREGROUND);
+                        args[0] = ActivityManagerCompat.INTENT_SENDER_BROADCAST;
+                        break;
+                    default:
+                        continue;
                 }
+                ProxyPendingRecord.saveStub(shadow, intent, BActivityThread.getUserId(), type);
+                intents[i] = shadow;
             }
             IInterface invoke = (IInterface) method.invoke(who, args);
             if (invoke != null) {
-                String[] packagesForUid = BPackageManager.get().getPackagesForUid(BActivityThread.getCallingBUid());
-                if (packagesForUid.length < 1) {
-                    packagesForUid = new String[]{BlackBoxCore.getHostPkg()};
-                }
-                BlackBoxCore.getBActivityManager().getIntentSender(invoke.asBinder(), packagesForUid[0], BActivityThread.getCallingBUid());
+                BlackBoxCore.getBActivityManager().getIntentSender(invoke.asBinder(), BActivityThread.getAppPackageName(), BActivityThread.getBUid(),
+                        activity, flags);
             }
             return invoke;
         }
@@ -640,6 +714,23 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             IInterface invoke = (IInterface) args[0];
             return BlackBoxCore.getBActivityManager().getPackageForIntentSender(invoke.asBinder());
+        }
+    }
+
+    /** Since Android 12, in place of the two around it. */
+    @ProxyMethod("getInfoForIntentSender")
+    public static class getInfoForIntentSender extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Object info = method.invoke(who, args);
+            IBinder sender = ((IInterface) args[0]).asBinder();
+            String creator = BlackBoxCore.getBActivityManager().getPackageForIntentSender(sender);
+            if (info != null && creator != null) {
+                ActivityManagerPendingIntentInfoContext context = BRActivityManagerPendingIntentInfo.get(info);
+                context._set_mCreatorPackage(creator);
+                context._set_mCreatorUid(BlackBoxCore.getBActivityManager().getUidForIntentSender(sender));
+            }
+            return info;
         }
     }
 
@@ -673,8 +764,6 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             String resolvedType = (String) args[intentIndex + 1];
             Intent proxyIntent = BlackBoxCore.getBActivityManager().sendBroadcast(intent, resolvedType, BActivityThread.getUserId());
             if (proxyIntent != null) {
-                proxyIntent.setExtrasClassLoader(BActivityThread.getApplication().getClassLoader());
-                ProxyBroadcastRecord.saveStub(proxyIntent, intent, BActivityThread.getUserId());
                 args[intentIndex] = proxyIntent;
             }
             
@@ -721,6 +810,9 @@ public class IActivityManagerProxy extends ClassInvocationStub {
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (BActivityThread.finishReceiver((IBinder) args[0], (int) args[1], (String) args[2], (Bundle) args[3], (boolean) args[4])) {
+                return null;
+            }
             return method.invoke(who, args);
         }
     }
@@ -744,16 +836,6 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             String resolvedType = (String) args[1];
             IBinder peek = BlackBoxCore.getBActivityManager().peekService(intent, resolvedType, BActivityThread.getUserId());
             return peek;
-        }
-    }
-
-    
-    @ProxyMethod("sendIntentSender")
-    public static class SendIntentSender extends MethodHook {
-
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            return 0;
         }
     }
 
@@ -784,12 +866,23 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                 int flagsIndex = args.length - 1;
                 int flags = (int)args[flagsIndex];
                 if((flags & RECEIVER_NOT_EXPORTED) == 0 && (flags & RECEIVER_EXPORTED) == 0){
-                    flags |= RECEIVER_NOT_EXPORTED;
+                    // The end of a download is told by the download provider, an ordinary app
+                    // whose broadcasts a receiver that is not exported never gets.
+                    flags |= listensForDownloads(args) ? RECEIVER_EXPORTED : RECEIVER_NOT_EXPORTED;
                 }
                 args[flagsIndex] = flags;
             }
 
             return method.invoke(who, args);
+        }
+
+        static boolean listensForDownloads(Object[] args) {
+            for (Object arg : args) {
+                if (arg instanceof IntentFilter) {
+                    return ((IntentFilter) arg).hasAction(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+                }
+            }
+            return false;
         }
 
         public int getReceiverIndex() {
@@ -881,10 +974,35 @@ public class IActivityManagerProxy extends ClassInvocationStub {
     public static class checkPermission extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (isAccountServiceCheck(args)) {
+                return PERMISSION_GRANTED;
+            }
             MethodParameterUtils.replaceLastUid(args);
             // The system checks the host UID after the replacement above.
             return method.invoke(who, args);
         }
+    }
+
+    // Newer Android asks this in place of checkPermission, with the device ID as a fourth argument.
+    @ProxyMethod("checkPermissionForDevice")
+    public static class checkPermissionForDevice extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (isAccountServiceCheck(args)) {
+                return PERMISSION_GRANTED;
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    // Google Play services lets only the holder of ACCOUNT_MANAGER, Android's account service, ask it
+    // to add an account. Here that is BAccountManagerService, which runs under the host's UID, and an
+    // app cannot hold that permission. The PID is not compared: Android keeps the answer per UID, so
+    // a refusal to another process would be repeated to the service.
+    private static boolean isAccountServiceCheck(Object[] args) {
+        return Manifest.permission.ACCOUNT_MANAGER.equals(args[0])
+                && (int) args[2] == BlackBoxCore.getHostUid()
+                && GmsCore.GMS_PKG.equals(BlackBoxCore.getAppPackageName());
     }
 
     

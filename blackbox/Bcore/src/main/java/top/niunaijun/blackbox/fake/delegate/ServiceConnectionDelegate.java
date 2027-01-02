@@ -6,17 +6,19 @@ import android.content.Intent;
 import android.os.IBinder;
 import android.os.RemoteException;
 
-import android.os.Build;
 import android.os.Parcel;
 
+import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
 
-import black.android.app.BRIServiceConnectionO;
-import top.niunaijun.blackbox.utils.compat.BuildCompat;
+import top.niunaijun.blackbox.core.GuestDiagnostics;
+import top.niunaijun.blackbox.utils.Slog;
 
 
 public class ServiceConnectionDelegate extends IServiceConnection.Stub {
+    private static final String TAG = "ServiceConnectionDelegate";
+    private static boolean sSystemSendsSession = takesSession(IServiceConnection.class);
     private static final Map<IBinder, ServiceConnectionDelegate> sServiceConnectDelegate = new HashMap<>();
     private final IServiceConnection mConn;
     private final ComponentName mComponentName;
@@ -57,47 +59,83 @@ public class ServiceConnectionDelegate extends IServiceConnection.Stub {
     }
 
     /**
-     * Fix 8 (API 37): IServiceConnection gained a new IBinderSession parameter in Android 17.
-     * Since we compile against SDK 36, IBinderSession isn't available as a type.
-     * Override onTransact() to intercept the Binder dispatch before super() tries to call
-     * the abstract 4-param connected() method and throws AbstractMethodError.
-     *
-     * Transaction code FIRST_CALL_TRANSACTION (1) is used for connected() in the Stub.
-     * On API 37 the Parcel layout is: [descriptor] ComponentName IBinder(service)
-     *   IBinder(IBinderSession) boolean(dead)
-     * We read all four, discard the session, and delegate to our 3-param implementation.
+     * Since Android 16 QPR1 the system's IServiceConnection is
+     * {@code connected(name, service, IBinderSession, dead)}. That type is hidden, so this class
+     * cannot declare the method: the transaction is read here instead. The release number does
+     * not tell the two forms apart (QPR1 still reports 36), so the system's interface is asked.
      */
     @Override
     public boolean onTransact(int code, Parcel data, Parcel reply, int flags)
             throws RemoteException {
-        if (Build.VERSION.SDK_INT >= 37
-                && code == android.os.IBinder.FIRST_CALL_TRANSACTION) {
+        if (code == IBinder.FIRST_CALL_TRANSACTION && sSystemSendsSession) {
             data.enforceInterface(DESCRIPTOR);
-            // AIDL always precedes a nullable Parcelable arg with a presence flag
-            // (readInt() != 0) before the actual writeToParcel payload — must be
-            // consumed first or every subsequent read is off by 4 bytes.
-            ComponentName name = null;
-            if (data.readInt() != 0) {
-                name = ComponentName.CREATOR.createFromParcel(data);
-            }
+            ComponentName name = data.readInt() != 0 ? ComponentName.CREATOR.createFromParcel(data) : null;
             IBinder service = data.readStrongBinder();
-            // Read and discard IBinderSession (it extends IBinder internally)
-            if (data.dataAvail() > 4) { // more than a boolean left → session IBinder present
-                data.readStrongBinder();
-            }
-            boolean dead = data.readBoolean();
-            this.connected(name, service, dead);
-            if (reply != null) reply.writeNoException();
+            IBinder session = data.readStrongBinder();
+            boolean dead = data.readInt() != 0;
+            deliver(service, session, dead);
             return true;
         }
         return super.onTransact(code, data, reply, flags);
     }
 
     public void connected(ComponentName name, IBinder service, boolean dead) throws RemoteException {
-        if (BuildCompat.isOreo()) {
-            BRIServiceConnectionO.get(mConn).connected(mComponentName, service, dead);
-        } else {
-            mConn.connected(name, service);
+        deliver(service, null, dead);
+    }
+
+    private void deliver(IBinder service, IBinder session, boolean dead) {
+        String target = mComponentName == null ? "?" : mComponentName.flattenToShortString();
+        if (target.startsWith("com.google.android.") || target.startsWith("com.android.vending")) {
+            GuestDiagnostics.event("SERVICE_CONNECTED", target
+                    + (service == null ? " | no binder" : " | binder") + (dead ? " dead" : ""), null);
         }
+        try {
+            forward(IServiceConnection.class, mConn, mComponentName, service, session, dead);
+        } catch (Throwable error) {
+            // The caller would otherwise wait for this connection for ever without a trace.
+            Slog.e(TAG, "Could not deliver the connection of " + target, error);
+            GuestDiagnostics.event("SERVICE_CONNECT_FAILED", target, error);
+        }
+    }
+
+    private static boolean takesSession(Class<?> type) {
+        Method method = connectedMethod(type);
+        return method != null && method.getParameterTypes().length == 4;
+    }
+
+    /** The {@code connected} of the given interface with the most arguments, or null. */
+    static Method connectedMethod(Class<?> type) {
+        Method best = null;
+        for (Method method : type.getMethods()) {
+            Class<?>[] taken = method.getParameterTypes();
+            if (method.getName().equals("connected") && taken.length >= 2 && taken.length <= 4
+                    && taken[0] == ComponentName.class && taken[1] == IBinder.class
+                    && (best == null || taken.length > best.getParameterTypes().length)) {
+                best = method;
+            }
+        }
+        return best;
+    }
+
+    /** Calls the app's own connection in whichever form this system's interface has. */
+    static void forward(Class<?> type, Object connection, ComponentName name, IBinder service,
+                        IBinder session, boolean dead) throws Exception {
+        Method method = connectedMethod(type);
+        if (method == null) throw new NoSuchMethodException(type.getName() + ".connected");
+        Class<?>[] taken = method.getParameterTypes();
+        method.setAccessible(true);
+        if (taken.length == 4) {
+            method.invoke(connection, name, service, asSession(taken[2], session), dead);
+        } else if (taken.length == 3) {
+            method.invoke(connection, name, service, dead);
+        } else {
+            method.invoke(connection, name, service);
+        }
+    }
+
+    private static Object asSession(Class<?> type, IBinder session) throws Exception {
+        if (session == null) return null;
+        return Class.forName(type.getName() + "$Stub", false, type.getClassLoader())
+                .getMethod("asInterface", IBinder.class).invoke(null, session);
     }
 }

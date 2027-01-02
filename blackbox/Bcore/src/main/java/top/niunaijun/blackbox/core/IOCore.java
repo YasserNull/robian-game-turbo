@@ -32,6 +32,7 @@ public class IOCore {
     private static final TrieTree mTrieTree = new TrieTree();
     private static final TrieTree sBlackTree = new TrieTree();
     private final Map<String, String> mRedirectMap = new LinkedHashMap<>();
+    private volatile boolean mExternalDataProxied;
 
     private static final Map<String, Map<String, String>> sCachePackageRedirect = new HashMap<>();
 
@@ -203,7 +204,13 @@ public class IOCore {
         if (proxy != null && proxyRoots != null) {
             NativeCore.setExternalDataProxy(proxy.socketName, proxy.storageRoot,
                     proxyRoots.toArray(new String[0]));
+            mExternalDataProxied = true;
         }
+    }
+
+    /** Whether this guest's Android/data and Android/obb are its real folders, served by Shizuku. */
+    public boolean isExternalDataProxied() {
+        return mExternalDataProxied;
     }
 
     private void hideRoot(Map<String, String> rule) {

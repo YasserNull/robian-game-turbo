@@ -16,6 +16,7 @@ import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
+import android.content.pm.Signature;
 import android.content.res.Resources;
 import android.content.res.TypedArray;
 import android.content.res.XmlResourceParser;
@@ -46,6 +47,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -63,6 +65,7 @@ import top.niunaijun.blackbox.core.system.BProcessManagerService;
 import top.niunaijun.blackbox.core.system.ISystemService;
 import top.niunaijun.blackbox.core.system.ProcessRecord;
 import top.niunaijun.blackbox.core.system.pm.BPackageManagerService;
+import top.niunaijun.blackbox.core.system.pm.BPackageSettings;
 import top.niunaijun.blackbox.core.system.pm.PackageMonitor;
 import top.niunaijun.blackbox.core.system.user.BUserHandle;
 import top.niunaijun.blackbox.utils.ArrayUtils;
@@ -106,18 +109,18 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
     @Override
     public void systemReady() {
         loadAccounts();
-        loadAuthenticatorCache(null);
+        loadAuthenticatorCache();
         mPms.addPackageMonitor(this);
     }
 
     @Override
     public void onPackageUninstalled(String packageName, boolean isRemove, int userId) {
-        loadAuthenticatorCache(null);
+        loadAuthenticatorCache();
     }
 
     @Override
     public void onPackageInstalled(String packageName, int userId) {
-        loadAuthenticatorCache(packageName);
+        loadAuthenticatorCache();
     }
 
     private void loadAccounts() {
@@ -200,15 +203,12 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     @Override
     public AuthenticatorDescription[] getAuthenticatorTypes(int userId) throws RemoteException {
-        
-        BUserAccounts userAccounts = getUserAccounts(userId);
+        // Those of every app the user has, as Android does: with no account yet, an app asks this to
+        // learn which kinds it can add.
         List<AuthenticatorDescription> authenticatorDescriptions = new ArrayList<>();
-        synchronized (userAccounts.lock) {
-            for (BAccount account : userAccounts.accounts) {
-                AuthenticatorInfo authenticatorInfo = mAuthenticatorCache.authenticators.get(account.account.type);
-                if (authenticatorInfo != null) {
-                    authenticatorDescriptions.add(authenticatorInfo.desc);
-                }
+        for (AuthenticatorInfo authenticatorInfo : mAuthenticatorCache.authenticators.values()) {
+            if (mPms.isInstalled(authenticatorInfo.desc.packageName, userId)) {
+                authenticatorDescriptions.add(authenticatorInfo.desc);
             }
         }
         return authenticatorDescriptions.toArray(new AuthenticatorDescription[]{});
@@ -216,50 +216,30 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     @Override
     public Account[] getAccountsForPackage(String packageName, int uid, int userId) throws RemoteException {
-        
         BUserAccounts userAccounts = getUserAccounts(userId);
-        List<Account> accounts = new ArrayList<>();
         synchronized (userAccounts.lock) {
-            for (BAccount account : userAccounts.accounts) {
-                Integer visibility = account.visibility.get(packageName);
-                if (visibility != null && visibility == AccountManager.VISIBILITY_VISIBLE) {
-                    accounts.add(account.account);
-                }
-            }
+            return filterAccounts(userAccounts, userAccounts.toAccounts(), packageName, true);
         }
-        return accounts.toArray(new Account[]{});
     }
 
     @Override
     public Account[] getAccountsByTypeForPackage(String type, String packageName, int userId) throws RemoteException {
-        
         BUserAccounts userAccounts = getUserAccounts(userId);
-        List<Account> accounts = new ArrayList<>();
+        // Those the user has yet to allow are for the app of that account type alone, which asks the user.
+        boolean managed = type != null && isSignedAsAuthenticator(type, getCallingPackageName());
         synchronized (userAccounts.lock) {
-            for (BAccount account : userAccounts.accounts) {
-                if (account.account.type.equals(type)) {
-                    Integer visibility = account.visibility.get(packageName);
-                    if (visibility != null && visibility == AccountManager.VISIBILITY_VISIBLE) {
-                        accounts.add(account.account);
-                    }
-                }
-            }
+            return filterAccounts(userAccounts, type == null ? userAccounts.toAccounts() : userAccounts.getAccountsByType(type),
+                    packageName, managed);
         }
-        return accounts.toArray(new Account[]{});
     }
 
     @Override
     public Account[] getAccountsAsUser(String accountType, int userId) throws RemoteException {
         BUserAccounts userAccounts = getUserAccounts(userId);
-        List<Account> accounts = new ArrayList<>();
         synchronized (userAccounts.lock) {
-            for (BAccount account : userAccounts.accounts) {
-                if (account.account.type.equals(accountType)) {
-                    accounts.add(account.account);
-                }
-            }
+            // AccountManager.getAccounts() and its listeners ask without a type, for all of them.
+            return accountType == null ? userAccounts.toAccounts() : userAccounts.getAccountsByType(accountType);
         }
-        return accounts.toArray(new Account[]{});
     }
 
     @Override
@@ -951,9 +931,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         synchronized (userAccounts.lock) {
             for (BAccount account : userAccounts.accounts) {
                 if (account.account.type.equals(accountType)) {
-                    Integer integer = userAccounts.getVisibility(account.account).get(packageName);
-                    if (integer != null)
-                        hashMap.put(account.account, integer);
+                    hashMap.put(account.account, resolveAccountVisibility(account.account, packageName, userAccounts));
                 }
             }
         }
@@ -1008,7 +986,9 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
             if (bAccount == null)
                 return false;
 
-            bAccount.visibility.put(packageName, newVisibility);
+            Integer former = bAccount.visibility.put(packageName, newVisibility);
+            // Kept: an app that was let see an account has to see it after a restart too.
+            if (former == null || former != newVisibility) saveAllAccounts();
             return true;
         }
     }
@@ -1081,12 +1061,36 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
             return AccountManager.VISIBILITY_NOT_VISIBLE;
         }
 
-        
+        AuthenticatorInfo authenticator = mAuthenticatorCache.authenticators.get(account.type);
+        if (authenticator != null && authenticator.desc.packageName.equals(packageName)) {
+            return AccountManager.VISIBILITY_VISIBLE;
+        }
         int visibility = getAccountVisibilityFromCache(account, packageName, accounts);
         if (AccountManager.VISIBILITY_UNDEFINED != visibility) {
             return visibility;
         }
-        return AccountManager.VISIBILITY_NOT_VISIBLE;
+        // As Android: an app signed by the maker of the account type, as the Play Store is for Google's
+        // accounts, sees the account unless told otherwise; the user has to allow any other.
+        boolean trusted = isSignedAsAuthenticator(account.type, packageName);
+        visibility = getAccountVisibilityFromCache(account, trusted
+                ? AccountManager.PACKAGE_NAME_KEY_LEGACY_VISIBLE : AccountManager.PACKAGE_NAME_KEY_LEGACY_NOT_VISIBLE, accounts);
+        if (AccountManager.VISIBILITY_UNDEFINED != visibility) {
+            return visibility;
+        }
+        return trusted ? AccountManager.VISIBILITY_USER_MANAGED_VISIBLE : AccountManager.VISIBILITY_USER_MANAGED_NOT_VISIBLE;
+    }
+
+    /** Whether [packageName] is the app that handles accounts of [accountType], or is signed as it is. */
+    private boolean isSignedAsAuthenticator(String accountType, String packageName) {
+        AuthenticatorInfo authenticator = mAuthenticatorCache.authenticators.get(accountType);
+        if (authenticator == null) return false;
+        if (authenticator.desc.packageName.equals(packageName)) return true;
+        return Signers.areOfOneMaker(getSignatures(authenticator.desc.packageName), getSignatures(packageName));
+    }
+
+    private Signature[] getSignatures(String packageName) {
+        BPackageSettings settings = mPms.getBPackageSetting(packageName);
+        return settings == null ? null : settings.pkg.mSignatures;
     }
 
     
@@ -1113,7 +1117,9 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
             int userId) {
 
         if (needToStartChooseAccountActivity(accounts, callingPackage, userId)) {
-
+            // Android's own screen to choose one does not know these accounts. Without an answer
+            // the app would wait for ever.
+            onResult(response, new Bundle());
             return;
         }
         if (accounts.length == 1) {
@@ -1350,7 +1356,8 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
     }
 
     private static final class AuthenticatorCache {
-        final Map<String, AuthenticatorInfo> authenticators = new HashMap<>();
+        // Replaced whole, never changed in place: binder threads read it without a lock.
+        volatile Map<String, AuthenticatorInfo> authenticators = Collections.emptyMap();
     }
 
     private static AuthenticatorDescription parseAuthenticatorDescription(Resources resources, String packageName,
@@ -1374,15 +1381,15 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         }
     }
 
-    public void loadAuthenticatorCache(String packageName) {
-        mAuthenticatorCache.authenticators.clear();
-        Intent intent = new Intent(AccountManager.ACTION_AUTHENTICATOR_INTENT);
-        if (packageName != null) {
-            intent.setPackage(packageName);
-        }
+    // Always reads every package: loading only the one just installed would drop the others',
+    // Google's among them. No lock of its own, as an uninstall calls it holding the package lock.
+    public void loadAuthenticatorCache() {
+        Map<String, AuthenticatorInfo> authenticators = new HashMap<>();
         generateServicesMap(
-                mPms.queryIntentServices(intent, PackageManager.GET_META_DATA, BUserHandle.USER_ALL),
-                mAuthenticatorCache.authenticators, new RegisteredServicesParser());
+                mPms.queryIntentServices(new Intent(AccountManager.ACTION_AUTHENTICATOR_INTENT),
+                        PackageManager.GET_META_DATA, BUserHandle.USER_ALL),
+                authenticators, new RegisteredServicesParser());
+        mAuthenticatorCache.authenticators = authenticators;
     }
 
     private void generateServicesMap(List<ResolveInfo> services, Map<String, AuthenticatorInfo> map,
@@ -1543,12 +1550,21 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
                     + ", lifetime " + ((now - mCreationTime) / 1000.0);
         }
 
+        // The steps of a request to an authenticator, which otherwise leaves no trace when it
+        // never answers. Never logs names, tokens or the contents of a result.
+        private void trace(String step) {
+            Log.i("BindTrace", "account session " + Integer.toHexString(hashCode()) + " "
+                    + mAccountType + ": " + step);
+        }
+
         void bind() {
+            trace("binding the authenticator");
             if (Log.isLoggable(TAG, Log.VERBOSE)) {
                 Log.v(TAG, "initiating bind to authenticator type " + mAccountType);
             }
             if (!bindToAuthenticator(mAccountType)) {
                 Log.d(TAG, "bind attempt failed for " + toDebugString());
+                trace("bind failed");
                 onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, "bind failure");
             }
         }
@@ -1573,6 +1589,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         public void onServiceConnected(ComponentName name, IBinder service) {
             mAuthenticator = IAccountAuthenticator.Stub.asInterface(service);
             try {
+                trace("authenticator connected, sending the request");
                 run();
             } catch (RemoteException e) {
                 onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION,
@@ -1618,6 +1635,10 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         public void onResult(Bundle result) {
             mNumResults++;
             Intent intent = null;
+            Intent screen = result == null ? null : result.getParcelable(AccountManager.KEY_INTENT);
+            trace(result == null ? "answered with nothing" : "answered, screen="
+                    + (screen == null ? "none" : String.valueOf(screen.getComponent()))
+                    + " error=" + result.getInt(AccountManager.KEY_ERROR_CODE, 0));
             if (result != null) {
                 boolean isSuccessfulConfirmCreds = result.getBoolean(
                         AccountManager.KEY_BOOLEAN_RESULT, false);
@@ -1716,6 +1737,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         @Override
         public void onError(int errorCode, String errorMessage) {
             mNumErrors++;
+            trace("error " + errorCode);
             IAccountManagerResponse response = getResponseAndClose();
             if (response != null) {
                 if (Log.isLoggable(TAG, Log.VERBOSE)) {

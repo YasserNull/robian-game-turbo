@@ -20,10 +20,13 @@ import android.os.UserHandle;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.util.Arrays;
+
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.app.configuration.AppLifecycleCallback;
-import top.niunaijun.blackbox.utils.Reflector;
 
 public class BaseInstrumentationDelegate extends Instrumentation {
 
@@ -437,61 +440,61 @@ public class BaseInstrumentationDelegate extends Instrumentation {
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, Activity activity, Intent intent, int i, Bundle bundle) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
+        return startThroughBase(new Object[]{context, binder, binder1, activity, intent, i, bundle},
                 Context.class,
                 IBinder.class,
                 IBinder.class,
                 Activity.class,
                 Intent.class,
                 Integer.TYPE,
-                Bundle.class).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, activity, intent, i, bundle});
+                Bundle.class);
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, String str, Intent intent, int i, Bundle bundle) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
+        return startThroughBase(new Object[]{context, binder, binder1, str, intent, i, bundle},
                 Context.class,
                 IBinder.class,
                 IBinder.class,
                 String.class,
                 Intent.class,
                 Integer.TYPE,
-                Bundle.class).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, str, intent, i, bundle});
+                Bundle.class);
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, Fragment fragment, Intent intent, int i) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
+        return startThroughBase(new Object[]{context, binder, binder1, fragment, intent, i},
                 Context.class,
                 IBinder.class,
                 IBinder.class,
                 Fragment.class,
                 Intent.class,
-                Integer.TYPE).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, fragment, intent, i});
+                Integer.TYPE);
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, Activity activity, Intent intent, int i) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
+        return startThroughBase(new Object[]{context, binder, binder1, activity, intent, i},
                 Context.class,
                 IBinder.class,
                 IBinder.class,
                 Activity.class,
                 Intent.class,
-                Integer.TYPE).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, activity, intent, i});
+                Integer.TYPE);
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, Fragment fragment, Intent intent, int i, Bundle bundle) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
+        return startThroughBase(new Object[]{context, binder, binder1, fragment, intent, i, bundle},
                 Context.class,
                 IBinder.class,
                 IBinder.class,
                 Fragment.class,
                 Intent.class,
                 Integer.TYPE,
-                Bundle.class).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, fragment, intent, i, bundle});
+                Bundle.class);
     }
 
     @TargetApi(Build.VERSION_CODES.JELLY_BEAN_MR1)
     public ActivityResult execStartActivity(Context context, IBinder iBinder, IBinder iBinder2, Activity activity, Intent intent, int i, Bundle bundle, UserHandle userHandle) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
+        return startThroughBase(new Object[]{context, iBinder, iBinder2, activity, intent, i, bundle, userHandle},
                 Context.class,
                 IBinder.class,
                 IBinder.class,
@@ -499,19 +502,28 @@ public class BaseInstrumentationDelegate extends Instrumentation {
                 Intent.class,
                 Integer.TYPE,
                 Bundle.class,
-                UserHandle.class).callByCaller(mBaseInstrumentation, new Object[]{context, iBinder, iBinder2, activity, intent, i, bundle, userHandle});
+                UserHandle.class);
     }
 
-    private static Reflector invokeExecStartActivity(Object obj, Class<?>... args) throws NoSuchMethodException {
-        Class<?> cls = obj.getClass();
-        while (cls != null) {
+    /**
+     * What Android throws reaches the guest as it is. Apps catch ActivityNotFoundException when no
+     * app can open a link, and an exception of another type ended them.
+     */
+    private ActivityResult startThroughBase(Object[] args, Class<?>... types) throws Throwable {
+        for (Class<?> cls = mBaseInstrumentation.getClass(); cls != null; cls = cls.getSuperclass()) {
+            Method method;
             try {
-                return Reflector.on(obj.getClass())
-                        .method("execStartActivity", args);
-            } catch (Exception e) {
-                cls = cls.getSuperclass();
+                method = cls.getDeclaredMethod("execStartActivity", types);
+            } catch (NoSuchMethodException e) {
+                continue; // a maker's own class, which has only what it changes
+            }
+            method.setAccessible(true);
+            try {
+                return (ActivityResult) method.invoke(mBaseInstrumentation, args);
+            } catch (InvocationTargetException e) {
+                throw e.getTargetException();
             }
         }
-        throw new NoSuchMethodException();
+        throw new NoSuchMethodException("execStartActivity" + Arrays.toString(types));
     }
 }

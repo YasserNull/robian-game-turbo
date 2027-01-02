@@ -10,4 +10,9 @@ interface IContentObserver
      * commit on the cursor that is being observed.
      */
     void onChange(boolean selfUpdate, in Uri uri, int userId);
+
+    /**
+     * The same since Android 11, for several changes at once.
+     */
+    void onChangeEtc(boolean selfUpdate, in Uri[] uri, int flags, int userId);
 }

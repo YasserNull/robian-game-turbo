@@ -1,11 +1,15 @@
 package top.niunaijun.blackbox.fake.service;
 
 
+import android.os.Build;
+
 import java.lang.reflect.Method;
 
 import black.android.os.BRIDeviceIdentifiersPolicyServiceStub;
 import black.android.os.BRServiceManager;
 import top.niunaijun.blackbox.BlackBoxCore;
+import top.niunaijun.blackbox.app.BActivityThread;
+import top.niunaijun.blackbox.core.GmsCore;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.hook.ProxyMethod;
@@ -37,8 +41,8 @@ public class IDeviceIdentifiersPolicyProxy extends BinderInvocationStub {
     public static class x extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-
-
+            // Google registers the device with it: the made-up one is the same on every phone.
+            if (GmsCore.isGoogleAppOrService(BActivityThread.getAppPackageName())) return Build.UNKNOWN;
             return Md5Utils.md5(BlackBoxCore.getHostPkg());
         }
     }

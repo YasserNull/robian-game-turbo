@@ -18,13 +18,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import top.niunaijun.blackbox.BlackBoxCore;
+import top.niunaijun.blackbox.core.GmsCore;
 import top.niunaijun.blackbox.core.IBActivityThread;
 import top.niunaijun.blackbox.core.env.BEnvironment;
 import top.niunaijun.blackbox.core.system.notification.BNotificationManagerService;
 import top.niunaijun.blackbox.core.system.pm.BPackageManagerService;
 import top.niunaijun.blackbox.core.system.user.BUserHandle;
+import top.niunaijun.blackbox.core.system.am.BroadcastManager;
 import top.niunaijun.blackbox.entity.AppConfig;
 import top.niunaijun.blackbox.proxy.ProxyManifest;
 import top.niunaijun.blackbox.utils.FileUtils;
@@ -39,8 +43,10 @@ public class BProcessManagerService implements ISystemService {
 
     public static BProcessManagerService sBProcessManagerService = new BProcessManagerService();
     private final Map<Integer, Map<String, ProcessRecord>> mProcessMap = new HashMap<>();
-    private final List<ProcessRecord> mPidsSelfLocked = new ArrayList<>();
+    private final List<ProcessRecord> mPidsSelfLocked = new CopyOnWriteArrayList<>();
     private final Object mProcessLock = new Object();
+    /** The users whose Play services were asked to register the device since the server started. */
+    private final Set<Integer> mCheckedIn = ConcurrentHashMap.newKeySet();
 
     public static BProcessManagerService get() {
         return sBProcessManagerService;
@@ -103,6 +109,9 @@ public class BProcessManagerService implements ISystemService {
             } else {
                 app.pid = getPid(BlackBoxCore.getContext(), ProxyManifest.getProcessName(app.bpid));
             }
+        }
+        if (app != null && GmsCore.GMS_PKG.equals(packageName) && mCheckedIn.add(userId)) {
+            BroadcastManager.get().askToCheckIn(userId);
         }
         return app;
     }
@@ -198,7 +207,7 @@ public class BProcessManagerService implements ISystemService {
                 public void binderDied() {
                     Log.d(TAG, "App Died: " + app.processName);
                     appThread.unlinkToDeath(this, 0);
-                    onProcessDie(app);
+                    DeathNotices.handle(() -> onProcessDie(app));
                 }
             }, 0);
         } catch (RemoteException e) {
@@ -218,7 +227,8 @@ public class BProcessManagerService implements ISystemService {
             record.kill();
             Map<String, ProcessRecord> process = mProcessMap.get(record.buid);
             if (process != null) {
-                process.remove(record.processName);
+                // The same process may have started again since.
+                process.remove(record.processName, record);
                 if (process.isEmpty()) {
                     mProcessMap.remove(record.buid);
                 }
@@ -239,6 +249,14 @@ public class BProcessManagerService implements ISystemService {
                 return null;
             return processRecordMap.get(processName);
         }
+    }
+
+    /** Whether the user has an app at work, apart from the Google services that serve them. */
+    public boolean isAppRunning(int userId) {
+        for (ProcessRecord process : mPidsSelfLocked) {
+            if (process.userId == userId && !GmsCore.isGoogleService(process.getPackageName())) return true;
+        }
+        return false;
     }
 
     public void killAllByPackageName(String packageName) {

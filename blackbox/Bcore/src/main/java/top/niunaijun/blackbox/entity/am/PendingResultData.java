@@ -16,6 +16,9 @@ import top.niunaijun.blackbox.utils.compat.BuildCompat;
 
 
 public class PendingResultData implements Parcelable {
+    /** PendingResult.TYPE_COMPONENT: a receiver of a manifest. */
+    private static final int TYPE_COMPONENT = 0;
+
     public int mType;
     public boolean mOrderedHint;
     public boolean mInitialStickyHint;
@@ -39,6 +42,7 @@ public class PendingResultData implements Parcelable {
             mToken = resultMContext.mToken();
             mSendingUser = resultMContext.mSendingUser();
             mFlags = resultMContext.mFlags();
+            mResultCode = resultMContext.mResultCode();
             mResultData = resultMContext.mResultData();
             mResultExtras = resultMContext.mResultExtras();
             mAbortBroadcast = resultMContext.mAbortBroadcast();
@@ -50,6 +54,7 @@ public class PendingResultData implements Parcelable {
             mInitialStickyHint = resultContext.mInitialStickyHint();
             mToken = resultContext.mToken();
             mSendingUser = resultContext.mSendingUser();
+            mResultCode = resultContext.mResultCode();
             mResultData = resultContext.mResultData();
             mResultExtras = resultContext.mResultExtras();
             mAbortBroadcast = resultContext.mAbortBroadcast();
@@ -57,11 +62,21 @@ public class PendingResultData implements Parcelable {
         }
     }
 
+    /** What Android waits for, to be finished with the answer of the guest. */
     public BroadcastReceiver.PendingResult build() {
+        return build(mType, mToken);
+    }
+
+    /** The same for the guest's receiver, which finishes it with a [token] of ours. */
+    public BroadcastReceiver.PendingResult buildForGuest(IBinder token) {
+        return build(TYPE_COMPONENT, token);
+    }
+
+    private BroadcastReceiver.PendingResult build(int type, IBinder token) {
         if (BuildCompat.isM()) {
-            return BRBroadcastReceiverPendingResultM.get()._new(mResultCode, mResultData, mResultExtras, mType, mOrderedHint, mInitialStickyHint, mToken, mSendingUser, mFlags);
+            return BRBroadcastReceiverPendingResultM.get()._new(mResultCode, mResultData, mResultExtras, type, mOrderedHint, mInitialStickyHint, token, mSendingUser, mFlags);
         } else {
-            return BRBroadcastReceiverPendingResult.get()._new(mResultCode, mResultData, mResultExtras, mType, mOrderedHint, mInitialStickyHint, mToken, mSendingUser);
+            return BRBroadcastReceiverPendingResult.get()._new(mResultCode, mResultData, mResultExtras, type, mOrderedHint, mInitialStickyHint, token, mSendingUser);
         }
     }
 

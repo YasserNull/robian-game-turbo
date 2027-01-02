@@ -15,7 +15,8 @@ import top.niunaijun.blackbox.proxy.ProxyManifest;
 public class ProcessRecord extends Binder {
     public final ApplicationInfo info;
     final public String processName;
-    public IBActivityThread bActivityThread;
+    /** Null from when the record is listed until the process has answered: it is still starting. */
+    public volatile IBActivityThread bActivityThread;
     public IInterface appThread;
     public int uid;
     public int pid;
