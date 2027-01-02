@@ -357,11 +357,9 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         }
     }
 
-    private static final java.util.Set<String> UNANSWERED_GOOGLE_SERVICES = new java.util.HashSet<>(java.util.Arrays.asList(
-            "com.google.android.gms.ads.identifier.service.START",
+    /** The services of the Play Store that need an account to answer. */
+    private static final java.util.Set<String> ACCOUNT_SERVICES = new java.util.HashSet<>(java.util.Arrays.asList(
             "com.android.vending.licensing.ILicensingService",
-            "com.google.android.c2dm.intent.REGISTER",
-            "com.google.android.gms.games.internal.connect.service.START",
             "com.android.vending.billing.InAppBillingService.BIND"));
 
     // Whether someone signed in to Google inside the virtual user. The phone's own
@@ -413,16 +411,13 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             String resolvedType = (String) args[3];
             IServiceConnection connection = (IServiceConnection) args[4];
 
-            // Without an account the virtual Play services and Play Store were seen never
-            // to check in (Android ID 0): these services accept a bind and then never
-            // answer. Apps wait on them: Drift Max 2 froze on the advertising ID, Minecraft
-            // at its loading screen on licensing, Firebase tokens, Play Games sign-in and
-            // billing.
+            // Without an account the virtual Play Store was seen to accept a bind to these and
+            // then never answer. Apps wait on them: Minecraft stayed at its loading screen.
             // Unavailable instead, as on a device without them: bindService returns
             // false and the app goes on at once, or, when it must check its license,
             // asks for Google Play. Only the Play Store can answer that, for the
             // account that owns the app: with one signed in, the bind goes through.
-            if (intent != null && UNANSWERED_GOOGLE_SERVICES.contains(intent.getAction())
+            if (intent != null && ACCOUNT_SERVICES.contains(intent.getAction())
                     && !hasVirtualGoogleAccount()) {
                 top.niunaijun.blackbox.core.GuestDiagnostics.event("GOOGLE_BIND_BLOCKED",
                         intent + " (no Google account in the virtual Play Store)", null);
