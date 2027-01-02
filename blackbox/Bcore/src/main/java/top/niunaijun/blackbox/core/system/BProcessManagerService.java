@@ -200,7 +200,7 @@ public class BProcessManagerService implements ISystemService {
                 public void binderDied() {
                     Log.d(TAG, "App Died: " + app.processName);
                     appThread.unlinkToDeath(this, 0);
-                    onProcessDie(app);
+                    DeathNotices.handle(() -> onProcessDie(app));
                 }
             }, 0);
         } catch (RemoteException e) {
@@ -220,7 +220,8 @@ public class BProcessManagerService implements ISystemService {
             record.kill();
             Map<String, ProcessRecord> process = mProcessMap.get(record.buid);
             if (process != null) {
-                process.remove(record.processName);
+                // The same process may have started again since.
+                process.remove(record.processName, record);
                 if (process.isEmpty()) {
                     mProcessMap.remove(record.buid);
                 }

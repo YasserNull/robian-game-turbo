@@ -25,6 +25,7 @@ import top.niunaijun.blackbox.core.IBActivityThread;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.core.IEmpty;
 import top.niunaijun.blackbox.core.system.BProcessManagerService;
+import top.niunaijun.blackbox.core.system.DeathNotices;
 import top.niunaijun.blackbox.core.system.ProcessRecord;
 import top.niunaijun.blackbox.core.system.pm.BPackageManagerService;
 import top.niunaijun.blackbox.entity.UnbindRecord;
@@ -36,7 +37,8 @@ import top.niunaijun.blackbox.proxy.record.ProxyServiceRecord;
 /**
  * The services of one virtual user. As on Android, a service is one instance whatever intents it is
  * started and bound with, and lives until it is neither started nor bound.
- * Callers hold the lock of this object.
+ * Callers hold the lock of this object, except for the two methods that can start a process. Those take
+ * it once the process runs: a starting process asks the server too, and would wait for itself.
  */
 @SuppressLint("NewApi")
 public class ActiveServices {
@@ -54,21 +56,24 @@ public class ActiveServices {
             return null;
 
         ServiceInfo serviceInfo = resolveInfo.serviceInfo;
-        RunningServiceRecord record = getOrCreateRunningServiceRecord(serviceInfo, userId);
-        int startId = record.start();
-        final Intent stubServiceIntent = createStubServiceIntent(intent, record);
-        mStarter.execute(() -> {
-            try {
-                BlackBoxCore.getContext().startService(stubServiceIntent);
-            } catch (Throwable e) {
-                Log.i("BindTrace", "Android refused to start " + serviceInfo.name + ": " + e);
-                e.printStackTrace();
-                synchronized (this) {
-                    record.stop(startId);
+        ProcessRecord process = startProcess(serviceInfo, userId);
+        synchronized (this) {
+            RunningServiceRecord record = getOrCreateRunningServiceRecord(serviceInfo, process);
+            int startId = record.start();
+            final Intent stubServiceIntent = createStubServiceIntent(intent, record);
+            mStarter.execute(() -> {
+                try {
+                    BlackBoxCore.getContext().startService(stubServiceIntent);
+                } catch (Throwable e) {
+                    Log.i("BindTrace", "Android refused to start " + serviceInfo.name + ": " + e);
+                    e.printStackTrace();
+                    synchronized (this) {
+                        record.stop(startId);
+                    }
                 }
-            }
-        });
-        return record.mComponent;
+            });
+            return record.mComponent;
+        }
     }
 
     /** 1 when the service was there to stop, as Android answers. */
@@ -99,24 +104,27 @@ public class ActiveServices {
         ResolveInfo resolveInfo = resolveService(intent, resolvedType, userId);
         if (resolveInfo == null)
             return intent;
-        RunningServiceRecord record = getOrCreateRunningServiceRecord(resolveInfo.serviceInfo, userId);
-        if (binder != null) {
-            record.mConnections.add(binder);
-            if (!mConnections.containsKey(binder)) {
-                IBinder.DeathRecipient recipient = () -> {
-                    synchronized (this) {
+        ProcessRecord process = startProcess(resolveInfo.serviceInfo, userId);
+        synchronized (this) {
+            RunningServiceRecord record = getOrCreateRunningServiceRecord(resolveInfo.serviceInfo, process);
+            if (binder != null) {
+                record.mConnections.add(binder);
+                if (!mConnections.containsKey(binder)) {
+                    IBinder.DeathRecipient recipient = () -> DeathNotices.handle(() -> {
+                        synchronized (this) {
+                            forgetConnection(binder);
+                        }
+                    });
+                    mConnections.put(binder, recipient);
+                    try {
+                        binder.linkToDeath(recipient, 0);
+                    } catch (RemoteException e) {
                         forgetConnection(binder);
                     }
-                };
-                mConnections.put(binder, recipient);
-                try {
-                    binder.linkToDeath(recipient, 0);
-                } catch (RemoteException e) {
-                    forgetConnection(binder);
                 }
             }
+            return createStubServiceIntent(intent, record);
         }
-        return createStubServiceIntent(intent, record);
     }
 
     /** One connection can hold several services: all of them are let go. */
@@ -177,11 +185,15 @@ public class ActiveServices {
         return stub;
     }
 
-    private RunningServiceRecord getOrCreateRunningServiceRecord(ServiceInfo serviceInfo, int userId) {
+    private static ProcessRecord startProcess(ServiceInfo serviceInfo, int userId) {
         ProcessRecord process = BProcessManagerService.get().startProcessLocked(serviceInfo.packageName, serviceInfo.processName, userId, -1, Binder.getCallingPid());
         if (process == null) {
             throw new RuntimeException("Unable to create " + serviceInfo.name);
         }
+        return process;
+    }
+
+    private RunningServiceRecord getOrCreateRunningServiceRecord(ServiceInfo serviceInfo, ProcessRecord process) {
         ComponentName component = componentOf(serviceInfo);
         RunningServiceRecord record = mRunningServiceRecords.get(component);
         // A service ends with its process.

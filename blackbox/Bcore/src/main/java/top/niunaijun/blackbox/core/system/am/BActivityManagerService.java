@@ -49,9 +49,7 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     @Override
     public ComponentName startService(Intent intent, String resolvedType, boolean requireForeground, int userId) {
         UserSpace userSpace = getOrCreateSpaceLocked(userId);
-        synchronized (userSpace.mActiveServices) {
-            return userSpace.mActiveServices.startService(intent, resolvedType, requireForeground, userId);
-        }
+        return userSpace.mActiveServices.startService(intent, resolvedType, requireForeground, userId);
     }
 
     @Override
@@ -267,9 +265,7 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     @Override
     public Intent bindService(Intent service, IBinder binder, String resolvedType, int userId) throws RemoteException {
         UserSpace userSpace = getOrCreateSpaceLocked(userId);
-        synchronized (userSpace.mActiveServices) {
-            return userSpace.mActiveServices.bindService(service, binder, resolvedType, userId);
-        }
+        return userSpace.mActiveServices.bindService(service, binder, resolvedType, userId);
     }
 
     @Override
