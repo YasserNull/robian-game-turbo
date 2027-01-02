@@ -649,7 +649,11 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             int type = (int) args[0];
-            Intent[] intents = (Intent[]) args[getIntentsIndex(args)];
+            int intentsIndex = getIntentsIndex(args);
+            Intent[] intents = (Intent[]) args[intentsIndex];
+            int flags = (int) args[intentsIndex + 2]; // after the resolved types
+            Intent activity = type == ActivityManagerCompat.INTENT_SENDER_ACTIVITY && intents.length == 1
+                    ? new Intent(intents[0]) : null;
             MethodParameterUtils.replaceFirstAppPkg(args);
 
             for (int i = 0; i < intents.length; i++) {
@@ -684,7 +688,8 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             }
             IInterface invoke = (IInterface) method.invoke(who, args);
             if (invoke != null) {
-                BlackBoxCore.getBActivityManager().getIntentSender(invoke.asBinder(), BActivityThread.getAppPackageName(), BActivityThread.getBUid());
+                BlackBoxCore.getBActivityManager().getIntentSender(invoke.asBinder(), BActivityThread.getAppPackageName(), BActivityThread.getBUid(),
+                        activity, flags);
             }
             return invoke;
         }

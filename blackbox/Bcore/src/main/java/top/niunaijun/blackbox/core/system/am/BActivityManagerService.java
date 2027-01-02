@@ -1,6 +1,7 @@
 package top.niunaijun.blackbox.core.system.am;
 
 import android.app.ActivityManager;
+import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -204,13 +205,27 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     }
 
     @Override
-    public void getIntentSender(IBinder target, String packageName, int uid, int userId) {
+    public void getIntentSender(IBinder target, String packageName, int uid, Intent activity, int flags, int userId) {
         UserSpace userSpace = getOrCreateSpaceLocked(userId);
         synchronized (userSpace.mIntentSenderRecords) {
             PendingIntentRecord record = new PendingIntentRecord();
             record.uid = uid;
             record.packageName = packageName;
+            record.flags = flags;
+            PendingIntentRecord former = userSpace.mIntentSenderRecords.get(target);
+            // Android gives the same one again, and with its former extras unless asked to update them.
+            record.activity = former == null || (flags & PendingIntent.FLAG_UPDATE_CURRENT) != 0 ? activity : former.activity;
             userSpace.mIntentSenderRecords.put(target, record);
+        }
+    }
+
+    /** The screen of a guest that [target] opens, with what its sender adds; null when it opens none. */
+    @Override
+    public Intent getActivityOfIntentSender(IBinder target, Intent fillIn, int flagsMask, int flagsValues, int userId) {
+        UserSpace userSpace = getOrCreateSpaceLocked(userId);
+        synchronized (userSpace.mIntentSenderRecords) {
+            PendingIntentRecord record = userSpace.mIntentSenderRecords.get(target);
+            return record == null ? null : record.getActivity(fillIn, flagsMask, flagsValues);
         }
     }
 

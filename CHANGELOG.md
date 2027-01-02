@@ -42,6 +42,7 @@
 - Virtual environment: Google Play services no longer crash on Android 13 and newer soon after a game starts, so games keep their connection to them.
 - Virtual environment: Google Play services no longer crash on phones with ultra-wideband (UWB) hardware.
 - Virtual environment: without a Google account, games can now reach the advertising ID, message tokens and Play Games of Google Play services; purchases and license checks still need an account.
+- Virtual environment: purchase, account and Play Games sign-in screens that a game opens through Google Play now give the game their answer, instead of counting as cancelled at once.
 - Corrected the name of the NFC transaction permission.
 
 ## 1.1.0
