@@ -57,21 +57,10 @@ public class ContentProviderStub extends ClassInvocationStub implements BContent
             AttributionSourceUtils.fixAttributionSourceInArgs(args);
         } else {
             
-            if (args != null && args.length > 0) {
-                for (int i = 0; i < args.length; i++) {
-                    Object arg = args[i];
-                    if (arg instanceof String) {
-                        String strArg = (String) arg;
-                        
-                        if (!isSystemProviderAuthority(strArg)) {
-                            
-                            args[i] = mAppPkg;
-                        }
-                    }
-                }
-                
-                AttributionSourceUtils.fixAttributionSourceInArgs(args);
-            }
+            // Before Android 12 the caller's package is the first argument. Any other string belongs
+            // to the request: a file mode, a MIME type, a selection, an authority.
+            if (args != null && args.length > 0 && args[0] instanceof String) args[0] = mAppPkg;
+            AttributionSourceUtils.fixAttributionSourceInArgs(args);
         }
         
         
@@ -145,20 +134,6 @@ public class ContentProviderStub extends ClassInvocationStub implements BContent
         }
     }
 
-    private boolean isSystemProviderAuthority(String authority) {
-        if (authority == null) return false;
-        
-        
-        return authority.equals("settings") || 
-               authority.equals("settings_global") || 
-               authority.equals("settings_system") || 
-               authority.equals("settings_secure") ||
-               authority.equals("media") ||
-               authority.equals("telephony") ||
-               authority.startsWith("android.provider.Settings");
-    }
-    
-    
     private boolean isUidMismatchError(Throwable error) {
         if (error == null) return false;
         
