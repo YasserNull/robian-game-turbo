@@ -172,31 +172,16 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     args[1] = BlackBoxCore.getHostPkg();
                 }
 
-                if (auth.equals("settings")
-                        || auth.equals("media")
-                        || auth.equals("telephony")
-                        || auth.equals(DownloadProviderStub.AUTHORITY)
-                        || ((String) auth).contains("com.google.android.gms")
-                        || ((String) auth).contains("com.android.vending")
-                        || ((String) auth).contains("com.google.android.gsf")
-                        || auth.equals("com.google.android.gms.chimera")
-                        || auth.equals("com.huawei.android.launcher.settings")
-                        || auth.equals("com.hihonor.android.launcher.settings")) {
-                    content = method.invoke(who, args);
-                    ContentProviderDelegate.update(content, (String) auth);
-                    return content;
-                } else {
-                    
-
-                    ProviderInfo providerInfo = BlackBoxCore.getBPackageManager()
-                            .resolveContentProvider(
-                                    (String) auth, GET_META_DATA, BActivityThread.getUserId());
-                    if (providerInfo == null) {
-                        
+                String authority = (String) auth;
+                ProviderInfo providerInfo = resolveGuestProvider(authority);
+                if (providerInfo == null) {
+                    if (!PHONE_PROVIDERS.contains(authority) && !GmsCore.isGoogleProvider(authority)) {
                         return null;
                     }
-
-                    
+                    content = method.invoke(who, args);
+                    ContentProviderDelegate.update(content, authority);
+                    return content;
+                } else {
                     IBinder providerBinder = null;
                     if (BActivityThread.getAppPid() != -1) {
                         AppConfig appConfig = BlackBoxCore.getBActivityManager()
@@ -388,6 +373,36 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             Slog.w(TAG, "Virtual accounts unavailable; Google services stay blocked", e);
             return false;
         }
+    }
+
+    /** Providers a guest always gets from the phone. */
+    private static final java.util.Set<String> PHONE_PROVIDERS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "settings",
+            "media",
+            "telephony",
+            DownloadProviderStub.AUTHORITY,
+            "com.huawei.android.launcher.settings",
+            "com.hihonor.android.launcher.settings"));
+
+    /** The provider of the virtual user that answers a guest for [authority]; null when none does, or the phone's. */
+    public static ProviderInfo resolveGuestProvider(String authority) {
+        if (PHONE_PROVIDERS.contains(authority)
+                || (GmsCore.isGoogleProvider(authority) && !usesGuestGoogleProvider(authority))) {
+            return null;
+        }
+        return BlackBoxCore.getBPackageManager().resolveContentProvider(
+                authority, GET_META_DATA, BActivityThread.getUserId());
+    }
+
+    /**
+     * Whether a provider of a Google package is the virtual user's, when it has one, or the phone's.
+     * Google's own packages need theirs: the phone's refuse what Play services stores as it
+     * registers the device, and most are closed to other apps. A game gets it once someone signed
+     * in: before that, it would wait for services that do not answer yet.
+     */
+    private static boolean usesGuestGoogleProvider(String authority) {
+        if (GmsCore.isGoogleAppOrService(BActivityThread.getAppPackageName())) return true;
+        return !GmsCore.isPublicModuleProvider(authority) && hasVirtualGoogleAccount();
     }
 
     public static Object BindServiceCommon(Object who, Method method, Object[] args,int callingPackageIndex) throws Throwable {

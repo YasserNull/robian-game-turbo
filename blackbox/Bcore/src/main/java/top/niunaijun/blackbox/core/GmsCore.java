@@ -47,6 +47,18 @@ public class GmsCore {
         return GOOGLE_APP.contains(str) || GOOGLE_SERVICE.contains(str);
     }
 
+    public static boolean isGoogleProvider(String authority) {
+        return authority.startsWith(GMS_PKG) || authority.startsWith(VENDING_PKG) || authority.startsWith(GSF_PKG);
+    }
+
+    /**
+     * The modules and fonts of Play services, open to every app. Their answers name files in the
+     * Play services that gave them, and a game's process reads only the phone's.
+     */
+    public static boolean isPublicModuleProvider(String authority) {
+        return authority.equals(GMS_PKG + ".chimera") || authority.equals(GMS_PKG + ".fonts");
+    }
+
     private static InstallResult installPackages(Set<String> list, int userId) {
         BlackBoxCore blackBoxCore = BlackBoxCore.get();
         for (String packageName : list) {
