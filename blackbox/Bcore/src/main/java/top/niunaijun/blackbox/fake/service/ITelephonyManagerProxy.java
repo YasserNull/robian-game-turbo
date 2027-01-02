@@ -13,6 +13,7 @@ import black.android.os.BRServiceManager;
 import black.com.android.internal.telephony.BRITelephonyStub;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
+import top.niunaijun.blackbox.core.GmsCore;
 import top.niunaijun.blackbox.entity.location.BCell;
 import top.niunaijun.blackbox.fake.frameworks.BLocationManager;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
@@ -44,13 +45,22 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
         return false;
     }
 
+    /**
+     * What a guest gets in place of a number Android keeps from ordinary apps, such as the IMEI.
+     * Google's servers check the numbers Play services registers the device with and refuse it for
+     * one that cannot be real, which the sign-in screen shows as a network error: Play services gets
+     * none, as on a tablet without a SIM. Games keep the one their guest accounts may be tied to.
+     */
+    private static String standInNumber() {
+        return GmsCore.isGoogleAppOrService(BActivityThread.getAppPackageName())
+                ? null : Md5Utils.md5(BlackBoxCore.getHostPkg());
+    }
+
     @ProxyMethod("getDeviceId")
     public static class GetDeviceId extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-
-
-            return Md5Utils.md5(BlackBoxCore.getHostPkg());
+            return standInNumber();
         }
     }
 
@@ -58,9 +68,7 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
     public static class getImeiForSlot extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-
-
-            return Md5Utils.md5(BlackBoxCore.getHostPkg());
+            return standInNumber();
         }
     }
 
@@ -68,9 +76,7 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
     public static class GetMeidForSlot extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-
-
-            return Md5Utils.md5(BlackBoxCore.getHostPkg());
+            return standInNumber();
         }
     }
 
@@ -95,7 +101,7 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
     public static class GetSubscriberId extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            return Md5Utils.md5(BlackBoxCore.getHostPkg());
+            return standInNumber();
         }
     }
 
@@ -103,7 +109,7 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
     public static class GetDeviceIdWithFeature extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            return Md5Utils.md5(BlackBoxCore.getHostPkg());
+            return standInNumber();
         }
     }
 

@@ -29,6 +29,7 @@
 - Virtual environment: apps made for Android 13 or older that load code from a file no longer fail on Android 14 and later.
 - Virtual environment: a service runs once whatever it is asked to do, stops only when its last task is done, and ends when nothing uses it. Each kind of request used to start another copy of it, which left Google's sign-in screen waiting for ever.
 - Virtual environment: apps that ask about the phone's SIM cards, such as Google Play services while it registers the device, no longer crash when Android does not tell them.
+- Virtual environment: Google's servers now accept the virtual device, so signing in no longer fails with a network error. They were sent a made-up IMEI that no phone can have, and refused to register the device.
 - Corrected the name of the NFC transaction permission.
 
 ## 1.1.0
