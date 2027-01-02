@@ -33,6 +33,7 @@ import top.niunaijun.blackbox.fake.service.IDeviceIdentifiersPolicyProxy;
 import top.niunaijun.blackbox.fake.service.IDevicePolicyManagerProxy;
 import top.niunaijun.blackbox.fake.service.IDisplayManagerProxy;
 import top.niunaijun.blackbox.fake.service.IFingerprintManagerProxy;
+import top.niunaijun.blackbox.fake.service.IGameManagerProxy;
 import top.niunaijun.blackbox.fake.service.IGraphicsStatsProxy;
 import top.niunaijun.blackbox.fake.service.IJobServiceProxy;
 import top.niunaijun.blackbox.fake.service.ILauncherAppsProxy;
@@ -147,6 +148,9 @@ public class HookManager {
             addInjector(new ILocationManagerProxy());
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 addInjector(new ILocaleManagerProxy());
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                addInjector(new IGameManagerProxy());
             }
             addInjector(new IStorageManagerProxy());
             addInjector(new ILauncherAppsProxy());
