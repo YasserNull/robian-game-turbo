@@ -153,6 +153,13 @@
     <string name="game_fps_note">يحد إطارات اللعبة الأصلية.</string>
     <string name="section_graphics">الرسوميات</string>
     <string name="section_screen">الشاشة</string>
+    <string name="section_crosshair">علامة التصويب</string>
+    <string name="crosshair_show">إظهار علامة التصويب</string>
+    <string name="crosshair_note">رمز في وسط الشاشة فوق اللعبة، ولا يعترض لمساتك.</string>
+    <string name="crosshair_shape">الشكل</string>
+    <string name="crosshair_shape_number">%1$d من %2$d</string>
+    <string name="crosshair_color">اللون</string>
+    <string name="crosshair_size">الحجم</string>
     <string name="section_hud">عداد الأداء</string>
     <string name="section_hooks">الحقن</string>
     <string name="section_sessions">الجلسات</string>

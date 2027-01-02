@@ -66,6 +66,7 @@ import com.yassernull.robiangameturbo.ui.activities.main.sections.touchSettings
 import com.yassernull.robiangameturbo.ui.activities.patchGame.PatchGameActivity
 import com.yassernull.robiangameturbo.ui.activities.recordings.RecordingsActivity
 import com.yassernull.robiangameturbo.ui.activities.settings.askNotifications
+import com.yassernull.robiangameturbo.ui.components.crosshairSettings
 import com.yassernull.robiangameturbo.ui.components.filterProfilesSettings
 import com.yassernull.robiangameturbo.ui.components.ramSettings
 import com.yassernull.robiangameturbo.ui.components.rememberProfileVersion
@@ -445,6 +446,8 @@ internal fun mainContent(
                             },
                             onSettingChange = { key, value -> saveSetting(key, value) },
                         )
+
+                        GameSettingsSection.CROSSHAIR -> crosshairSettings(settingValues, enabled = activeApp != null) { key, value -> saveSetting(key, value) }
 
                         GameSettingsSection.HUD -> hudSettings(settingValues, enabled = activeApp != null) { key, value -> saveSetting(key, value) }
 

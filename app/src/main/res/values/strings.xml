@@ -175,6 +175,13 @@
     <string name="game_fps_note">Limits the game\'s original frames.</string>
     <string name="section_graphics">Graphics</string>
     <string name="section_screen">Screen</string>
+    <string name="section_crosshair">Crosshair</string>
+    <string name="crosshair_show">Show crosshair</string>
+    <string name="crosshair_note">A mark in the middle of the screen, over the game. It never takes your touches.</string>
+    <string name="crosshair_shape">Shape</string>
+    <string name="crosshair_shape_number">%1$d of %2$d</string>
+    <string name="crosshair_color">Color</string>
+    <string name="crosshair_size">Size</string>
     <string name="section_hud">HUD</string>
     <string name="section_hooks">Hooks</string>
     <string name="section_sessions">Sessions</string>

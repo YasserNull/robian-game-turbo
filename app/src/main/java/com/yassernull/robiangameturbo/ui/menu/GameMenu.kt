@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -94,6 +95,7 @@ import com.yassernull.robiangameturbo.ui.activities.main.sections.framesSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.graphicsSettings
 import com.yassernull.robiangameturbo.ui.activities.main.sections.touchSettings
 import com.yassernull.robiangameturbo.ui.components.FrameStats
+import com.yassernull.robiangameturbo.ui.components.crosshairSettings
 import com.yassernull.robiangameturbo.ui.components.filterProfilesSettings
 import com.yassernull.robiangameturbo.ui.components.ramSettings
 import com.yassernull.robiangameturbo.ui.components.shaderModsSettings
@@ -112,6 +114,7 @@ internal enum class MenuTab(val title: Int, val icon: ImageVector) {
     FILTERS(R.string.section_filters, Icons.Default.Palette),
     SHADERS(R.string.section_shaders, Icons.Default.Texture),
     SCREEN(R.string.section_screen, Icons.Default.StayCurrentLandscape),
+    CROSSHAIR(R.string.section_crosshair, Icons.Default.GpsFixed),
     HUD(R.string.section_hud, Icons.Default.Speed),
     TOUCH(R.string.section_touch, Icons.Default.TouchApp),
     INTERFACE(R.string.menu_interface, Icons.Default.Dashboard),
@@ -399,6 +402,7 @@ private fun ColumnScope.menuSection(tab: MenuTab, menu: MenuActions) {
         MenuTab.FILTERS -> filterProfilesSettings(menu.host.values, menu::save, menu::askText)
         MenuTab.SHADERS -> needsGameCode(menu.host.overGame) { shaderModsSettings(remember(menu.host) { MenuShaderHost(menu) }) }
         MenuTab.SCREEN -> screenSection(menu)
+        MenuTab.CROSSHAIR -> crosshairSettings(menu.host.values, onChange = menu::save)
         MenuTab.HUD -> hudSection(menu)
         // Over the game, touches go straight to the game, never through the app.
         MenuTab.TOUCH -> if (menu.host.overGame) {

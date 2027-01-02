@@ -31,6 +31,7 @@
 
 **Games and menu**
 
+- A crosshair in the middle of the screen, in its own section: 30 shapes, with a slider each for the shape, the color and the size.
 - Add a game to the virtual environment from an APK file, without installing it on the phone.
 - Choose the size of the in-game menu, and the size, transparency and picture of the floating icon. Patched games share these settings with the app.
 

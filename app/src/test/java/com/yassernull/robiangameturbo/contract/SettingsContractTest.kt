@@ -13,9 +13,9 @@ class SettingsContractTest {
     private val key = Regex("""\b(?:VIRTUAL|FILTER|SCREEN|GAME|GPU)_[A-Z0-9_]+\b""")
     private val quoted = Regex("\"(${key.pattern})\"")
 
-    // What only the app uses: the counter's looks, the saved filter profiles, and the recorder's blending, sound and saved file.
+    // What only the app uses: the counter's looks, the crosshair, the saved filter profiles, and the recorder's blending, sound and saved file.
     private val appOnly = Regex(
-        "VIRTUAL_OVERLAY_.*|VIRTUAL_MS_COUNTER|FILTER_PROFILES?|" +
+        "VIRTUAL_OVERLAY_.*|VIRTUAL_MS_COUNTER|VIRTUAL_CROSSHAIR.*|FILTER_PROFILES?|" +
             "VIRTUAL_RECORDER_(BLEND|OUTPUT_FPS|SHUTTER|OUTPUT_BITRATE|KEEP_ORIGINAL|AUDIO_TRACKS|GAME_VOLUME|MIC_VOLUME|" +
             "AUDIO_BITRATE|SAMPLE_RATE|CHANNELS|FOLDER|COUNTDOWN|ORIENTATION|SHOW_TOUCHES|STOP_SCREEN_OFF|LEAVE_GAME|MIC_NOISE|MIC_ECHO|FILE_NAME|CAMERA|CAMERA_CORNER|CAMERA_SIZE)",
     )

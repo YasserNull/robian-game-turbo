@@ -81,6 +81,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
     private val bubbleParams: WindowManager.LayoutParams
     private val panelParams: WindowManager.LayoutParams
     private val counter: CounterWindow
+    private val crosshair: CrosshairWindow
     private val handler = Handler(Looper.getMainLooper())
     private val profile = PendingConfig { configFile() }
     private val configWriter = Runnable { writePendingChanges() }
@@ -148,6 +149,8 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         }
         counter = CounterWindow(this, window, type, owner.windowToken, owner::windowShown)
+        // The virtual environment's games run as this app, and a patched one is in its own process.
+        crosshair = CrosshairWindow(this, window, type, owner.windowToken, otherApp = !owner.virtualMode && !owner.patched, shown = owner::windowShown)
         owner.game?.let { RecorderControl.shown(this, it, recorderHost()) }
     }
 
@@ -158,8 +161,11 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             if (!bubbleAttached) RecorderControl.gameBack(this, it)
         }
         showBubble()
+        syncCrosshair()
         syncCounters(now)
     }
+
+    private fun syncCrosshair() = savedValues().let { values -> crosshair.show(Crosshair.look(values).takeIf { Crosshair.isOn(values) }) }
 
     // The screen turned (a game can run in portrait): an open menu is resized to
     // fit and moved back on screen, and the icon keeps its place on the new size.
@@ -173,6 +179,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             updatePanelPosition()
         }
         applyIconPosition()
+        if (bubbleAttached) syncCrosshair()
     }
 
     private fun showBubble() {
@@ -659,6 +666,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         override fun save(changes: Map<String, String?>) {
             profile.change(changes)
             values = values applying changes
+            if (changes.keys.any { it.startsWith(Crosshair.KEY) }) syncCrosshair()
             handler.removeCallbacks(configWriter)
             handler.postDelayed(configWriter, CONFIG_DEBOUNCE_MS)
         }
@@ -737,6 +745,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         writePendingChanges()
         if (!owner.patched) inBackground { CpuTuning.restore(applicationContext) }
         counter.hide()
+        crosshair.hide()
         owner.game?.let { RecorderControl.gameLeft(this, it) }
         // A recording that goes on keeps the recorder's own icon over the other apps.
         recordingButtons.hide()
@@ -755,6 +764,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         if (!owner.patched) inBackground { CpuTuning.restore(applicationContext) }
         background.shutdown()
         counter.hide()
+        crosshair.hide()
         bubbleAnimator?.cancel()
         if (bubbleAttached) bubble?.let { runCatching { window.removeView(it) } }
         bubbleAttached = false
