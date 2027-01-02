@@ -17,6 +17,7 @@ Do not repeat these.
 - **Handlers that claim to recover from crashes**: they swallowed the error and hid what really happened.
 - **A whole log in one text view**: a 2 MB report froze the app.
 - **Another UID from `Binder.getCallingUid`**: Android compares it with the process's real one in every content provider, so a guest was refused its own provider's files. Since Android 12 that method may not call Java either.
+- **Another UID from `Os.getuid` or `Process.myUid`**: apps compare it with `Binder.getCallingUid`, which stays the real one. Firebase Messaging crashed the app on each message, and Android refused permissions the app has.
 - **Hook memory placed with `MAP_FIXED`**: it could replace the game's own executable code and crash it. Dobby now only takes a free address.
 
 ## Testing

@@ -43,6 +43,7 @@
 - Virtual environment: Google Play services no longer crash on phones with ultra-wideband (UWB) hardware.
 - Virtual environment: without a Google account, games can now reach the advertising ID, message tokens and Play Games of Google Play services; purchases and license checks still need an account.
 - Virtual environment: purchase, account and Play Games sign-in screens that a game opens through Google Play now give the game their answer, instead of counting as cancelled at once.
+- Virtual environment: apps that receive a Firebase message no longer crash with "Binding only allowed within app", and an app is no longer refused a permission it has, such as internet access, when it asks by its own user number.
 - Corrected the name of the NFC transaction permission.
 
 ## 1.1.0

@@ -1,19 +1,18 @@
 package top.niunaijun.blackbox.fake.service.libcore;
 
-import android.os.Process;
 
 import java.lang.reflect.Method;
 
 import black.libcore.io.BRLibcore;
-import top.niunaijun.blackbox.BlackBoxCore;
-import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.core.IOCore;
 import top.niunaijun.blackbox.fake.hook.ClassInvocationStub;
-import top.niunaijun.blackbox.fake.hook.MethodHook;
-import top.niunaijun.blackbox.fake.hook.ProxyMethod;
-import top.niunaijun.blackbox.utils.Reflector;
 
 
+/**
+ * Redirects the paths a guest gives to android.system.Os. Its UID stays the real one, the host's:
+ * Binder.getCallingUid() gives that one and cannot be changed, and apps compare the two. Firebase
+ * Messaging threw a SecurityException for each message when they differed.
+ */
 public class OsStub extends ClassInvocationStub {
     public static final String TAG = "OsStub";
     private Object mBase;
@@ -57,42 +56,5 @@ public class OsStub extends ClassInvocationStub {
             }
         }
         return super.invoke(proxy, method, args);
-    }
-
-    @ProxyMethod("getuid")
-    public static class getuid extends MethodHook {
-
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            int callUid = (int) method.invoke(who, args);
-            return getFakeUid(callUid);
-        }
-    }
-
-    @ProxyMethod("stat")
-    public static class stat extends MethodHook {
-
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            Object invoke = null;
-            try {
-                invoke = method.invoke(who, args);
-            } catch (Throwable e) {
-                throw e.getCause();
-            }
-            Reflector.with(invoke).field("st_uid").set(getFakeUid(-1));
-            return invoke;
-        }
-    }
-
-    private static int getFakeUid(int callUid) {
-        if (callUid > 0 && callUid <= Process.FIRST_APPLICATION_UID)
-            return callUid;
-
-        if (BActivityThread.isThreadInit() && BActivityThread.currentActivityThread().isInit()) {
-            return BActivityThread.getBAppId();
-        } else {
-            return BlackBoxCore.getHostUid();
-        }
     }
 }

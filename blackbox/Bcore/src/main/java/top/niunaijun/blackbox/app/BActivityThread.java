@@ -198,10 +198,6 @@ public class BActivityThread extends IBActivityThread.Stub {
         return getAppConfig() == null ? BUserHandle.AID_APP_START : getAppConfig().buid;
     }
 
-    public static int getBAppId() {
-        return BUserHandle.getAppId(getBUid());
-    }
-
     public static int getCallingBUid() {
         return getAppConfig() == null ? BlackBoxCore.getHostUid() : getAppConfig().callingBUid;
     }
