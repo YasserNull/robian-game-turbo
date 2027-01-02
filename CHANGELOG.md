@@ -24,6 +24,7 @@
 - Virtual environment: apps that note the use of a permission no longer crash on Android 12 and later.
 - Virtual environment: when Android refuses a request, the app now gets the refusal it can handle. It crashed on an answer of the wrong type, and a request that failed was made twice.
 - Virtual environment: apps are now told when there is no network, and no longer try to connect through one that does not exist.
+- Virtual environment: an app that opens a link or screen no app on the phone can open now gets Android's own error, which it can handle, instead of crashing.
 - Corrected the name of the NFC transaction permission.
 
 ## 1.1.0
