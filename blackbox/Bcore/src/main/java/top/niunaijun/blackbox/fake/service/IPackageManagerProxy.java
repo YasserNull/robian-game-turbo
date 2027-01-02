@@ -128,10 +128,8 @@ public class IPackageManagerProxy extends BinderInvocationStub {
 
     @ProxyMethod("getPackageInfo")
     public static class GetPackageInfo extends MethodHook {
-        // Fix 6 (API 37): PropertyInvalidatedCache.query() now calls Binder.getCallingUid()
-        // internally, and our getCallingUid hook calls getPackageInfo(), creating infinite
-        // recursion. This guard detects re-entry and falls through to the real IPackageManager
-        // (method.invoke) instead of re-entering our hook logic.
+        // A call from inside this hook goes to the real IPackageManager (method.invoke) instead of
+        // entering the hook again without end.
         private static final ThreadLocal<Boolean> sInHook = new ThreadLocal<>();
 
         @Override
