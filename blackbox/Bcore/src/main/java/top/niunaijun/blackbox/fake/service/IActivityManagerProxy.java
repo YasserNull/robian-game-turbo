@@ -292,18 +292,18 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                             
                             if (!servicePackage.equals(currentPackage)) {
                                 Slog.w(TAG, "StopService: Attempting to stop service from different package: " +
-                                        servicePackage + " (current: " + currentPackage + "), returning false");
-                                return false;
+                                        servicePackage + " (current: " + currentPackage + ")");
+                                return 0;
                             }
                         }
                 
                 return BlackBoxCore.getBActivityManager().stopService(intent, resolvedType, BActivityThread.getUserId());
             } catch (SecurityException e) {
-                Slog.w(TAG, "StopService: SecurityException caught, returning false", e);
-                return false;
+                Slog.w(TAG, "StopService: SecurityException caught", e);
+                return 0;
             } catch (Exception e) {
                 Slog.e(TAG, "StopService: Error stopping service", e);
-                return false;
+                return 0;
             }
         }
     }
@@ -329,8 +329,7 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                             }
                         }
                 
-                BlackBoxCore.getBActivityManager().stopServiceToken(componentName, token, BActivityThread.getUserId());
-                return true;
+                return BlackBoxCore.getBActivityManager().stopServiceToken(componentName, token, (int) args[2], BActivityThread.getUserId());
             } catch (SecurityException e) {
                 Slog.w(TAG, "StopServiceToken: SecurityException caught, returning true", e);
                 return true;

@@ -1,14 +1,15 @@
 package top.niunaijun.blackbox.app.dispatcher;
 
 import android.app.Service;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
 import android.os.Handler;
 import android.os.IBinder;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
@@ -26,7 +27,8 @@ public class AppServiceDispatcher {
 
     private static final AppServiceDispatcher sServiceDispatcher = new AppServiceDispatcher();
 
-    private Map<Intent.FilterComparison, ServiceRecord> mService = new HashMap<>();
+    /** One instance of each service, as on Android, whatever its intents. Changed on the main thread only. */
+    private final Map<ComponentName, ServiceRecord> mService = new ConcurrentHashMap<>();
 
     public static AppServiceDispatcher get() {
         return sServiceDispatcher;
@@ -44,11 +46,12 @@ public class AppServiceDispatcher {
 
 
 
-        Service service = getOrCreateService(serviceRecord);
-        if (service == null) {
+        ServiceRecord record = getOrCreateService(serviceRecord);
+        if (record == null) {
             GuestDiagnostics.event("SERVICE_ONBIND", serviceInfo.name + " | could not be created", null);
             return null;
         }
+        Service service = record.getService();
         intent.setExtrasClassLoader(service.getClassLoader());
 
         // The sign-in screen waits ten seconds for the device to check in, and the check-in
@@ -57,12 +60,10 @@ public class AppServiceDispatcher {
             GuestDiagnostics.recordThreadsLater("checkin", null, 6000);
         }
 
-        ServiceRecord record = findRecord(intent);
-        record.incrementAndGetBindCount(intent);
-        if (record.hasBinder(intent)) {
-            if (record.isRebind()) {
+        record.addConnection(intent);
+        if (record.getBinder(intent) != null) {
+            if (record.takeRebind(intent)) {
                 service.onRebind(intent);
-                record.setRebind(false);
             }
             GuestDiagnostics.event("SERVICE_ONBIND", serviceInfo.name + " | already bound", null);
             return record.getBinder(intent);
@@ -88,24 +89,21 @@ public class AppServiceDispatcher {
         }
 
 
-        Service service = getOrCreateService(stubRecord);
+        ServiceRecord record = getOrCreateService(stubRecord);
         String started = stubRecord.mServiceInfo.name;
         boolean google = String.valueOf(stubRecord.mServiceInfo.packageName).startsWith("com.google.")
                 || "com.android.vending".equals(stubRecord.mServiceInfo.packageName);
-        if (service == null) {
+        if (record == null) {
             if (google) GuestDiagnostics.event("SERVICE_ONSTART", started + " | could not be created", null);
             return START_NOT_STICKY;
         }
         if (google) {
             GuestDiagnostics.event("SERVICE_ONSTART", started + " | " + stubRecord.mServiceIntent, null);
         }
+        Service service = record.getService();
         stubRecord.mServiceIntent.setExtrasClassLoader(service.getClassLoader());
-        ServiceRecord record = findRecord(stubRecord.mServiceIntent);
-        record.setStartId(stubRecord.mStartId);
         try {
-            int i = service.onStartCommand(stubRecord.mServiceIntent, flags, stubRecord.mStartId);
-            BlackBoxCore.getBActivityManager().onStartCommand(proxyIntent, stubRecord.mUserId);
-            return i;
+            return service.onStartCommand(stubRecord.mServiceIntent, flags, stubRecord.mStartId);
         } catch (Throwable e) {
             if (google) GuestDiagnostics.event("SERVICE_ONSTART", started + " | threw", e);
             e.printStackTrace();
@@ -172,84 +170,72 @@ public class AppServiceDispatcher {
             return false;
         }
         Intent intent = stubRecord.mServiceIntent;
+        ComponentName component = componentOf(stubRecord.mServiceInfo);
+        ServiceRecord record = mService.get(component);
+        if (record == null || !record.removeConnection(intent)) {
+            return false;
+        }
 
         try {
-            UnbindRecord unbindRecord = BlackBoxCore.getBActivityManager().onServiceUnbind(proxyIntent, BlackBoxCore.getUserId());
-            if (unbindRecord == null)
-                return false;
-
-            Service service = getOrCreateService(stubRecord);
-            if (service == null)
-                return false;
-
-            stubRecord.mServiceIntent.setExtrasClassLoader(service.getClassLoader());
-
-            ServiceRecord record = findRecord(intent);
-
-            boolean destroy = unbindRecord.getStartId() == 0;
-            if (destroy || record.decreaseConnectionCount(intent)) {
-                boolean b = service.onUnbind(intent);
-                if (destroy) {
-                    service.onDestroy();
-                    BlackBoxCore.getBActivityManager().onServiceDestroy(proxyIntent, BlackBoxCore.getUserId());
-                    mService.remove(new Intent.FilterComparison(intent));
-                }
-                record.setRebind(true);
-
-            }
+            intent.setExtrasClassLoader(record.getService().getClassLoader());
+            record.setRebind(intent, record.getService().onUnbind(intent));
         } catch (Throwable e) {
             e.printStackTrace();
+        }
+        if (!record.isBound()) {
+            UnbindRecord unbindRecord = BlackBoxCore.getBActivityManager().onServiceUnbind(proxyIntent, BlackBoxCore.getUserId());
+            if (unbindRecord == null || unbindRecord.getStartId() == 0) {
+                destroy(component, record);
+            }
         }
         return false;
     }
 
     public IBinder peekService(Intent intent) {
-        ServiceRecord record = findRecord(intent);
-        if (record == null) {
-            return null;
+        for (ServiceRecord record : mService.values()) {
+            IBinder binder = record.getBinder(intent);
+            if (binder != null) return binder;
         }
-        return record.getBinder(intent);
+        return null;
     }
 
+    /** The virtual system no longer needs the service [intent] names. */
     public void stopService(Intent intent) {
-        if (intent == null)
-            return;
-        ServiceRecord record = findRecord(intent);
-        if (record == null)
-            return;
-        if (record.getService() != null) {
-            boolean destroy = record.getStartId() > 0;
-            try {
-                if (destroy) {
-                    mHandler.post(() -> record.getService().onDestroy());
-                    BlackBoxCore.getBActivityManager().onServiceDestroy(intent, BlackBoxCore.getUserId());
-                    mService.remove(new Intent.FilterComparison(intent));
-                }
-            } catch (Throwable e) {
-                e.printStackTrace();
+        mHandler.post(() -> {
+            ServiceRecord record = mService.get(intent.getComponent());
+            if (record != null && !record.isBound()) {
+                destroy(intent.getComponent(), record);
             }
+        });
+    }
+
+    private void destroy(ComponentName component, ServiceRecord record) {
+        mService.remove(component);
+        try {
+            record.getService().onDestroy();
+        } catch (Throwable e) {
+            e.printStackTrace();
         }
+        BlackBoxCore.getBActivityManager().onServiceDestroy(new Intent().setComponent(component), BlackBoxCore.getUserId());
     }
 
-    private ServiceRecord findRecord(Intent intent) {
-        return mService.get(new Intent.FilterComparison(intent));
+    private static ComponentName componentOf(ServiceInfo serviceInfo) {
+        return new ComponentName(serviceInfo.packageName, serviceInfo.name);
     }
 
-    private Service getOrCreateService(ProxyServiceRecord proxyServiceRecord) {
-        Intent intent = proxyServiceRecord.mServiceIntent;
+    private ServiceRecord getOrCreateService(ProxyServiceRecord proxyServiceRecord) {
         ServiceInfo serviceInfo = proxyServiceRecord.mServiceInfo;
-        IBinder token = proxyServiceRecord.mToken;
-
-        ServiceRecord record = findRecord(intent);
-        if (record != null && record.getService() != null) {
-            return record.getService();
+        ComponentName component = componentOf(serviceInfo);
+        ServiceRecord record = mService.get(component);
+        if (record != null) {
+            return record;
         }
-        Service service = BlackBoxCore.currentActivityThread().createService(serviceInfo, token);
+        Service service = BlackBoxCore.currentActivityThread().createService(serviceInfo, proxyServiceRecord.mToken);
         if (service == null)
             return null;
-        record = new ServiceRecord();
-        record.setService(service);
-        mService.put(new Intent.FilterComparison(intent), record);
-        return service;
+        // onCreate() can bind or start the service itself, but only through the main thread's queue.
+        record = new ServiceRecord(service);
+        mService.put(component, record);
+        return record;
     }
 }

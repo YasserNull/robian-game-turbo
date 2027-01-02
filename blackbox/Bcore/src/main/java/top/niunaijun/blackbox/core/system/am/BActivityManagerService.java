@@ -184,7 +184,9 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     @Override
     public RunningServiceInfo getRunningServices(String callerPackage, int userId) throws RemoteException {
         UserSpace userSpace = getOrCreateSpaceLocked(userId);
-        return userSpace.mActiveServices.getRunningServiceInfo(callerPackage, userId);
+        synchronized (userSpace.mActiveServices) {
+            return userSpace.mActiveServices.getRunningServiceInfo(callerPackage, userId);
+        }
     }
 
     @Override
@@ -268,26 +270,18 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     }
 
     @Override
-    public void onStartCommand(Intent intent, int userId) throws RemoteException {
-        UserSpace userSpace = getOrCreateSpaceLocked(userId);
-        synchronized (userSpace.mActiveServices) {
-            userSpace.mActiveServices.onStartCommand(intent, userId);
-        }
-    }
-
-    @Override
     public UnbindRecord onServiceUnbind(Intent proxyIntent, int userId) throws RemoteException {
         UserSpace userSpace = getOrCreateSpaceLocked(userId);
         synchronized (userSpace.mActiveServices) {
-            return userSpace.mActiveServices.onServiceUnbind(proxyIntent, userId);
+            return userSpace.mActiveServices.onServiceUnbind(proxyIntent);
         }
     }
 
     @Override
-    public void onServiceDestroy(Intent proxyIntent, int userId) throws RemoteException {
+    public void onServiceDestroy(Intent intent, int userId) throws RemoteException {
         UserSpace userSpace = getOrCreateSpaceLocked(userId);
         synchronized (userSpace.mActiveServices) {
-            userSpace.mActiveServices.onServiceDestroy(proxyIntent, userId);
+            userSpace.mActiveServices.onServiceDestroy(intent);
         }
     }
 
@@ -311,15 +305,15 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     public void unbindService(IBinder binder, int userId) throws RemoteException {
         UserSpace userSpace = getOrCreateSpaceLocked(userId);
         synchronized (userSpace.mActiveServices) {
-            userSpace.mActiveServices.unbindService(binder, userId);
+            userSpace.mActiveServices.unbindService(binder);
         }
     }
 
     @Override
-    public void stopServiceToken(ComponentName className, IBinder token, int userId) throws RemoteException {
+    public boolean stopServiceToken(ComponentName className, IBinder token, int startId, int userId) throws RemoteException {
         UserSpace userSpace = getOrCreateSpaceLocked(userId);
         synchronized (userSpace.mActiveServices) {
-            userSpace.mActiveServices.stopServiceToken(className, token, userId);
+            return userSpace.mActiveServices.stopServiceToken(token, startId);
         }
     }
 

@@ -243,26 +243,16 @@ public class BActivityManager extends BlackManager<IBActivityManagerService> {
         }
     }
 
-    public void stopServiceToken(ComponentName componentName, IBinder token, int userId) {
+    public boolean stopServiceToken(ComponentName componentName, IBinder token, int startId, int userId) {
         try {
             IBActivityManagerService service = getService();
             if (service != null) {
-                service.stopServiceToken(componentName, token, userId);
+                return service.stopServiceToken(componentName, token, startId, userId);
             }
         } catch (RemoteException e) {
             e.printStackTrace();
         }
-    }
-
-    public void onStartCommand(Intent proxyIntent, int userId) {
-        try {
-            IBActivityManagerService service = getService();
-            if (service != null) {
-                service.onStartCommand(proxyIntent, userId);
-            }
-        } catch (RemoteException e) {
-            e.printStackTrace();
-        }
+        return true;
     }
 
     public UnbindRecord onServiceUnbind(Intent proxyIntent, int userId) {
@@ -277,11 +267,11 @@ public class BActivityManager extends BlackManager<IBActivityManagerService> {
         return null;
     }
 
-    public void onServiceDestroy(Intent proxyIntent, int userId) {
+    public void onServiceDestroy(Intent intent, int userId) {
         try {
             IBActivityManagerService service = getService();
             if (service != null) {
-                service.onServiceDestroy(proxyIntent, userId);
+                service.onServiceDestroy(intent, userId);
             }
         } catch (RemoteException e) {
             e.printStackTrace();
