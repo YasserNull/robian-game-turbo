@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -61,6 +62,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.display.GameDisplay
 import com.yassernull.robiangameturbo.core.recorder.RecorderControl
+import com.yassernull.robiangameturbo.core.preferences.Preferences
 import com.yassernull.robiangameturbo.data.models.LaunchMode
 import com.yassernull.robiangameturbo.ui.activities.settings.recordLabel
 import com.yassernull.robiangameturbo.ui.components.CAN_BLUR
@@ -165,6 +167,7 @@ fun gameHome(
     LaunchedEffect(launching) {
         entrance.animateTo(if (launching != null) 1f else 0f, tween(650, easing = FastOutSlowInEasing))
     }
+    val context = LocalContext.current
     val taps = rememberTapRippleState()
     val homeScope = rememberCoroutineScope()
 
@@ -178,14 +181,16 @@ fun gameHome(
     }
     // A game added from an APK file is not on the phone: the root module cannot open it.
     fun canUseModule(game: String) = moduleRuns && games.firstOrNull { it.packageName == game }?.onPhone != false
+
+    // Android cannot open it as itself on the virtual screen either.
+    fun canUseScreen(game: String) = GameDisplay.available() && games.firstOrNull { it.packageName == game }?.onPhone != false
     var choosing by remember { mutableStateOf<String?>(null) }
     choosing?.let { game ->
         launchDialog(
             title = games.firstOrNull { it.packageName == game }?.label ?: game,
             moduleUsable = canUseModule(game),
             moduleIdle = moduleIdle,
-            // A game added from an APK file is not on the phone: Android cannot open it either.
-            overGameAvailable = remember(game) { GameDisplay.available() } && games.firstOrNull { it.packageName == game }?.onPhone != false,
+            overGameAvailable = remember(game) { canUseScreen(game) },
             autoStart = remember(game) { autoStart(game) },
             onAutoStart = { onAutoStart(game, it) },
             onOpen = { mode ->
@@ -273,7 +278,7 @@ fun gameHome(
                     gameCarousel(
                         games, tile, activePackage, starting, error, { entering }, { scroll = it }, { carouselArea = it }, onActiveChange,
                         // With the root module the installed game opens; without it, the virtual environment.
-                        onPlay = { game -> startAnimated(game) { onPlay(game, if (canUseModule(game)) LaunchMode.ROOT else LaunchMode.VIRTUAL) } },
+                        onPlay = { game -> startAnimated(game) { onPlay(game, LaunchMode.forPlay(Preferences.getPlayMode(context), canUseModule(game), canUseScreen(game))) } },
                         onChoosePlay = { choosing = it },
                         onGameSettings, onExit,
                     )

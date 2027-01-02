@@ -26,11 +26,12 @@
 
 **Frame generation without changing the game**
 
-- Hold Play on a game and choose "Open with frame generation over the game". The game stays on your screen, runs unchanged and gets your touches directly, and the generated frames are shown over it. It needs Shizuku and Android 14 or later.
+- Hold Play on a game and choose "Virtual screen". The game stays on your screen, runs unchanged and gets your touches directly, and the generated frames are shown over it. It needs Shizuku and Android 14 or later.
 - The floating menu and counter work there too. Settings that need code inside the game are greyed out.
 
 **Games and menu**
 
+- Choose what Play does in the app's settings: Auto, the root module, the virtual environment or the virtual screen. Auto takes the root module if it runs, then the virtual screen if Shizuku runs, then the virtual environment.
 - A crosshair in the middle of the screen, in its own section: 30 shapes, with a slider each for the shape, the color and the size.
 - Add a game to the virtual environment from an APK file, without installing it on the phone.
 - Choose the size of the in-game menu, and the size, transparency and picture of the floating icon. Patched games share these settings with the app.

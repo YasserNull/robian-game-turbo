@@ -64,7 +64,8 @@ Only needed to apply the settings to the normal, installed game instead of the v
 
 1. Download the module's zip from the [Releases page](https://github.com/YasserNull/robian-game-turbo/releases), and install it on your root manager.
 2. Open *Robian Game Turbo* and allow root.
-3. Press **Play** to start the game with its settings and the in-game menu. Long press it to open the game in the virtual environment instead, or to turn on **Auto start**, which does the same wherever the game is opened from.
+3. Make sure Zygisk is on (KernelSU and APatch need a Zygisk module of their own, turned on), and restart the phone.
+4. Press **Play** to start the game with its settings and the in-game menu. What Play does can be changed in the app's settings. Long press it to open the game in another way, or to turn on **Auto start**, which does the same wherever the game is opened from.
 
 ## Build & Test
 

@@ -86,6 +86,13 @@
     <string name="copy_diagnostics">Copy diagnostics</string>
     <string name="share_files">Share files</string>
     <string name="virtual_session_log">Session log</string>
+    <string name="settings_games">Opening games</string>
+    <string name="settings_play_mode">What Play does</string>
+    <string name="play_mode_auto">Auto</string>
+    <string name="play_mode_root">Zygisk (root module)</string>
+    <string name="play_mode_virtual">Virtual environment</string>
+    <string name="play_mode_auto_note">Auto: the root module if it runs, then the virtual screen if Shizuku runs, then the virtual environment</string>
+    <string name="play_mode_note">%1$s. Auto is used for a game it cannot open.</string>
     <string name="settings_shizuku_title">Shizuku access</string>
     <string name="settings_shizuku_toggle">Use Shizuku</string>
     <string name="settings_shizuku_repath">Repath</string>
@@ -265,9 +272,9 @@
     <string name="launch_virtual">Open in virtual environment</string>
     <string name="launch_root">Open game (Root)</string>
     <string name="launch_root_idle">The module is installed, but Zygisk is not running it. Turn on Zygisk in your root manager (KernelSU and APatch need a Zygisk module, turned on), update our module if it is older than the app, then restart the phone.</string>
-    <string name="launch_over_game">Open with frame generation over the game</string>
-    <string name="launch_over_game_note">The game stays on your screen and gets your touches directly.</string>
-    <string name="launch_over_game_unavailable">Frame generation over the game needs Shizuku running with the app allowed, and Android 14 or later.</string>
+    <string name="launch_over_game">Virtual screen</string>
+    <string name="launch_over_game_note">The game stays on your screen, with frame generation over it, and gets your touches directly.</string>
+    <string name="launch_over_game_unavailable">The virtual screen needs Shizuku running with the app allowed, and Android 14 or later.</string>
     <string name="launch_auto_start">Auto start (Root)</string>
     <string name="launch_auto_start_note">Applies the settings and shows the menu wherever the game is opened from.</string>
     <string name="more_options">More options</string>

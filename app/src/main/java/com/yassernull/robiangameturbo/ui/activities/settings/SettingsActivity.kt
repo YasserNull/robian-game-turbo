@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -33,8 +34,10 @@ import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.core.managers.LocaleManager
 import com.yassernull.robiangameturbo.core.managers.ShizukuFileProxy
 import com.yassernull.robiangameturbo.core.preferences.Preferences
+import com.yassernull.robiangameturbo.data.models.LaunchMode
 import com.yassernull.robiangameturbo.ui.components.DISABLED_ALPHA
 import com.yassernull.robiangameturbo.ui.components.appScreen
+import com.yassernull.robiangameturbo.ui.dialogs.choicePickerDialog
 import com.yassernull.robiangameturbo.ui.dialogs.contributorsDialog
 import com.yassernull.robiangameturbo.ui.dialogs.languageName
 import com.yassernull.robiangameturbo.ui.dialogs.languagePickerDialog
@@ -42,6 +45,15 @@ import com.yassernull.robiangameturbo.ui.dialogs.themeLabel
 import com.yassernull.robiangameturbo.ui.dialogs.themePickerDialog
 import com.yassernull.robiangameturbo.ui.theme.ThemeSetting
 import com.yassernull.robiangameturbo.ui.theme.robianGameTurboTheme
+
+private val PLAY_MODES = listOf(LaunchMode.AUTO, LaunchMode.ROOT.id, LaunchMode.VIRTUAL.id, LaunchMode.OVERLAY.id)
+
+private fun playModeLabel(mode: String): Int = when (mode) {
+    LaunchMode.ROOT.id -> R.string.play_mode_root
+    LaunchMode.VIRTUAL.id -> R.string.play_mode_virtual
+    LaunchMode.OVERLAY.id -> R.string.launch_over_game
+    else -> R.string.play_mode_auto
+}
 
 class SettingsActivity : ComponentActivity() {
     private var currentLanguage = "en"
@@ -57,6 +69,8 @@ class SettingsActivity : ComponentActivity() {
                 var language by remember { mutableStateOf(Preferences.getLanguage(this)) }
                 var showLanguagePicker by remember { mutableStateOf(false) }
                 var showThemePicker by remember { mutableStateOf(false) }
+                var playMode by remember { mutableStateOf(Preferences.getPlayMode(this)) }
+                var showPlayModePicker by remember { mutableStateOf(false) }
                 var showContributors by remember { mutableStateOf(false) }
                 val themeMode = ThemeSetting.mode(this)
                 var shizukuEnabled by remember { mutableStateOf(ShizukuFileProxy.isEnabled(this)) }
@@ -75,6 +89,15 @@ class SettingsActivity : ComponentActivity() {
                         leadingContent = { Icon(Icons.Default.Language, null) },
                         modifier = Modifier.clickable { showLanguagePicker = true },
                     )
+                    Spacer(Modifier.height(20.dp))
+                    Text(stringResource(R.string.settings_games), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_play_mode)) },
+                        supportingContent = { Text(if (playMode == LaunchMode.AUTO) stringResource(R.string.play_mode_auto_note) else stringResource(R.string.play_mode_note, stringResource(playModeLabel(playMode)))) },
+                        leadingContent = { Icon(Icons.Default.PlayArrow, null) },
+                        modifier = Modifier.clickable { showPlayModePicker = true },
+                    )
+                    Spacer(Modifier.height(20.dp))
                     Text(stringResource(R.string.settings_shizuku_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.settings_shizuku_toggle)) },
@@ -118,6 +141,19 @@ class SettingsActivity : ComponentActivity() {
                         showLanguagePicker = false
                         recreate()
                     }, onDismiss = { showLanguagePicker = false })
+                }
+                if (showPlayModePicker) {
+                    choicePickerDialog(
+                        title = stringResource(R.string.settings_play_mode),
+                        options = PLAY_MODES.map { it to stringResource(playModeLabel(it)) },
+                        selected = playMode,
+                        onSelected = { selected ->
+                            playMode = selected
+                            Preferences.savePlayMode(this, selected)
+                            showPlayModePicker = false
+                        },
+                        onDismiss = { showPlayModePicker = false },
+                    )
                 }
                 if (showContributors) contributorsDialog(onDismiss = { showContributors = false })
                 if (showThemePicker) {

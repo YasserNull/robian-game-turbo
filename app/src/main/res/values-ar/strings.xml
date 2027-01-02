@@ -81,6 +81,13 @@
     <string name="copy_diagnostics">نسخ التشخيص</string>
     <string name="share_files">مشاركة الملفات</string>
     <string name="virtual_session_log">سجل الجلسة</string>
+    <string name="settings_games">تشغيل الألعاب</string>
+    <string name="settings_play_mode">الوضع الافتراضي لزر اللعب</string>
+    <string name="play_mode_auto">تلقائي</string>
+    <string name="play_mode_root">Zygisk (وحدة الروت)</string>
+    <string name="play_mode_virtual">البيئة الافتراضية</string>
+    <string name="play_mode_auto_note">تلقائي: وحدة الروت إن كانت تعمل، ثم الشاشة الافتراضية إن كان Shizuku يعمل، ثم البيئة الافتراضية</string>
+    <string name="play_mode_note">%1$s. ويُستخدم الوضع التلقائي للعبة لا يمكن تشغيلها به.</string>
     <string name="settings_shizuku_title">صلاحية Shizuku</string>
     <string name="settings_shizuku_toggle">استخدام Shizuku</string>
     <string name="settings_shizuku_repath">إعادة توجيه المسارات</string>
@@ -265,9 +272,9 @@
     <string name="launch_virtual">فتح في البيئة الافتراضية</string>
     <string name="launch_root">فتح اللعبة (Root)</string>
     <string name="launch_root_idle">الوحدة مثبتة، لكن Zygisk لا يشغّلها. فعّل Zygisk في مدير الروت (يحتاج KernelSU وAPatch إلى وحدة Zygisk مفعّلة)، وحدّث وحدتنا إن كانت أقدم من التطبيق، ثم أعد تشغيل الهاتف.</string>
-    <string name="launch_over_game">فتح مع توليد الإطارات فوق اللعبة</string>
-    <string name="launch_over_game_note">تبقى اللعبة على شاشتك وتصلها لمساتك مباشرة.</string>
-    <string name="launch_over_game_unavailable">يحتاج توليد الإطارات فوق اللعبة إلى تشغيل Shizuku والسماح للتطبيق باستخدامه، وإلى Android 14 أو أحدث.</string>
+    <string name="launch_over_game">الشاشة الافتراضية</string>
+    <string name="launch_over_game_note">تبقى اللعبة على شاشتك مع توليد الإطارات فوقها، وتصلها لمساتك مباشرة.</string>
+    <string name="launch_over_game_unavailable">تحتاج الشاشة الافتراضية إلى تشغيل Shizuku والسماح للتطبيق باستخدامه، وإلى Android 14 أو أحدث.</string>
     <string name="launch_auto_start">تشغيل تلقائي (Root)</string>
     <string name="launch_auto_start_note">يطبق الإعدادات ويظهر القائمة من أي مكان تُفتح منه اللعبة.</string>
     <string name="more_options">خيارات أخرى</string>
