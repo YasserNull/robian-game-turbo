@@ -13,9 +13,9 @@ MODULE_ID = "robian-game-turbo"
 MODULE_NAME = "Robian Game Turbo"
 MODULE_AUTHOR = "YasserNull"
 MODULE_DESCRIPTION = "A module for Robian Game Turbo"
-VER_NAME = "1.1.0"
+VER_NAME = "2.0.0"
 # One more with every release, as the app's versionCode.
-VER_CODE = 2
+VER_CODE = 3
 
 def initialize(args):
     global ANDROID_HOME, ANDROID_NDK_HOME, PLATFORM, CMAKE_TOOLCHAIN_FILE, ROOT_DIR, \
