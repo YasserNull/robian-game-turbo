@@ -341,6 +341,7 @@ public class ComponentResolver {
                 return null;
             }
             ServiceInfo si = PackageManagerCompat.generateServiceInfo(service, mFlags, ps.readUserState(userId), userId);
+            if (si == null) return null; // not installed for this user
 
             final ResolveInfo res = new ResolveInfo();
             res.serviceInfo = si;
@@ -436,6 +437,7 @@ public class ComponentResolver {
             }
             ActivityInfo ai =
                     PackageManagerCompat.generateActivityInfo(activity, mFlags, ps.readUserState(userId), userId);
+            if (ai == null) return null; // not installed for this user
 
             final ResolveInfo res = new ResolveInfo();
             res.activityInfo = ai;

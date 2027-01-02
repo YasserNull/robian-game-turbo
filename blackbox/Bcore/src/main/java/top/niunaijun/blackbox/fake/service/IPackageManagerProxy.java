@@ -4,6 +4,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.ComponentInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
@@ -24,6 +25,7 @@ import black.android.app.BRActivityThread;
 import black.android.app.BRContextImpl;
 import black.android.app.ContextImpl;
 import black.android.content.pm.BRPackageManager;
+import black.android.content.pm.BRParceledListSlice;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.core.env.AppSystemEnv;
@@ -103,6 +105,68 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                 return resolveInfo;
             }
             return method.invoke(who, args);
+        }
+    }
+
+    /**
+     * What answers an intent: the virtual user's apps, then the phone's for the rest. The phone alone
+     * does not know the former: an app found no one for a Play Store link, and the Play Store, asking
+     * for a service of its own to learn whether the phone is unlocked, took the silence for a no and
+     * would not read what it had saved.
+     */
+    private abstract static class QueryIntent extends MethodHook {
+        abstract List<ResolveInfo> queryVirtual(Intent intent, String resolvedType, int flags, int userId);
+
+        abstract ComponentInfo component(ResolveInfo info);
+
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Intent intent = (Intent) args[0];
+            int flags = MethodParameterUtils.toInt(args[2]);
+            boolean all = intent.getComponent() != null || (flags & PackageManager.MATCH_DISABLED_COMPONENTS) != 0;
+            List<ResolveInfo> found = new ArrayList<>();
+            Set<String> virtual = new HashSet<>();
+            for (ResolveInfo info : queryVirtual(intent, (String) args[1], flags, BActivityThread.getUserId())) {
+                ComponentInfo component = component(info);
+                virtual.add(component.packageName);
+                if (all || component.enabled) found.add(info);
+            }
+            Object phone = method.invoke(who, args);
+            boolean slice = ParceledListSliceCompat.isReturnParceledListSlice(method);
+            List<?> others = slice && phone != null ? BRParceledListSlice.get(phone).getList() : (List<?>) phone;
+            if (others != null) {
+                for (Object other : others) {
+                    // An app that is in both is the virtual user's.
+                    if (!virtual.contains(component((ResolveInfo) other).packageName)) found.add((ResolveInfo) other);
+                }
+            }
+            return slice ? ParceledListSliceCompat.create(found) : found;
+        }
+    }
+
+    @ProxyMethod("queryIntentActivities")
+    public static class QueryIntentActivities extends QueryIntent {
+        @Override
+        List<ResolveInfo> queryVirtual(Intent intent, String resolvedType, int flags, int userId) {
+            return BlackBoxCore.getBPackageManager().queryIntentActivities(intent, flags, resolvedType, userId);
+        }
+
+        @Override
+        ComponentInfo component(ResolveInfo info) {
+            return info.activityInfo;
+        }
+    }
+
+    @ProxyMethod("queryIntentServices")
+    public static class QueryIntentServices extends QueryIntent {
+        @Override
+        List<ResolveInfo> queryVirtual(Intent intent, String resolvedType, int flags, int userId) {
+            return BlackBoxCore.getBPackageManager().queryIntentServices(intent, flags, userId);
+        }
+
+        @Override
+        ComponentInfo component(ResolveInfo info) {
+            return info.serviceInfo;
         }
     }
 

@@ -190,6 +190,13 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
     private ResolveInfo chooseBestActivity(Intent intent, String resolvedType,
                                            int flags, List<ResolveInfo> query) {
         if (query != null) {
+            // One that its app keeps switched off is no choice beside others: the Play Store has two for
+            // its links, one of them off, and with two equal ones none was chosen.
+            List<ResolveInfo> enabled = new ArrayList<>();
+            for (ResolveInfo info : query) {
+                if (info.activityInfo.enabled) enabled.add(info);
+            }
+            if (!enabled.isEmpty()) query = enabled;
             final int N = query.size();
             if (N == 1) {
                 return query.get(0);
@@ -458,8 +465,8 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 }
                 return result;
             }
+            return mComponentResolver.queryActivities(intent, resolvedType, flags, userId);
         }
-        return Collections.emptyList();
     }
 
     @Override
