@@ -37,6 +37,7 @@ Hook/DexFileHook.cpp \
 Hook/FileSystemHook.cpp \
 Utils/VirtualEngineJni.cpp \
 Utils/FrameGenTestScene.cpp \
+Utils/DisplayGameHost.cpp \
 Utils/SandboxPaths.cpp \
 Utils/VirtualCrashCapture.cpp \
 FsProxy/FsProxyClient.cpp \

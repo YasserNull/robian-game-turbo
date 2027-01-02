@@ -88,10 +88,13 @@ internal fun screenSection(menu: MenuActions) {
         resolutionReduced = resolutionReduced(values["SCREEN_RESOLUTION"].orEmpty(), screen.nativeWidth, screen.nativeHeight),
     ) { menu.save(Upscaler.KEY, it) }
     screenFpsSlider(storedValue = values["SCREEN_FPS"].orEmpty()) { menu.save("SCREEN_FPS", it) }
-    dpiSlider(
-        storedValue = values["SCREEN_DPI"].orEmpty(),
-        onCustomClick = { menu.askText(dpi, values["SCREEN_DPI"].custom()) { menu.save("SCREEN_DPI", it.ifBlank { "Default" }) } },
-    ) { menu.save("SCREEN_DPI", it) }
+    // On a separate screen the density follows the resolution, so the game's interface keeps its size.
+    needsGameCode(menu.host.displayMode, menu.host.overGame) {
+        dpiSlider(
+            storedValue = values["SCREEN_DPI"].orEmpty(),
+            onCustomClick = { menu.askText(dpi, values["SCREEN_DPI"].custom()) { menu.save("SCREEN_DPI", it.ifBlank { "Default" }) } },
+        ) { menu.save("SCREEN_DPI", it) }
+    }
 }
 
 /** What shows over the game, like the frame counter. */

@@ -47,7 +47,8 @@ void setHardwareMotion(bool on);
 // Force generation: every real frame gets the full multiplier (within the
 // generated cap) even when generation slows the game, whatever the display's
 // rate: the load guard and Game first's steps are skipped, and KeepUp draws all
-// frames from the start and fewer only while the presenter is far behind.
+// frames from the start and keeps them, even when game frames are lost for
+// them. Past the display's rate they are seen only with frame blending on.
 // Takes in fewer game frames where that makes room for more generated ones.
 // Off by default; applies live.
 void setForceGeneration(bool on);
@@ -102,8 +103,12 @@ void setOutputScale(const std::shared_ptr<Session>& session, const OutputScale& 
 // Creates a redirect for |window| at the given buffer size. Returns nullptr
 // when the device lacks the required APIs (Android 8.0+, GLES 3 and
 // EGL_ANDROID_get_native_client_buffer) or the presenter could not start; the
-// caller then renders to |window| as usual.
-std::shared_ptr<Session> createSession(ANativeWindow* window, int width, int height, const OutputScale& scale = {});
+// caller then renders to |window| as usual. |readerImages| 0 keeps the
+// reader's default (2), enough for a game that renders into it itself; a
+// producer that must always find a free buffer, as SurfaceFlinger composing a
+// virtual display, asks for more (up to 6).
+std::shared_ptr<Session> createSession(ANativeWindow* window, int width, int height, const OutputScale& scale = {},
+                                       int readerImages = 0);
 
 // The window the game must render into instead of the real one.
 ANativeWindow* sessionWindow(const std::shared_ptr<Session>& session);
@@ -111,6 +116,10 @@ ANativeWindow* sessionWindow(const std::shared_ptr<Session>& session);
 // Called on the game thread right after a frame was queued to sessionWindow().
 // Counts it; never blocks.
 void sourceQueued(const std::shared_ptr<Session>& session);
+// For a source with no hook in the game (a separate screen the app owns): each frame counts when it
+// reaches the reader, in place of sourceQueued, and |onArrival| (may be null) is called for it on
+// the reader's thread. Its waits stay unknown.
+void countArrivals(const std::shared_ptr<Session>& session, void (*onArrival)());
 // Wall time the game's last acquire and present calls took (diagnostics).
 void sourceWaits(const std::shared_ptr<Session>& session, int64_t acquireNs, int64_t presentNs);
 

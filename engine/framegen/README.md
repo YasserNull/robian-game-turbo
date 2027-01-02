@@ -126,6 +126,11 @@ These open-source frame generators were compared for use on Android:
      so the display got the first two or three and the last. In the pacing
      test a 15 fps game gets a new picture on 25% of the refreshes from
      bursts and on all of them this way.
+   - A window with too few buffers for three frames ahead holds the presenter
+     in its swap until the display frees one, and the frames after it come
+     late. Once more than two timed swaps a second wait over half a refresh,
+     frames go two refreshes ahead at most for the rest of the session (the
+     log says `Frames queued 2 refreshes ahead at most`).
    - The rate is the one the display really runs at (`DisplayRate`, read from
      `EGL_COMPOSITE_INTERVAL_ANDROID`), up to the one asked for. Android may
      run a 120 Hz display at 60. On a real layer of an Adreno 750 phone, 120
@@ -144,11 +149,17 @@ These open-source frame generators were compared for use on Android:
      longer pairs had also raised the delay, from 124 to 136 ms. What stays of
      the delay is mostly the game's own GPU time (`game frames drawn ... ms
      after their present` in the `playout` log line).
+   - The `path ms` log line splits the time of each real frame shown, from
+     its queue time (the image's timestamp) to when it was taken from the
+     reader, to its present, to the display (`EGL_DISPLAY_PRESENT_TIME`). On a
+     separate screen the queue time is the system's, once it has composed the
+     screen, not the game's.
    - By the log, Android shows these frames in order, one a refresh, so with
      a frame for every refresh a late one pushes all after it back for good
      (GTA at x9 and x16: 38 frames a second on their refresh, 81 one later,
      none lost). Every pair's first frame then looked late too, and the start
-     rose to its maximum. `Backlog` leaves one in-between frame out so the
+     rose to its maximum: as many refreshes as frames are queued ahead, and
+     three quarters of one (31 ms at 120 Hz, 46 at 60). `Backlog` leaves one in-between frame out so the
      queue catches up, less often when it falls back again. In the pacing test
      a 25 to 35 fps game goes from 99% late frames or more to under 10%, with 7
      to 15 ms less delay, for a few repeated pictures a minute. A GPU too slow
@@ -485,8 +496,11 @@ in-game panel), saved as `VIRTUAL_FRAMEGEN_FORCE` and applied live
 Game first (its measuring pauses and its steps down) are skipped, so the game
 can slow down for the frames of the display's refreshes; extra frames still go
 when they slow it by more than 20%. `KeepUp` never goes below a frame for every
-refresh, except in a game faster than the display: once the presenter falls
-behind it, its own frames are shown and none are generated. Above about 1.7
+refresh. Where the game alone fills the display, as on a separate screen,
+where the game gives at most one frame a refresh, and the generated cap is
+above the display's rate or off, it keeps one extra frame a refresh however far
+the presenter falls behind, so frame blending still has a frame to merge;
+without such a cap its own frames are shown and none are generated. Above about 1.7
 times the display's rate (`RealOnly`) that holds from the start, with one frame
 a refresh: drawing every one took the GPU from the game (black hole scene: 1000
 fps instead of 1800). With a cap above the display's rate, or

@@ -1,6 +1,7 @@
 // Where the floating icon and the menu go on a screen
 package com.yassernull.robiangameturbo.services.overlay
 
+import android.content.Context
 import android.os.Build
 import android.os.IBinder
 import android.util.DisplayMetrics
@@ -67,5 +68,25 @@ internal fun WindowManager.LayoutParams.reachEveryEdge() {
         fitInsetsTypes = 0
     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+    }
+}
+
+/**
+ * Where the closed icon is left, as shares of the screen, so it keeps its place when the screen turns:
+ * at first by the top left corner. The game's icon and the recorder's share it.
+ */
+internal object IconHome {
+    private const val PREFS = "virtual_overlay"
+    private const val X = "icon_x"
+    private const val Y = "icon_y"
+    private const val FIRST_Y = .1f
+
+    fun read(context: Context, places: IconPlaces): Pair<Int, Int> {
+        val prefs = context.getSharedPreferences(PREFS, 0)
+        return places.xAt(prefs.getFloat(X, 0f)) to places.yAt(prefs.getFloat(Y, FIRST_Y))
+    }
+
+    fun save(context: Context, places: IconPlaces, x: Int, y: Int) {
+        context.getSharedPreferences(PREFS, 0).edit().putFloat(X, places.shareX(x)).putFloat(Y, places.shareY(y)).apply()
     }
 }

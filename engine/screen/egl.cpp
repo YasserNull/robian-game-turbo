@@ -416,7 +416,7 @@ int32_t changedGeometry(ANativeWindow* window, int32_t width, int32_t height, in
     for (const auto& entry : vkWindows)
         if (resize(entry.second, result)) return result;
     result = geometry(window, width, height, format);
-    if (framegen::used()) {
+    if (presenterWanted()) {
         // Set between two redirected surfaces: the next redirect starts at it.
         if (result == 0) rememberGameSize(window, width, height);
         // Set through another handle of the window the game renders to: with
@@ -459,7 +459,7 @@ EGLSurface created(EGLDisplay display, EGLConfig config, ANativeWindow* window, 
     tracked->redirectFormat = visual;
     // Frame generation must be on when the surface is created, or have been on
     // before; the level and on/off then apply live.
-    if (framegen::used()) tracked->startFrameGen();
+    if (presenterWanted()) tracked->startFrameGen();
     tracked->apply();
     EGLSurface surface = EGL_NO_SURFACE;
     if (tracked->frameGen) {

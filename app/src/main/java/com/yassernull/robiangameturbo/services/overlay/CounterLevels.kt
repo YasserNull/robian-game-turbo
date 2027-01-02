@@ -27,6 +27,7 @@ internal object CounterLevels {
         OverlayItem.DEVICE_TEMPERATURE -> stats.deviceTemperature?.let { lowerIsBetter(it.toDouble(), good = 40.0, bad = 45.0) }
         OverlayItem.RAM -> stats.totalMemory.takeIf { it > 0 }?.let { lowerIsBetter(stats.usedMemory * 100.0 / it, good = 70.0, bad = 85.0) }
         OverlayItem.PING -> stats.ping?.let { lowerIsBetter(it.toDouble(), good = 60.0, bad = 120.0) }
+        OverlayItem.RECORDING -> null
     }
 
     private fun higherIsBetter(value: Int, fair: Int, good: Int): CounterLevel? = when {

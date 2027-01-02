@@ -2,6 +2,9 @@
     <string name="app_name">Robian Game Turbo</string>
     <string name="add_apps">Add apps</string>
     <string name="search_apps">Search apps</string>
+    <string name="select_apk">Select APK</string>
+    <string name="remove_games_title">Remove from virtual mode?</string>
+    <string name="remove_games_text">These games and their data will be deleted from virtual mode. The games installed on the phone stay.\n\n%1$s</string>
     <string name="menu_settings">Settings</string>
     <string name="virtual_app_error">Could not start this app: %1$s</string>
     <string name="virtual_permission_title">Virtual app permissions</string>
@@ -17,6 +20,7 @@
     <string name="action_back">Back</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_remove">Remove</string>
     <string name="action_close">Close</string>
     <string name="action_ok">OK</string>
     <string name="action_reset">Reset</string>
@@ -249,6 +253,11 @@
     <string name="home_cannot_launch">This game can\'t be opened</string>
     <string name="launch_virtual">Open in virtual environment</string>
     <string name="launch_root">Open game (Root)</string>
+    <string name="launch_display">Open on a separate screen (Shizuku)</string>
+    <string name="launch_over_game">Open with frame generation over the game</string>
+    <string name="launch_over_game_note">The game stays on your screen and gets your touches directly.</string>
+    <string name="launch_over_game_unavailable">Frame generation over the game needs Shizuku running with the app allowed, and Android 14 or later.</string>
+    <string name="launch_display_note">A separate screen needs Shizuku running with the app allowed, and Android 14 or later.</string>
     <string name="launch_auto_start">Auto start (Root)</string>
     <string name="launch_auto_start_note">Applies the settings and shows the menu wherever the game is opened from.</string>
     <string name="more_options">More options</string>
@@ -268,6 +277,12 @@
     <string name="frame_test_cpu">CPU load</string>
     <string name="frame_test_cpu_value" formatted="false">%d%%</string>
     <string name="frame_test_benchmark">Benchmark test</string>
+    <string name="frame_test_virtual_screen">Virtual screen</string>
+    <string name="frame_test_virtual_screen_stop">Stop virtual screen</string>
+    <string name="frame_test_virtual_screen_note">Runs this scene on a virtual screen, whose picture comes back here through frame generation with these settings, as a game on the separate screen does. Leave the app while it runs and frame generation goes on over the whole phone, with these settings and the floating menu, until you come back or press Stop in its notification.</string>
+    <string name="frame_test_whole_phone_needs_shizuku">To go on over the whole phone, Shizuku has to be running with the app allowed</string>
+    <string name="frame_test_whole_phone_needs_overlay">To go on over the whole phone, allow display over other apps</string>
+    <string name="frame_test_virtual_screen_failed">The virtual screen could not start</string>
     <string name="frame_test_benchmark_running" formatted="false">Benchmark %1$d / %2$d</string>
     <string name="frame_test_benchmark_results">Benchmark results</string>
     <string name="frame_test_benchmark_best">Best overall</string>
@@ -366,6 +381,9 @@
     <string name="virtual_error_no_launch">The game has no screen to start.</string>
     <string name="virtual_error_launch_missing">The start screen is missing from the virtual install.</string>
     <string name="virtual_error_start">The game could not start (code %1$d).</string>
+    <string name="virtual_error_apk_missing">This game came from an APK file and is no longer in the virtual environment. Add it again with Select APK.</string>
+    <string name="apk_error_invalid">This file is not an APK that can be read.</string>
+    <string name="apk_error_install">The APK could not be added: %1$s</string>
     <string name="unit_percent" translatable="false">%1$d%%</string>
     <string name="unit_degrees" translatable="false">%1$d°</string>
     <string name="unit_dp" translatable="false">%1$d dp</string>
@@ -391,4 +409,188 @@
     <string name="resolution_custom_size">Custom · %1$d×%2$d</string>
     <string name="resolution_percent_size" translatable="false">%1$d%% · %2$d×%3$d</string>
     <string name="unit_ms_short" translatable="false">ms</string>
+    <string name="section_recorder">Recorder</string>
+    <string name="recorder_title">Screen recorder</string>
+    <string name="recorder_capture">Capture</string>
+    <string name="recorder_capture_fps">Capture frame rate</string>
+    <string name="recorder_capture_fps_note">Max keeps every frame that is shown or generated.</string>
+    <string name="recorder_resolution">Resolution</string>
+    <string name="recorder_resolution_custom" formatted="false">Short side in pixels, or a share such as 70%</string>
+    <string name="recorder_codec">Codec</string>
+    <string name="recorder_bitrate">Bitrate (Mbps)</string>
+    <string name="recorder_bitrate_mode">Bitrate mode</string>
+    <string name="recorder_encoder_limit">Your encoder takes up to %1$d frames a second at %2$d×%3$d. Faster frames are blended while recording, to that rate.</string>
+    <string name="recorder_encoder_unknown">Your encoder does not say how many frames a second it takes.</string>
+    <string name="recorder_blending">Frame blending</string>
+    <string name="recorder_blend">Blend after recording</string>
+    <string name="recorder_blend_note">Merges the recorded frames down to the output rate, so the motion of the frames above it stays in the video. Off saves them at the rate they were recorded.</string>
+    <string name="recorder_output_fps">Output frame rate</string>
+    <string name="recorder_shutter">Shutter</string>
+    <string name="recorder_shutter_note" formatted="false">100% merges every frame of a period evenly; less favors the newest frames, for less trailing.</string>
+    <string name="recorder_output_bitrate">Output bitrate (Mbps)</string>
+    <string name="recorder_keep_original">Keep the original file</string>
+    <string name="recorder_keep_original_note">The file with every recorded frame, next to the blended one. It is large.</string>
+    <string name="recorder_sound">Sound</string>
+    <string name="recorder_audio">Source</string>
+    <string name="recorder_audio_tracks">Two sources</string>
+    <string name="recorder_game_volume">Game volume</string>
+    <string name="recorder_mic_volume">Microphone volume</string>
+    <string name="recorder_audio_bitrate">Audio bitrate (kbps)</string>
+    <string name="recorder_sample_rate">Sample rate</string>
+    <string name="recorder_channels">Channels</string>
+    <string name="recorder_saving">Saving</string>
+    <string name="recorder_folder">Folder</string>
+    <string name="recorder_folder_choose">Choose a folder</string>
+    <string name="recorder_folder_reset">Use the default</string>
+    <string name="recorder_limit_minutes">Stop after (minutes)</string>
+    <string name="recorder_limit_mb">Stop at a size of (MB)</string>
+    <string name="recorder_controls">Controls</string>
+    <string name="recorder_countdown">Countdown</string>
+    <string name="recorder_seconds">%1$d s</string>
+    <string name="option_all">All frames</string>
+    <string name="option_auto">Auto</string>
+    <string name="option_game">Game\'s</string>
+    <string name="option_none">None</string>
+    <string name="option_internal">Internal</string>
+    <string name="option_mic">Microphone</string>
+    <string name="option_both">Both</string>
+    <string name="option_mute">Mute</string>
+    <string name="option_mix">One track</string>
+    <string name="option_separate">Two tracks</string>
+    <string name="option_stereo">Stereo</string>
+    <string name="option_mono">Mono</string>
+    <string name="recorder_folder_default" translatable="false">Movies/Robian Game Turbo</string>
+    <string name="option_hevc" translatable="false">HEVC</string>
+    <string name="option_avc" translatable="false">H.264</string>
+    <string name="option_av1" translatable="false">AV1</string>
+    <string name="option_vbr" translatable="false">VBR</string>
+    <string name="option_cbr" translatable="false">CBR</string>
+    <string name="option_44100" translatable="false">44.1 kHz</string>
+    <string name="option_48000" translatable="false">48 kHz</string>
+    <string name="recorder_start">Start recording</string>
+    <string name="recorder_stop">Stop recording · %1$s</string>
+    <string name="recorder_starting">Starting in %1$d</string>
+    <string name="recorder_original_name">%1$s original</string>
+    <string name="recorder_notification_channel">Recordings</string>
+    <string name="recorder_notification_recording">Recording</string>
+    <string name="recorder_notification_saving">Saving the recording</string>
+    <string name="recorder_notification_saved">Recording saved</string>
+    <string name="recorder_notification_failed">The recording could not be saved</string>
+    <string name="recorder_counter_time" translatable="false">● %1$s</string>
+    <string name="recorder_quality">Quality</string>
+    <string name="recorder_quality_note">The bitrate follows the size and the frame rate. Custom sets it yourself.</string>
+    <string name="recorder_keyframe">Key frame every</string>
+    <string name="recorder_pause">Pause</string>
+    <string name="recorder_resume">Resume</string>
+    <string name="recorder_mute_mic">Mute mic</string>
+    <string name="recorder_unmute_mic">Unmute mic</string>
+    <string name="recorder_mute_game">Mute game</string>
+    <string name="recorder_unmute_game">Unmute game</string>
+    <string name="recorder_stop_paused">Stop recording · paused at %1$s</string>
+    <string name="recorder_counter_paused" translatable="false">❚❚ %1$s</string>
+    <string name="recorder_notification_paused">Recording paused</string>
+    <string name="recorder_notification_saving_note">It keeps going if you close the app.</string>
+    <string name="recorder_stop_short">Stop</string>
+    <string name="recorder_orientation">Orientation</string>
+    <string name="recorder_orientation_note">Turns the saved video to stand the way you pick. Auto keeps it as recorded.</string>
+    <string name="option_landscape">Landscape</string>
+    <string name="option_portrait">Portrait</string>
+    <string name="recorder_show_touches">Show touches</string>
+    <string name="recorder_show_touches_note">Dots show where you touch, on the screen and in the video, while it records. Needs root; your phone\'s own setting comes back after it.</string>
+    <string name="recorder_leave_game">When you leave the game</string>
+    <string name="recorder_leave_game_note">Keep recording, pause until you come back, or stop. The floating icon stays over other apps while it records.</string>
+    <string name="recorder_stop_screen_off">Stop when the screen goes off</string>
+    <string name="option_continue">Keep going</string>
+    <string name="option_pause">Pause</string>
+    <string name="option_stop">Stop</string>
+    <string name="recorder_mic_noise">Reduce background noise</string>
+    <string name="recorder_mic_echo">Cancel echo</string>
+    <string name="recorder_mic_echo_note">Keeps the game\'s sound from the speaker out of the microphone. Your phone\'s own processing; some phones have none.</string>
+    <string name="recorder_file_name">File name</string>
+    <string name="recorder_file_name_custom" formatted="false">Your words, with {game}, {date} and {time}</string>
+    <string name="option_name_game_first">Game, date and time</string>
+    <string name="option_name_date_first">Date, time and game</string>
+    <string name="option_name_date_only">Date and time</string>
+    <string name="recorder_camera_heading">Front camera</string>
+    <string name="recorder_camera">Your camera in the video</string>
+    <string name="recorder_camera_note">The front camera\'s picture in a corner of the saved video. It is added after the recording, so it takes a little longer to save.</string>
+    <string name="recorder_camera_corner">Corner</string>
+    <string name="recorder_camera_size">Size</string>
+    <string name="option_top_left">Top left</string>
+    <string name="option_top_right">Top right</string>
+    <string name="option_bottom_left">Bottom left</string>
+    <string name="option_bottom_right">Bottom right</string>
+    <string name="recorder_waiting">Waiting for Android to allow it</string>
+    <string name="recorder_screen_label">Screen recording</string>
+    <string name="recorder_notification_starting">Recording starts in a moment</string>
+    <string name="recorder_tile_recording">Recording</string>
+    <string name="recorder_how_note">The whole phone is recorded, the floating menu, the status bar and other apps too, at the screen\'s own rate. In a game of the virtual environment or the module, the game itself keeps every frame it shows or generates, above the screen\'s rate too, and after the recording it is put into the phone\'s picture. In a patched game only the screen is recorded. Android asks before each recording.</string>
+    <string name="overlay_recording">Recording time</string>
+    <string name="menu_icon_and_menu">Icon and menu</string>
+    <string name="menu_size">Menu size</string>
+    <string name="menu_size_note">Makes everything in the menu bigger or smaller.</string>
+    <string name="menu_icon_size">Icon size</string>
+    <string name="menu_icon_size_note">The floating icon, in games and while recording.</string>
+    <string name="menu_icon_transparency">Icon transparency</string>
+    <string name="menu_icon_transparency_note">While the icon is left alone. It is fully shown when touched.</string>
+    <string name="menu_icon_picture">Icon picture</string>
+    <string name="menu_icon_picture_note">A picture from your files, cut to a circle.</string>
+    <string name="menu_icon_choose">Choose a picture</string>
+    <string name="menu_icon_default">Default icon</string>
+    <string name="menu_icon_unreadable">The picture could not be read</string>
+    <string name="display_title">Separate screen</string>
+    <string name="display_error_shizuku">Shizuku is not running or does not allow the app</string>
+    <string name="display_error_android">The separate screen needs Android 14 or later</string>
+    <string name="display_error_screen">Android did not make the separate screen</string>
+    <string name="display_error_frames">Frame generation could not start for the separate screen</string>
+    <string name="over_game_title">Over the game</string>
+    <string name="over_game_error_frames">Frame generation could not start over the game</string>
+    <string name="over_game_running">Frame generation is shown over the game</string>
+    <string name="over_game_whole_phone_running">Frame generation is shown over the whole phone</string>
+    <string name="over_game_stop">Stop</string>
+    <string name="over_game_needs_game_code">No effect over the game: the game runs untouched, and this needs code inside it.</string>
+    <string name="over_game_fps_note">Over the game, the game draws on your screen at the rate it chooses: set its frame rate in the game\'s own settings.</string>
+    <string name="over_game_touch_note">Over the game, your touches go straight to the game, so the app cannot change them.</string>
+    <string name="over_game_needs_overlay">Allow display over other apps, then open the game again</string>
+    <string name="over_game_error_layer">Shizuku could not show frames over the game</string>
+    <string name="over_game_error_copy">Shizuku could not copy the screen for frame generation</string>
+    <string name="display_needs_game_code">No effect on a separate screen: the game runs untouched there, and this needs code inside it.</string>
+    <string name="display_game_fps_note">On a separate screen this is the screen\'s own rate, set when the game opens: rounded up to a divisor of the phone\'s rate, and only for games that wait for the screen.</string>
+    <string name="recordings_title">Recordings</string>
+    <string name="recordings_empty">No recordings yet. Recordings you make are kept here.</string>
+    <string name="recordings_selected">%1$d selected</string>
+    <string name="recordings_select_all">Select all</string>
+    <string name="recordings_more">More</string>
+    <string name="recordings_details">Details</string>
+    <string name="recordings_rename">Rename</string>
+    <string name="recordings_delete">Delete</string>
+    <string name="recordings_play">Play</string>
+    <string name="recordings_pause">Pause</string>
+    <string name="recordings_name">Name</string>
+    <string name="recordings_saving">Saving · %1$d%%</string>
+    <string name="recordings_waiting">Waiting to be saved</string>
+    <string name="recordings_failed">Could not be saved</string>
+    <string name="recordings_remove_failed">Remove</string>
+    <string name="recordings_delete_one">Delete \"%1$s\"?</string>
+    <string name="recordings_delete_many">Delete %1$d recordings?</string>
+    <string name="recordings_delete_note">They are removed from your phone, not only from this list.</string>
+    <string name="recordings_delete_failed">Some recordings could not be deleted.</string>
+    <string name="recordings_rename_failed">The recording could not be renamed.</string>
+    <string name="recordings_size">Size</string>
+    <string name="recordings_duration">Length</string>
+    <string name="recordings_resolution">Resolution</string>
+    <string name="recordings_frame_rate">Frame rate</string>
+    <string name="recordings_bitrate">Bitrate</string>
+    <string name="recordings_format">Format</string>
+    <string name="recordings_date">Recorded</string>
+    <string name="recordings_processing">Time to save</string>
+    <string name="recordings_location">Folder</string>
+    <string name="recordings_unknown">Not known</string>
+    <string name="recordings_fps_value">%1$.1f fps</string>
+    <string name="recordings_mbps_value">%1$.1f Mbps</string>
+    <string name="recordings_resolution_value" translatable="false">%1$d×%2$d</string>
+    <string name="recordings_line" translatable="false">%1$s · %2$s · %3$s</string>
+    <string name="recordings_stop_saving">Stop</string>
+    <string name="recordings_save_again">Try again</string>
+    <string name="recordings_stopped">Saving stopped</string>
 </resources>

@@ -3,17 +3,22 @@
 package com.yassernull.robiangameturbo.services.overlay
 
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.app.Dialog
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ResultReceiver
 import android.os.SystemClock
+import android.text.format.DateUtils
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.MotionEvent
@@ -39,6 +44,9 @@ import com.yassernull.robiangameturbo.core.managers.RootLaunch
 import com.yassernull.robiangameturbo.core.managers.readGpuName
 import com.yassernull.robiangameturbo.core.preferences.readCpuInfo
 import com.yassernull.robiangameturbo.core.preferences.writeCpuModelConfig
+import com.yassernull.robiangameturbo.core.recorder.RecorderControl
+import com.yassernull.robiangameturbo.core.recorder.RecorderHost
+import com.yassernull.robiangameturbo.ui.activities.iconPicker.IconPickerActivity
 import com.yassernull.robiangameturbo.ui.components.FrameStats
 import com.yassernull.robiangameturbo.ui.components.floatingCounterText
 import com.yassernull.robiangameturbo.ui.menu.CHART_SAMPLES
@@ -82,6 +90,21 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
     private var statsReadAt = 0L
     private val menu by lazy { Menu() }
 
+    // While a recording runs: a tap shows its buttons, two quick taps open the menu (in the game).
+    // For all games: the menu's look and size, the icon's size and transparency. Before init, which reads it.
+    private val menuStyle by lazy { MenuStyle(applicationContext, owner.app).also { it.changed = ::styleChanged } }
+
+    // The recording the icon controls.
+    private val recording: RecordingLink = owner.recording ?: LocalRecording(this)
+    private val recordingButtons by lazy {
+        RecordingButtons(this, recording, window, owner.windowType, owner.windowToken, iconSize = ::iconSize, onIconTap = { recordingTap() }, onHidden = { recordingButtonsGone() })
+    }
+    private val singleTap = Runnable { showRecordingButtons() }
+    private var tapWaiting = false
+
+    // The icon moved in from an edge so that the buttons fit: they come once it is there, and it goes back after.
+    private var showButtonsLater: Runnable? = null
+
     // The graph's readings, one a second.
     private var frameRates = emptyList<Int>()
     private var graphSampledAt = 0L
@@ -91,8 +114,8 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         val type = owner.windowType
         // FLAG_LAYOUT_NO_LIMITS lets the icon sit partly outside the screen.
         bubbleParams = WindowManager.LayoutParams(
-            dp(BUBBLE_SIZE_DP),
-            dp(BUBBLE_SIZE_DP),
+            iconSize(),
+            iconSize(),
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
@@ -101,7 +124,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             reachEveryEdge()
         }
         bubble = ImageView(this).apply {
-            setImageDrawable(getDrawable(R.mipmap.ic_launcher))
+            setImageDrawable(iconDrawable())
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -111,7 +134,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             clipToOutline = true
             elevation = dp(6).toFloat()
             setOnTouchListener(DragListener())
-            alpha = CLOSED_ALPHA
+            alpha = closedAlpha()
         }
         panelParams = WindowManager.LayoutParams(dp(312), WindowManager.LayoutParams.WRAP_CONTENT, type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -122,11 +145,16 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             // A game may turn this off for its own windows; the menu cannot be drawn without it.
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         }
-        counter = CounterWindow(this, window, type, owner.windowToken)
+        counter = CounterWindow(this, window, type, owner.windowToken, owner::windowShown)
+        owner.game?.let { RecorderControl.shown(this, it, recorderHost()) }
     }
 
     /** The game is still shown: its icon and its counters follow. */
     fun refresh(now: Long) {
+        owner.game?.let {
+            RecorderControl.shown(this, it, recorderHost())
+            if (!bubbleAttached) RecorderControl.gameBack(this, it)
+        }
         showBubble()
         syncCounters(now)
     }
@@ -149,7 +177,12 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         val view = bubble ?: return
         if (bubbleAttached) return
         runCatching { window.addView(view, bubbleParams) }
-            .onSuccess { bubbleAttached = true }
+            .onSuccess {
+                bubbleAttached = true
+                owner.windowShown(view)
+                // The recorder's own icon makes way: one icon on screen.
+                recording.iconShown(true)
+            }
             .onFailure {
                 android.util.Log.e(TAG, "Could not show the in-game floating icon", it)
                 owner.failed()
@@ -163,18 +196,23 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         val frameGeneration = values["VIRTUAL_FRAMEGEN_X2"].toBoolean()
         val items = OverlayItems.shown(values).filter { it != OverlayItem.GENERATED || frameGeneration }
         val menuOpen = panel != null
-        if (menuOpen || items.any { !it.fromEngine }) readStats(now, withPing = menuOpen || OverlayItem.PING in items)
+        if (menuOpen || items.any { !it.fromEngine && it != OverlayItem.RECORDING }) readStats(now, withPing = menuOpen || OverlayItem.PING in items)
         val graph = OverlayItems.graph(values)
         if (menuOpen || graph || items.any { it.fromEngine }) menu.frames = readFrameReports(configFile())
         if (graph && now - graphSampledAt >= GRAPH_INTERVAL_MS) {
             graphSampledAt = now
             frameRates = (frameRates + menu.frames.native).takeLast(CounterGraph.SAMPLES)
         }
-        if (items.isEmpty() && !graph) {
+        // The recording's time, where it is one of the counters, while one runs.
+        val timer = recording.state()?.takeIf { OverlayItem.RECORDING in items }?.let {
+            getString(if (it.paused) R.string.recorder_counter_paused else R.string.recorder_counter_time, DateUtils.formatElapsedTime(it.elapsedMs / 1000))
+        }
+        if (items.none { it != OverlayItem.RECORDING } && !graph && timer == null) {
             counter.hide()
             return
         }
-        counter.show(floatingCounterText(this, items, menu.frames, menu.stats, OverlayItems.colored(values)), OverlayItems.cornerDp(values), OverlayItems.blur(values), frameRates.takeIf { graph })
+        val text = floatingCounterText(this, items, menu.frames, menu.stats, OverlayItems.colored(values), timer)
+        counter.show(text, OverlayItems.cornerDp(values), OverlayItems.blur(values), frameRates.takeIf { graph })
     }
 
     private fun readStats(now: Long, withPing: Boolean) {
@@ -234,7 +272,9 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (moved) saveIconHome()
-                    if (!moved && event.action == MotionEvent.ACTION_UP) {
+                    if (!moved && event.action == MotionEvent.ACTION_UP && recordingThisGame() && panel == null) {
+                        recordingTap()
+                    } else if (!moved && event.action == MotionEvent.ACTION_UP) {
                         togglePanel()
                     } else if (panel == null) {
                         cancelPicture()
@@ -247,6 +287,63 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             }
             return true
         }
+    }
+
+    // A recording of the app's runs: in its process, or told to a patched game's.
+    private fun recordingThisGame(): Boolean = recording.state() != null
+
+    // The first tap waits a moment for a second one: two open the menu, where the game is shown.
+    private fun recordingTap() {
+        if (tapWaiting) {
+            tapWaiting = false
+            handler.removeCallbacks(singleTap)
+            recordingButtons.hide()
+            togglePanel()
+            return
+        }
+        tapWaiting = true
+        handler.postDelayed(singleTap, DOUBLE_TAP_MS)
+    }
+
+    private fun showRecordingButtons() {
+        tapWaiting = false
+        cancelPicture()
+        showButtonsLater?.let(handler::removeCallbacks)
+        showButtonsLater = null
+        if (recordingButtons.shown) {
+            recordingButtons.hide()
+            return
+        }
+        val screen = window.wholeScreen(owner.windowToken)
+        val size = iconSize()
+        val (homeX, homeY) = iconHome()
+        // Where the buttons fit, worked out first: an icon at an edge moves in, then they come out.
+        val (centerX, centerY) = recordingButtons.place(homeX + size / 2, homeY + size / 2, screen.width, screen.height)
+        fadeIcon(1f, animate = true)
+        moveIconTo(centerX - size / 2, centerY - size / 2)
+        if (centerX == homeX + size / 2 && centerY == homeY + size / 2) {
+            recordingButtons.show(centerX, centerY, screen.width, screen.height)
+            return
+        }
+        val later = Runnable {
+            showButtonsLater = null
+            recordingButtons.show(centerX, centerY, screen.width, screen.height)
+        }
+        showButtonsLater = later
+        handler.postDelayed(later, BUBBLE_SNAP_MS)
+    }
+
+    // The buttons are put away: the icon goes back to where it was left, unless the menu opened.
+    private fun recordingButtonsGone() {
+        if (panel == null) returnIcon()
+    }
+
+    private fun removeBubble() {
+        bubbleAnimator?.cancel()
+        putIconHome()
+        if (bubbleAttached) bubble?.let { runCatching { window.removeView(it) } }
+        bubbleAttached = false
+        recording.iconShown(false)
     }
 
     private fun dismissPanel() {
@@ -265,19 +362,11 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         panelLifecycleOwner = null
     }
 
-    private fun places() = window.wholeScreen(owner.windowToken).let { IconPlaces(it.width, it.height, dp(BUBBLE_SIZE_DP), dp(EDGE_GAP_DP)) }
+    private fun places() = window.wholeScreen(owner.windowToken).let { IconPlaces(it.width, it.height, iconSize(), dp(EDGE_GAP_DP)) }
 
-    private fun saveIconHome() {
-        val places = places()
-        getSharedPreferences("virtual_overlay", 0).edit()
-            .putFloat(ICON_X, places.shareX(bubbleParams.x)).putFloat(ICON_Y, places.shareY(bubbleParams.y)).apply()
-    }
+    private fun saveIconHome() = IconHome.save(this, places(), bubbleParams.x, bubbleParams.y)
 
-    private fun iconHome(): Pair<Int, Int> {
-        val prefs = getSharedPreferences("virtual_overlay", 0)
-        val places = places()
-        return places.xAt(prefs.getFloat(ICON_X, 0f)) to places.yAt(prefs.getFloat(ICON_Y, FIRST_ICON_Y))
-    }
+    private fun iconHome(): Pair<Int, Int> = IconHome.read(this, places())
 
     private fun putIconHome() {
         val (x, y) = iconHome()
@@ -300,7 +389,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
     private fun returnIcon() {
         val (x, y) = iconHome()
         moveIconTo(x, y)
-        fadeIcon(CLOSED_ALPHA, animate = true)
+        fadeIcon(closedAlpha(), animate = true)
     }
 
     private fun moveIconTo(x: Int, y: Int) {
@@ -346,10 +435,10 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         }
     }
 
-    // A square, as large as fits the screen, up to the menu's own size.
+    // A square, as large as fits the screen, up to the menu's own size as the settings scale it.
     private fun sizePanelParams() {
         val screen = window.wholeScreen(owner.windowToken)
-        val side = minOf(dp(PANEL_SIZE_DP), screen.width - dp(16), screen.height - dp(24)).coerceAtLeast(dp(180))
+        val side = minOf(dp(PANEL_SIZE_DP) * menuStyle.menuSize / 100, screen.width - dp(16), screen.height - dp(24)).coerceAtLeast(dp(180))
         panelParams.width = side
         panelParams.height = side
     }
@@ -366,7 +455,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         // Never 0, and not one an earlier run of the menu used a moment ago.
         val number = (SystemClock.uptimeMillis().toInt() and Int.MAX_VALUE) or 1
         pictureWait.asked(number)
-        pictureRequest = GamePictureRequest(settings, number) { reply ->
+        pictureRequest = GamePictureRequest(this, settings, number) { reply ->
             handler.post { pictureWait.arrived(reply.number, reply.takeIf { it.picture != null }) }
         }.also { it.send() }
     }
@@ -379,7 +468,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
 
     private fun cancelPicture() {
         // A tap that will no longer open the menu: the icon fades again.
-        if (pictureWait.opening) fadeIcon(CLOSED_ALPHA, animate = false)
+        if (pictureWait.opening) fadeIcon(closedAlpha(), animate = false)
         pictureWait.cancel()
         closePictureRequest()
     }
@@ -470,6 +559,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         panel = dialog
         moveIconForMenu()
         runCatching { dialog.show() }
+            .onSuccess { owner.windowShown(panelWindow.decorView) }
             .onFailure {
                 releasePanel(dialog)
                 android.util.Log.e(TAG, "Could not show the in-game floating panel", it)
@@ -486,7 +576,34 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         if (written.any { it in CpuTuning.KEYS }) tuneCpu()
     }
 
-    private val menuStyle by lazy { MenuStyle(applicationContext) }
+
+    private fun iconSize() = dp(menuStyle.iconSize)
+
+    // The picture chosen in the menu's settings, or the app's own icon.
+    private fun iconDrawable() = menuStyle.iconPicture?.let { BitmapDrawable(resources, it) } ?: getDrawable(R.mipmap.ic_launcher)
+
+    // How much of the icon shows while it is left alone.
+    private fun closedAlpha() = 1f - menuStyle.iconTransparency / 100f
+
+    // A size changed in the menu's settings: the icon and the open menu's window follow at once.
+    private fun styleChanged() {
+        bubbleAnimator?.cancel()
+        bubble?.setImageDrawable(iconDrawable())
+        bubbleParams.width = iconSize()
+        bubbleParams.height = iconSize()
+        val panelWindow = panel?.window
+        if (panelWindow == null) {
+            putIconHome()
+            applyIconPosition()
+            fadeIcon(closedAlpha(), animate = true)
+            return
+        }
+        sizePanelParams()
+        positionPanelParams()
+        applyPanelPosition(panelWindow)
+        putIconForMenu()
+        applyIconPosition()
+    }
 
     /** What the menu shows and changes. */
     private inner class Menu : GameMenuHost {
@@ -507,6 +624,8 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
             private set
         override val virtualMode: Boolean get() = owner.virtualMode
         override val patched: Boolean get() = owner.patched
+        override val displayMode: Boolean get() = owner.displayMode
+        override val overGame: Boolean get() = owner.overGame
         override val gameFiles: GameFiles? get() = runCatching { owner.gameFiles() }.getOrNull()
 
         fun open() {
@@ -569,9 +688,31 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         }
 
         override fun close() = dismissPanel()
+
+        // In a patched game, the app keeps the picture: only where it is installed.
+        override val canPickIcon: Boolean by lazy { owner.app?.let { app -> runCatching { packageManager.getPackageInfo(app, 0) }.isSuccess } ?: !owner.patched }
+
+        // Android's file picker is an activity: the menu goes so that it shows.
+        override fun pickIcon() {
+            dismissPanel()
+            val done = object : ResultReceiver(handler) {
+                override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                    if (resultCode == Activity.RESULT_OK) menuStyle.iconPicked()
+                }
+            }
+            runCatching { startActivity(IconPickerActivity.intent(owner.app ?: packageName, done)) }
+                .onFailure { android.util.Log.w(TAG, "The file picker could not be opened", it) }
+        }
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private fun recorderHost(): RecorderHost = when {
+        owner.patched -> RecorderHost.PATCHED
+        // A separate screen's engine runs in the app, as the virtual environment's games do.
+        owner.virtualMode || owner.displayMode -> RecorderHost.VIRTUAL
+        else -> RecorderHost.MODULE
+    }
 
     /**
      * The game went behind another app but still runs: the icon, the menu and the
@@ -584,16 +725,20 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         writePendingChanges()
         if (!owner.patched) inBackground { CpuTuning.restore(applicationContext) }
         counter.hide()
-        bubbleAnimator?.cancel()
-        putIconHome()
-        if (bubbleAttached) bubble?.let { runCatching { window.removeView(it) } }
-        bubbleAttached = false
+        owner.game?.let { RecorderControl.gameLeft(this, it) }
+        // A recording that goes on keeps the recorder's own icon over the other apps.
+        recordingButtons.hide()
+        removeBubble()
     }
 
     fun close() {
         cancelPicture()
         panel?.let { dismissPanel() }
         writePendingChanges()
+        owner.game?.let { RecorderControl.gone(this, it) }
+        handler.removeCallbacks(singleTap)
+        showButtonsLater?.let(handler::removeCallbacks)
+        recordingButtons.hide(animate = false, notify = false)
         // Last in the queue, after any settings still being applied.
         if (!owner.patched) inBackground { CpuTuning.restore(applicationContext) }
         background.shutdown()
@@ -601,6 +746,7 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         bubbleAnimator?.cancel()
         if (bubbleAttached) bubble?.let { runCatching { window.removeView(it) } }
         bubbleAttached = false
+        recording.iconShown(false)
     }
 
     private companion object {
@@ -612,15 +758,10 @@ internal class FloatingControls(context: Context, private val owner: FloatingCon
         const val PICTURE_BLUR_RADIUS = 4
         const val STATS_INTERVAL_MS = 1_000L
         const val GRAPH_INTERVAL_MS = 1_000L
-        const val BUBBLE_SIZE_DP = 48
         const val EDGE_GAP_DP = 8
         const val BUBBLE_SNAP_MS = 220L
-        const val CLOSED_ALPHA = .9f
+        const val DOUBLE_TAP_MS = 280L
 
-        // Where the icon is left while the menu is closed, as shares of the screen; at first by the top left corner.
-        const val ICON_X = "icon_x"
-        const val ICON_Y = "icon_y"
-        const val FIRST_ICON_Y = .1f
         const val CONFIG_DEBOUNCE_MS = 100L
 
         // The engine publishes its figures while this is on, with or without a counter.

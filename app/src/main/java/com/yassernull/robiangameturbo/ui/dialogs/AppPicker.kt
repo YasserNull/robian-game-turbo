@@ -4,6 +4,7 @@ package com.yassernull.robiangameturbo.ui.dialogs
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.drawable.Drawable
+import android.util.Log
 import android.util.LruCache
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -17,11 +18,11 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -69,43 +71,64 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import com.yassernull.robiangameturbo.R
+import com.yassernull.robiangameturbo.core.virtual.VirtualApps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal data class InstalledApp(val packageName: String, val label: String, val icon: Drawable, val system: Boolean)
+/** [onPhone] is false for an app only in the virtual environment, added from an APK file. */
+internal data class InstalledApp(val packageName: String, val label: String, val icon: Drawable, val system: Boolean, val onPhone: Boolean = true)
 
 // The last list loaded, kept while the process lives, so a screen built again
 // (after a language change, say) shows the games at once.
 @Volatile private var lastApps: List<InstalledApp>? = null
 
 /**
- * The installed apps: the last list at once where there is one, then a fresh
- * one loaded off the main thread. Null until the first list is loaded. Reading
- * every app and its icon takes long enough to freeze the screen on the main thread.
+ * The installed apps, and those only in the virtual environment: the last list at
+ * once where there is one, then a fresh one loaded off the main thread, again each
+ * time [version] changes. Null until the first list is loaded. Reading every app and
+ * its icon takes long enough to freeze the screen on the main thread.
  */
 @Composable
-internal fun rememberInstalledApps(): List<InstalledApp>? {
+internal fun rememberInstalledApps(version: Int = 0): List<InstalledApp>? {
     val context = LocalContext.current.applicationContext
-    val apps by produceState(lastApps) {
+    val apps by produceState(lastApps, version) {
         value = withContext(Dispatchers.IO) { loadApps(context) }.also { lastApps = it }
     }
     return apps
 }
 
 private fun loadApps(context: Context): List<InstalledApp> {
+    val packageManager = context.packageManager
     @Suppress("DEPRECATION")
-    return context.packageManager.getInstalledApplications(0)
+    val onPhone = packageManager.getInstalledApplications(0)
         .map { info ->
             InstalledApp(
                 info.packageName,
-                context.packageManager.getApplicationLabel(info).toString(),
-                context.packageManager.getApplicationIcon(info),
+                packageManager.getApplicationLabel(info).toString(),
+                packageManager.getApplicationIcon(info),
                 system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
             )
         }
+    // Their source is the APK kept in the virtual environment, read for the name and icon.
+    // The list still loads when the virtual service is not up.
+    val virtualOnly = runCatching { VirtualApps.notOnPhone(context) }
+        .onFailure { Log.w(TAG, "Cannot list the apps in the virtual environment", it) }
+        .getOrDefault(emptyList())
+        .map { info ->
+            InstalledApp(
+                info.packageName,
+                runCatching { packageManager.getApplicationLabel(info).toString() }.getOrDefault(info.packageName),
+                runCatching { packageManager.getApplicationIcon(info) }.getOrElse { packageManager.defaultActivityIcon },
+                system = false,
+                onPhone = false,
+            )
+        }
+    return (onPhone + virtualOnly)
         .distinctBy { it.packageName }
         .sortedBy { it.label.lowercase() }
 }
+
+private const val TAG = "AppPicker"
 
 // How long the list takes to grow in and to shrink away.
 private const val OPEN_MS = 220
@@ -114,9 +137,12 @@ private const val CLOSE_MS = 160
 /**
  * The list where games are added and removed. It is kept compact so a
  * landscape screen shows as many apps as it can: a slim search bar and the
- * three-dot menu at the top, the list filling the rest, and slim Cancel and
- * Save buttons at the bottom. It grows in when it opens and shrinks away
- * before it closes; rows fade as the search changes them.
+ * three-dot menu at the top, the list filling the rest, and slim Select APK,
+ * Cancel and Save buttons at the bottom. Select APK adds a game from an APK file
+ * to the virtual environment without installing it on the phone; [apkAdding] is
+ * true while it is copied and installed, and [apkError] says why the last one
+ * failed. It grows in when it opens and shrinks away before it closes; rows fade
+ * as the search changes them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,6 +155,9 @@ internal fun appPicker(
     onSearchChange: (String) -> Unit,
     showSystemApps: Boolean,
     onShowSystemAppsChange: (Boolean) -> Unit,
+    onSelectApk: () -> Unit,
+    apkAdding: Boolean,
+    apkError: String?,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -200,8 +229,21 @@ internal fun appPicker(
                                 }
                             }
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        apkError?.let {
+                            Text(
+                                it,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                            )
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             val slim = PaddingValues(horizontal = 12.dp)
+                            TextButton(onClick = onSelectApk, enabled = !apkAdding, contentPadding = slim, modifier = Modifier.height(36.dp)) {
+                                Text(stringResource(R.string.select_apk))
+                            }
+                            if (apkAdding) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.weight(1f))
                             TextButton(onClick = { close(onDismiss) }, contentPadding = slim, modifier = Modifier.height(36.dp)) {
                                 Text(stringResource(R.string.action_cancel))
                             }

@@ -272,8 +272,8 @@ constexpr float kDefaultCapFps = 120.f;
 // refreshes can hold (x2 at 60 fps on 120 Hz) has no extra frames to draw: every
 // game frame is taken in then.
 // With Force they are there from the start, all the multiplier needs, whatever
-// the display's rate, and half of them go at a time, only for a presenter that
-// is really behind (kForcedLeak).
+// the display's rate, and they stay: game frames lost for them do not take
+// them away. The display shows them only with frame blending on.
 // Without it they also go when the game runs more than kSlowed slower than it did
 // without them: a game that waits for the GPU loses no frame, it draws fewer.
 // A drop within kFailedNs of a raise doubles the wait before the next one;
@@ -286,8 +286,6 @@ struct KeepUp {
     // Game frames lost, less kLeak for each one taken in. The few that wait
     // for the presenter come and go, so they never add up to kLost.
     static constexpr double kLost = 4.0, kLeak = 1.0 / 32;
-    // With Force extra frames stay until the presenter misses this share of the game's.
-    static constexpr double kForcedLeak = 0.25;
     static constexpr double kFew = 2.0;  // fewer than this do not hold up a raise
     static constexpr double kRaiseNs = 0.6e9, kMaxRaiseNs = 40e9, kFailedNs = 15e9, kCalmNs = 160e9;
     static constexpr double kSlowed = 1.2;
@@ -325,6 +323,9 @@ struct KeepUp {
         return force && highest >= kMostExtra ? strides(phases, periodNs, kForcedSpanNs) : 1;
     }
     static int lowest(int phases, double periodNs, int highest, bool force) {
+        // Force where the game alone fills the display: extra frames are the
+        // only generated ones, so one a refresh stays.
+        if (force && phases < 2 && highest > 0) return 1;
         const int left = strides(phases, periodNs, kMaxSpanNs) - startStride(phases, periodNs, highest, force);
         return force && phases > 1 ? -left : -left - halvings(phases) - 1;
     }
@@ -359,9 +360,16 @@ struct KeepUp {
         if (!more) highest = 0;
         slowNs = slowNs > 0.0 ? slowNs + (periodNs - slowNs) / 16.0 : periodNs;
         if (std::fabs(slowNs - strideNs) > kChange * strideNs) strideNs = slowNs;
+        // Force keeps every extra frame the multiplier needs, whatever the
+        // display shows: they are seen only with frame blending on.
+        if (force && highest > 0) {
+            level = highest;
+            lost = 0.0;
+            return false;
+        }
         const int least = lowest(phases, strideNs, highest, force);
         level = std::clamp(level, least, highest);
-        lost = std::clamp(lost + lostFrames - (force && level > 0 ? kForcedLeak : kLeak), 0.0, kLost);
+        lost = std::clamp(lost + lostFrames - kLeak, 0.0, kLost);
         const double tookNs = periodNs * plan(phases, highest, force).stride;
         sinceRaiseNs += tookNs;
         if ((sinceDropNs += tookNs) >= kCalmNs) raiseNs = kRaiseNs;
@@ -624,18 +632,23 @@ struct Playout {
         return span < spacingNs * 3 / 2 ? earliest > due : earliest >= due;
     }
 
-    void startEarlier(int64_t refreshNs) {
-        startNs = std::min(startNs + refreshNs / 4, kAheadRefreshes * refreshNs + refreshNs * 3 / 4);
+    // At most as far ahead as frames are queued, and three quarters of a refresh
+    // for the work: on a slow display, where frames go two refreshes ahead, one
+    // more refresh was only delay (62.5 ms instead of 45.8 at 60 Hz).
+    // |ahead|: the most refreshes frames are queued ahead, below aheadRefreshes().
+    void startEarlier(int64_t refreshNs, int ahead = kAheadRefreshes) {
+        startNs = std::min(startNs + refreshNs / 4,
+                           std::min(aheadRefreshes(refreshNs), ahead) * refreshNs + refreshNs * 3 / 4);
         lateHistory = 0;
         clean = 0;
         calm = std::min(calm * 2, kMaxCalm);
     }
 
     // The first in-between frame of a pair reached the display, on time or not.
-    void firstShown(bool late, int64_t refreshNs) {
+    void firstShown(bool late, int64_t refreshNs, int ahead = kAheadRefreshes) {
         lateHistory = (lateHistory << 1) | (late ? 1u : 0u);
         if (__builtin_popcount(lateHistory) >= kLateFirsts) {
-            startEarlier(refreshNs);
+            startEarlier(refreshNs, ahead);
         } else if (late) {
             clean = 0;
         } else if (++clean >= calm) {

@@ -24,8 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,6 +59,10 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.yassernull.robiangameturbo.R
+import com.yassernull.robiangameturbo.core.display.GameDisplay
+import com.yassernull.robiangameturbo.core.recorder.RecorderControl
+import com.yassernull.robiangameturbo.data.models.LaunchMode
+import com.yassernull.robiangameturbo.ui.activities.settings.recordLabel
 import com.yassernull.robiangameturbo.ui.components.CAN_BLUR
 import com.yassernull.robiangameturbo.ui.components.LocalBlurBackdrop
 import com.yassernull.robiangameturbo.ui.components.backgroundTaps
@@ -73,7 +80,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 import kotlin.math.round
 
-data class HomeGame(val packageName: String, val label: String, val icon: ImageBitmap)
+/** [onPhone] is false for a game only in the virtual environment: it never opens with the root module. */
+data class HomeGame(val packageName: String, val label: String, val icon: ImageBitmap, val onPhone: Boolean = true)
 
 private val MAX_TILE_SIZE = 128.dp
 private val MIN_TILE_SIZE = 72.dp
@@ -125,7 +133,7 @@ fun gameHome(
     modulePresent: Boolean,
     autoStart: (String) -> Boolean,
     onAutoStart: (String, Boolean) -> Unit,
-    onPlay: (game: String, virtual: Boolean) -> Unit,
+    onPlay: (game: String, mode: LaunchMode) -> Unit,
     onGameSettings: (String?) -> Unit,
     onAddGames: () -> Unit,
     onExit: () -> Unit,
@@ -133,6 +141,10 @@ fun gameHome(
     /** Null where this phone cannot patch games. */
     onPatchGame: (() -> Unit)?,
     onAppSettings: () -> Unit,
+    /** Starts recording the screen, or stops the recording running. */
+    onRecord: () -> Unit,
+    /** Opens the saved recordings; held down on the record button. */
+    onRecordings: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     var scroll by remember { mutableFloatStateOf(0f) }
@@ -163,16 +175,21 @@ fun gameHome(
             start()
         }
     }
+    // A game added from an APK file is not on the phone: the root module cannot open it.
+    fun canUseModule(game: String) = modulePresent && games.firstOrNull { it.packageName == game }?.onPhone != false
     var choosing by remember { mutableStateOf<String?>(null) }
     choosing?.let { game ->
         launchDialog(
             title = games.firstOrNull { it.packageName == game }?.label ?: game,
-            modulePresent = modulePresent,
+            modulePresent = canUseModule(game),
+            // A game added from an APK file is not on the phone: Android cannot open it either.
+            displayAvailable = remember(game) { GameDisplay.available() } && games.firstOrNull { it.packageName == game }?.onPhone != false,
+            overGameAvailable = remember(game) { GameDisplay.available() } && games.firstOrNull { it.packageName == game }?.onPhone != false,
             autoStart = remember(game) { autoStart(game) },
             onAutoStart = { onAutoStart(game, it) },
-            onOpen = { virtual ->
+            onOpen = { mode ->
                 choosing = null
-                startAnimated(game) { onPlay(game, virtual) }
+                startAnimated(game) { onPlay(game, mode) }
             },
             onDismiss = { choosing = null },
         )
@@ -255,14 +272,14 @@ fun gameHome(
                     gameCarousel(
                         games, tile, activePackage, starting, error, { entering }, { scroll = it }, { carouselArea = it }, onActiveChange,
                         // With the root module the installed game opens; without it, the virtual environment.
-                        onPlay = { game -> startAnimated(game) { onPlay(game, !modulePresent) } },
+                        onPlay = { game -> startAnimated(game) { onPlay(game, if (canUseModule(game)) LaunchMode.ROOT else LaunchMode.VIRTUAL) } },
                         onChoosePlay = { choosing = it },
                         onGameSettings, onExit,
                     )
                 }
             }
-            // App settings in the bottom corner that reading starts from, and Patch a game
-            // after it: on the left in English, on the right in Arabic. As close to the
+            // App settings in the bottom corner that reading starts from, the screen recorder
+            // and Patch a game after it: on the left in English, on the right in Arabic. As close to the
             // corner as Add is to the top one: 8dp from the side and from the bottom, clear
             // of the side system bars only.
             Row(
@@ -284,6 +301,16 @@ fun gameHome(
                         Icons.Default.Settings,
                         contentDescription = stringResource(R.string.home_app_settings),
                         modifier = Modifier.pressTurn(appSettingsPress),
+                    )
+                }
+                // Red while a recording runs, with Stop in place of Record. Held down, it opens the
+                // saved recordings.
+                val recording = RecorderControl.busy
+                blurButton(onClick = onRecord, enabled = launching == null, size = CORNER_BUTTON_SIZE, onLongClick = onRecordings) {
+                    Icon(
+                        if (recording) Icons.Default.Stop else Icons.Default.FiberManualRecord,
+                        contentDescription = recordLabel(),
+                        tint = if (recording) colors.error else LocalContentColor.current,
                     )
                 }
                 if (onPatchGame != null) {

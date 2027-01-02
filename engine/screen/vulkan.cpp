@@ -12,7 +12,7 @@ VkResult createdVk(VkInstance instance, const VkAndroidSurfaceCreateInfoKHR* inf
     DIAG("Render API: Vulkan surface owner=%s engine=%s window=%dx%d resolution=%dx%d", surfaceOwner(), engineName(),
          window->sourceWidth, window->sourceHeight, window->width, window->height);
     // Same rule as EGL: generation has to be on when the surface is created, or have been on before.
-    if (framegen::used()) window->startFrameGen();
+    if (presenterWanted()) window->startFrameGen();
     window->apply();
     VkResult result = VK_ERROR_INITIALIZATION_FAILED;
     if (window->frameGen) {

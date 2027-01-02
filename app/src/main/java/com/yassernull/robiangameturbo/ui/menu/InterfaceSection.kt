@@ -2,6 +2,7 @@
 package com.yassernull.robiangameturbo.ui.menu
 
 import android.graphics.Color
+import android.widget.ImageView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.yassernull.robiangameturbo.R
 import com.yassernull.robiangameturbo.ui.components.ColorWheelView
 import com.yassernull.robiangameturbo.ui.components.choiceRow
+import com.yassernull.robiangameturbo.ui.components.settingNote
+import com.yassernull.robiangameturbo.ui.components.stepSlider
 import com.yassernull.robiangameturbo.ui.theme.ThemeSetting
 
 @Composable
@@ -45,6 +48,48 @@ internal fun interfaceSection(menu: MenuActions) {
             Box(Modifier.weight(1f).padding(start = 12.dp)) { menuButton(title) { menu.ask(colorDialog(title, style)) } }
         }
     }
+    // For all games, like the theme.
+    heading(R.string.menu_icon_and_menu)
+    sizeSlider(R.string.menu_size, R.string.menu_size_note, MenuStyle.MENU_SIZE, R.string.unit_percent, style.menuSize, style::chooseMenuSize)
+    sizeSlider(R.string.menu_icon_size, R.string.menu_icon_size_note, MenuStyle.ICON_SIZE, R.string.unit_dp, style.iconSize, style::chooseIconSize)
+    if (menu.host.canPickIcon) iconPicture(menu)
+    sizeSlider(R.string.menu_icon_transparency, R.string.menu_icon_transparency_note, MenuStyle.ICON_TRANSPARENCY, R.string.unit_percent, style.iconTransparency, style::chooseIconTransparency)
+}
+
+// The icon as it is now, and the buttons that change it.
+@Composable
+private fun iconPicture(menu: MenuActions) {
+    val style = menu.style
+    val picture = style.iconPicture
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(stringResource(R.string.menu_icon_picture), style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            AndroidView(
+                factory = { context -> ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+                update = { view ->
+                    if (picture != null) view.setImageBitmap(picture) else view.setImageDrawable(view.context.getDrawable(R.mipmap.ic_launcher))
+                },
+                modifier = Modifier.size(44.dp).clip(CircleShape),
+            )
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                menuButton(stringResource(R.string.menu_icon_choose)) { menu.host.pickIcon() }
+                if (picture != null) menuButton(stringResource(R.string.menu_icon_default)) { style.resetIcon() }
+            }
+        }
+        settingNote(stringResource(R.string.menu_icon_picture_note))
+    }
+}
+
+@Composable
+private fun sizeSlider(title: Int, note: Int, setting: MenuStyle.SizeSetting, unit: Int, value: Int, choose: (Int) -> Unit) {
+    val values = setting.values
+    val labels = values.map { stringResource(unit, it) }
+    stepSlider(
+        title = stringResource(title),
+        description = stringResource(note),
+        options = labels,
+        selectedIndex = values.indexOf(value).coerceAtLeast(0),
+    ) { label -> values.getOrNull(labels.indexOf(label))?.let(choose) }
 }
 
 @Composable

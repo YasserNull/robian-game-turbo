@@ -3,6 +3,7 @@ package com.yassernull.robiangameturbo.core.framegen
 
 import com.yassernull.robiangameturbo.core.graphics.FrameBlending
 import top.niunaijun.blackbox.core.NativeCore
+import java.util.Properties
 
 const val TEST_FPS_MAX = 125
 const val TEST_FPS_DEFAULT = 60
@@ -36,6 +37,22 @@ data class FrameGenTestSettings(
         appendLine("VIRTUAL_FRAMEGEN_MAX_GENERATED=$maxGenerated")
         appendLine("VIRTUAL_FRAME_BLENDING=$blending")
         appendLine("VIRTUAL_FRAME_BLENDING_SHUTTER=$shutter")
+    }
+
+    /** The frame generation settings of [profile], as configText writes them; the scene's own stay. */
+    fun withProfile(profile: Properties): FrameGenTestSettings {
+        fun flag(key: String, now: Boolean) = profile.getProperty(key)?.toBooleanStrictOrNull() ?: now
+        return copy(
+            enabled = flag("VIRTUAL_FRAMEGEN_X2", enabled),
+            level = profile.getProperty("VIRTUAL_FRAMEGEN_LEVEL")?.removePrefix("x")?.toIntOrNull() ?: level,
+            gameFirst = profile.getProperty("VIRTUAL_FRAMEGEN_MODE")?.let { it == "gamefirst" } ?: gameFirst,
+            hardwareMotion = flag("VIRTUAL_FRAMEGEN_HW_MOTION", hardwareMotion),
+            force = flag("VIRTUAL_FRAMEGEN_FORCE", force),
+            ahead = flag("VIRTUAL_FRAMEGEN_AHEAD", ahead),
+            maxGenerated = profile.getProperty("VIRTUAL_FRAMEGEN_MAX_GENERATED") ?: maxGenerated,
+            blending = flag("VIRTUAL_FRAME_BLENDING", blending),
+            shutter = profile.getProperty("VIRTUAL_FRAME_BLENDING_SHUTTER")?.toIntOrNull() ?: shutter,
+        )
     }
 }
 

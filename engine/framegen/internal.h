@@ -3,6 +3,7 @@
 #include "framegen.h"
 #include "pacing.h"
 #include "../scenecapture/gles.h"
+#include "../recorder/recorder.h"
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl31.h>
@@ -322,12 +323,14 @@ private:
 
 class Session {
 public:
-    Session(ANativeWindow* window, int width, int height);
+    Session(ANativeWindow* window, int width, int height, int readerImages);
     ~Session();
     bool start();
     void stop();
     ANativeWindow* readerWindow() const { return readerWindow_; }
     void queued();
+    // Counts each frame as it reaches the reader (countArrivals in framegen.h).
+    void countArrivals(void (*onArrival)());
     // Game thread: wall time its last present call and the acquire before it took.
     void gameWaits(int64_t acquireNs, int64_t presentNs);
     void setOutputScale(const OutputScale& scale);
@@ -346,6 +349,7 @@ private:
         int fence;
         int64_t stamp;    // when the game queued it, 0 = unknown
         int64_t readyNs;  // when it was seen to have finished rendering, 0 = not yet
+        int64_t takenNs;  // when it was taken from the reader
     };
 
     static void onImage(void* context, AImageReader* reader);
@@ -384,6 +388,7 @@ private:
     // refresh of the display, not a time; |first| marks the first frame of a
     // batch.
     bool present(int64_t when, int64_t refreshNs = 0, bool first = false);
+    void record(int64_t dueNs, int drawnWidth = 0, int drawnHeight = 0);
     // Reads back when earlier presents reached the display
     // (EGL_ANDROID_get_frame_timestamps): a refresh on the display's vsync
     // grid, and which frames came late or never.
@@ -393,6 +398,7 @@ private:
 
     ANativeWindow* window_;
     int width_, height_;
+    int readerImages_;
     AImageReader* reader_ = nullptr;
     ANativeWindow* readerWindow_ = nullptr;
     ImageListener listener_{};
@@ -404,6 +410,8 @@ private:
     State state_ = State::Starting;
     int wakeFd_ = -1;  // an eventfd, written by wake()
     std::atomic<uint64_t> queued_{0};
+    std::atomic<void (*)()> onArrival_{nullptr};
+    std::atomic<bool> countsArrivals_{false};
     // The game's own frame period, from its presents (game thread writes).
     // The frames the presenter takes cannot give it: while a batch is spread
     // over the period, frames the game queues meanwhile are replaced, so a
@@ -432,11 +440,16 @@ private:
     PFNEGLGETCOMPOSITORTIMINGANDROIDPROC compositorTiming_ = nullptr;
     PFNEGLGETFRAMETIMESTAMPSANDROIDPROC frameTimestamps_ = nullptr;
     bool timestamps_ = false;
+    struct RealSource {
+        int64_t stamp = 0, takenNs = 0;
+    };
     struct Presented {
         EGLuint64KHR id;
         int64_t target;  // refresh it was queued for, 0 = none
         int64_t refreshNs;
         bool first;
+        RealSource source;  // the real frame it shows, if any
+        int64_t presentNs;  // when it was presented
     };
     std::deque<Presented> pendingFrames_;
     int64_t vsyncRef_ = 0;
@@ -485,8 +498,13 @@ private:
     // The frame after the current pair, copied (Gpu::prepare).
     struct Next {
         bool taken = false;
-        int64_t stamp = 0, readyNs = 0;
+        int64_t stamp = 0, readyNs = 0, takenNs = 0;
     } next_;
+    // The real frame the next present() shows: its queue time and when it was taken in, 0 = none.
+    RealSource realSource_;
+    // Ms per real frame shown: queued to taken in, taken in to its present, its present to the
+    // display, and all of it (EGL_ANDROID_get_frame_timestamps).
+    Stat inStat_, holdStat_, showStat_, pathStat_;
     int packedFence_ = -1;      // signals when the CPU can read what Gpu::pack() asked for
     bool searchAhead_ = false;  // the last pair got in-between frames made from its motion
     CpuSearch cpuSearch_;
@@ -494,6 +512,13 @@ private:
     GpuTimer timer_;
     // Presenter wall time per real frame: busy in total, blocked in swaps.
     int64_t busyNs_ = 0, swapNs_ = 0, fenceNs_ = 0;
+    // Timed presents whose swap waited over half a refresh, since the last report: the window had
+    // no free buffer for one more frame ahead.
+    uint64_t swapWaits_ = 0;
+    // Refreshes a frame may be queued ahead of its own at most: Playout::aheadRefreshes(), or
+    // fewer once swaps wait (kSwapWaits).
+    int aheadMost_ = Playout::kAheadRefreshes;
+    static constexpr double kSwapWaits = 2.0;  // a second
     int64_t waitedNs_ = 0;                // of the current real frame, for its refreshes
     Stat readyStat_;                      // ms from a game frame's present to its end on the GPU, where that was seen
     Stat busyStat_, swapStat_, gapStat_;  // ms: one frame processed, one swap, between two frames processed

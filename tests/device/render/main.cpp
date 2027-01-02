@@ -6,6 +6,7 @@
 #include <android/native_window_jni.h>
 #include <dirent.h>
 #include <signal.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -61,6 +62,7 @@ struct Feature {
     bool counter = false;
     int display = 120;  // Hz
     bool fast = false;  // draws as fast as it can
+    bool recorded = false;  // the screen recorder records it, from the first frame to the last
     Color (*expected)(Color) = nullptr;
 };
 
@@ -108,6 +110,13 @@ const std::vector<Feature>& features() {
         add("generator-scene-hw-motion", x2 + "2,VIRTUAL_FRAMEGEN_SCENE=true,VIRTUAL_FRAMEGEN_HW_MOTION=true")
             .generated = true;
         add("render-log", "VIRTUAL_RENDER_LOG=true");
+        // "now" becomes a fresh session id when the run starts, as the app writes one when Start is pressed.
+        static const std::string recorder = "VIRTUAL_RECORDER=true,VIRTUAL_RECORDER_AUDIO=mute,VIRTUAL_RECORDER_SESSION=now";
+        add("recorder", recorder).recorded = true;
+        {
+            Feature& r = add("recorder-generator", x2 + "2," + recorder);
+            r.generated = r.recorded = true;
+        }
         add("render-log-generator", x2 + "2,VIRTUAL_RENDER_LOG=true").generated = true;
         {
             Feature& g = add("generator-ahead", x2 + "4,VIRTUAL_FRAMEGEN_AHEAD=true");
@@ -191,6 +200,7 @@ const std::vector<Feature>& features() {
 const char* unsupported(const std::string& draw, const Feature& feature) {
     const std::string name = feature.name;
     if (draw == "cpu" && !feature.profile.empty()) return "drawn without a graphics API";
+    if (feature.recorded && draw.rfind("hwui", 0) == 0) return "the recorder only records games";
     if (draw == "hwui-over") return nullptr;
     if (draw == "hwui") {
         if (feature.generated) return "Android's own UI is never generated";
@@ -228,10 +238,32 @@ std::string scratch() {
     return (folder ? folder : "/data/local/tmp") + std::string("/render-") + std::to_string(getpid());
 }
 
+// Every file and folder under |path|, and |path| itself.
+void removeAll(const std::string& path) {
+    if (DIR* dir = opendir(path.c_str())) {
+        while (dirent* entry = readdir(dir)) {
+            const std::string name = entry->d_name;
+            if (name != "." && name != "..") removeAll(path + "/" + name);
+        }
+        closedir(dir);
+        rmdir(path.c_str());
+    } else
+        std::remove(path.c_str());
+}
+
+int64_t wallMs() {
+    timespec t{};
+    clock_gettime(CLOCK_REALTIME, &t);
+    return int64_t(t.tv_sec) * 1000 + t.tv_nsec / 1000000;
+}
+
 struct Run {
     std::string draw;
     const Feature* feature = nullptr;
     std::string profilePath = scratch();
+    // A recorded run keeps its profile in config/ of a folder of its own, as the app does, and the
+    // engine puts its recordings in recordings/ beside it.
+    std::string recorderRoot, session;
     std::vector<std::string> bad;
     double started = 0, spent = 0;
     int drawn = 0;
@@ -243,6 +275,14 @@ struct Run {
     // As the virtual environment and a patched game start the engine.
     void startEngine() {
         std::string profile = feature->profile;
+        if (feature->recorded) {
+            recorderRoot = scratch() + "-recorder";
+            mkdir(recorderRoot.c_str(), 0700);
+            mkdir((recorderRoot + "/config").c_str(), 0700);
+            profilePath = recorderRoot + "/config/game";
+            session = std::to_string(wallMs());
+            profile.replace(profile.find("SESSION=now") + 8, 3, session);
+        }
         std::replace(profile.begin(), profile.end(), ',', '\n');
         profile += "\n";
         std::ofstream(profilePath) << profile;
@@ -347,6 +387,39 @@ struct Run {
         }
     }
 
+    // Stops the recording as the app's Stop does, and looks at what the engine left for the app.
+    void checkRecording() {
+        std::string profile = feature->profile;
+        std::replace(profile.begin(), profile.end(), ',', '\n');
+        profile.replace(profile.find("SESSION=now") + 8, 3, "");
+        profile += "\n";
+        std::ofstream(profilePath) << profile;
+        robian::engine::applyConfigText(profile);
+        const std::string folder = recorderRoot + "/recordings/" + session + "/";
+        bool done = false;
+        for (int tries = 0; tries < 100 && !done; ++tries) {
+            done = access((folder + "done").c_str(), F_OK) == 0;
+            if (!done) usleep(100000);
+        }
+        expect(done, "the recording never ended (" + folder + "done)");
+        if (!done) return;
+        std::map<std::string, std::string> meta;
+        std::ifstream file(folder + "meta");
+        for (std::string line; std::getline(file, line);) {
+            const size_t equals = line.find('=');
+            if (equals != std::string::npos) meta[line.substr(0, equals)] = line.substr(equals + 1);
+        }
+        const int encoded = std::atoi(meta["frames_encoded"].c_str());
+        // The encoder may leave out a few at the start, while it opens.
+        expect(encoded > drawn / 2, "the recording has " + std::to_string(encoded) + " frames of " +
+                                        std::to_string(drawn) + " drawn (" + meta["end"] + ")");
+        if (feature->generated)
+            expect(encoded > drawn, "no generated frames recorded: " + std::to_string(encoded) + " for " +
+                                        std::to_string(drawn) + " drawn");
+        std::ifstream video(folder + "video-000.mp4", std::ios::binary | std::ios::ate);
+        expect(video && video.tellg() > 0, "no video in the recording");
+    }
+
     int finish(const Screen::Report& shown, const std::string& gpu) {
         std::string note;
         if (const char* why = unsupported(draw, *feature))
@@ -363,6 +436,7 @@ struct Run {
         std::fflush(stdout);
         std::remove(profilePath.c_str());
         std::remove((profilePath + ".fps." + std::to_string(getpid())).c_str());
+        if (!recorderRoot.empty()) removeAll(recorderRoot);
         return bad.empty() ? 0 : 1;
     }
 };
@@ -447,6 +521,7 @@ int runGame(const std::string& draw, const Feature& feature, AInputQueue* touche
     }
     const Screen::Report shown = settled(screen);
     run.check(shown, game.get());
+    if (feature.recorded && good && !unsupported(draw, feature)) run.checkRecording();
     if (feature.guessed && !unsupported(draw, feature)) {
         // Once the game stands still its last frame takes the place of a guess.
         // Now and then the last picture is no guess: a few more frames then.

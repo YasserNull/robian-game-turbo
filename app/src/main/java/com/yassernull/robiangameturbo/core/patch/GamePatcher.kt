@@ -13,6 +13,9 @@ private const val FACTORY = "robian.embed.Components"
 private const val MENU_SERVICE = "robian.embed.MenuService"
 private const val MENU_PROCESS = ":robian_menu"
 private const val OVERLAY = "android.permission.SYSTEM_ALERT_WINDOW"
+
+// The app's package, which a game's menu reads settings shared by all games from.
+internal const val APP = "com.yassernull.robiangameturbo"
 private const val APPLICATION = "manifest/application"
 private const val SPLITS_REQUIRED = "com.android.vending.splits.required"
 private val ABIS = listOf("arm64-v8a", "armeabi-v7a")
@@ -20,8 +23,11 @@ private val NATIVE = Regex("lib/([^/]+)/[^/]+\\.so")
 private val DEX = Regex("classes\\d*\\.dex")
 private const val BUILT = "assets/robian/built"
 
-/** What every game gets. The app's build makes the first two (tools/apk_patch/build_parts.py); [app] is its own APK, with the menu. */
-internal class PatchParts(val dex: () -> ByteArray, val library: (abi: String) -> ByteArray, val app: File)
+/**
+ * What every game gets. The app's build makes the first two (tools/apk_patch/build_parts.py); [app] is its own APK, with the
+ * menu, and [appPackage] its package.
+ */
+internal class PatchParts(val dex: () -> ByteArray, val library: (abi: String) -> ByteArray, val app: File, val appPackage: String = APP)
 
 internal enum class PatchStep(val title: Int) {
     COPYING(R.string.patch_step_copying),
@@ -87,8 +93,8 @@ internal class GamePatcher(private val parts: PatchParts, private val work: File
             inspect(set.all.flatMap { it.names }, set.base.manifest, set.splits.isNotEmpty(), replaceEngine)
             libraryPlaces(set)
         }
-        // A game patched before keeps its manifest, which has the engine already,
-        // and gets the new engine in the place of the old one.
+        // A game patched before keeps its manifest, which has the engine already, and gets the new
+        // engine in the place of the old one; its manifest changes only to let the menu see the app.
         val earlier = sets.associateWith { set -> if (set.all.any { part -> part.names.any { it.substringAfterLast('/') == LIBRARY } }) EarlierEngine.of(set.base) else null }
         val menu = File(work, "menu.gz")
         val version = MenuPack.pack(parts.app, menu, alive)
@@ -98,10 +104,12 @@ internal class GamePatcher(private val parts: PatchParts, private val work: File
             val old = earlier[set]
             if (old == null) {
                 val free = generateSequence(1) { it + 1 }.map { if (it == 1) "classes.dex" else "classes$it.dex" }.first { it !in set.base.names }
-                set.base.files["AndroidManifest.xml"] = Payload.of(patchManifest(set.base.raw, set.splits.map { it.manifest }))
+                set.base.files["AndroidManifest.xml"] = Payload.of(patchManifest(set.base.raw, set.splits.map { it.manifest }, parts.appPackage))
                 set.base.files[free] = dex
             } else {
                 set.base.files[old.dex] = dex
+                val kept = BinaryManifest(set.base.raw)
+                if (askForApp(kept, parts.appPackage)) set.base.files["AndroidManifest.xml"] = Payload.of(kept.pack())
             }
             set.base.files["assets/robian/menu.gz"] = packed
             // The game's own component factory, which the engine's passes on to: the
@@ -179,7 +187,18 @@ internal class GamePatcher(private val parts: PatchParts, private val work: File
             }
         }
 
-        fun patchManifest(raw: ByteArray, splits: List<BinaryManifest>): ByteArray {
+        /**
+         * Lets the menu see the app on Android 11 and later, where it reads and keeps the settings shared by all
+         * games. False when the manifest has it already.
+         */
+        fun askForApp(manifest: BinaryManifest, app: String): Boolean {
+            if (manifest.all("manifest/queries/package").any { manifest.value(it, "name") == app }) return false
+            manifest.addElement(manifest.first("manifest")!!, "queries", emptyMap())
+            manifest.addElement(manifest.all("manifest/queries").last(), "package", mapOf("name" to app))
+            return true
+        }
+
+        fun patchManifest(raw: ByteArray, splits: List<BinaryManifest>, app: String = APP): ByteArray {
             val manifest = BinaryManifest(raw)
             val packageName = manifest.textOf(manifest.first("manifest")!!, "package")
             val processes = processes(manifest, splits)
@@ -199,6 +218,7 @@ internal class GamePatcher(private val parts: PatchParts, private val work: File
             if (manifest.all("manifest/uses-permission").none { manifest.value(it, "name") == OVERLAY }) {
                 manifest.addElement(manifest.first("manifest")!!, "uses-permission", mapOf("name" to OVERLAY))
             }
+            askForApp(manifest, app)
             return manifest.pack()
         }
     }

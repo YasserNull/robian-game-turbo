@@ -181,7 +181,8 @@ void setOutputScale(const std::shared_ptr<Session>& session, const OutputScale& 
     if (session) session->setOutputScale(scale);
 }
 
-std::shared_ptr<Session> createSession(ANativeWindow* window, int width, int height, const OutputScale& scale) {
+std::shared_ptr<Session> createSession(ANativeWindow* window, int width, int height, const OutputScale& scale,
+                                       int readerImages) {
     if (!window || width <= 0 || height <= 0 || width > 16384 || height > 16384 || onPresenterThread()) return nullptr;
     if (!ndk().ok) return nullptr;
     // Each redirect owns a thread, a GL context and full-size buffers: a game
@@ -192,7 +193,7 @@ std::shared_ptr<Session> createSession(ANativeWindow* window, int width, int hei
         FRAMEGEN_LOG(ANDROID_LOG_WARN, "Too many redirects (%d); the game presents directly", kMaxLiveSessions);
         return nullptr;
     }
-    auto session = std::shared_ptr<Session>(new Session(window, width, height), [](Session* released) {
+    auto session = std::shared_ptr<Session>(new Session(window, width, height, readerImages), [](Session* released) {
         delete released;
         gLiveSessions.fetch_sub(1);
     });
@@ -210,6 +211,10 @@ ANativeWindow* sessionWindow(const std::shared_ptr<Session>& session) {
 
 void sourceQueued(const std::shared_ptr<Session>& session) {
     if (session) session->queued();
+}
+
+void countArrivals(const std::shared_ptr<Session>& session, void (*onArrival)()) {
+    if (session) session->countArrivals(onArrival);
 }
 
 void sourceWaits(const std::shared_ptr<Session>& session, int64_t acquireNs, int64_t presentNs) {

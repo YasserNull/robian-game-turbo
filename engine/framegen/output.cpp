@@ -130,6 +130,7 @@ void Session::teardownEgl() {
     returnScenes(true);
     if (context_ != EGL_NO_CONTEXT && eglGetCurrentContext() == context_) {
         if (auto release = outputEffectRelease()) release(display_, surface_, context_);
+        robian::recorder::releaseGles(context_);
         timer_.release();
         sceneReader_.release();
         gpu_.release();
@@ -252,20 +253,23 @@ bool Session::present(int64_t when, int64_t refreshNs, bool first) {
         effect(display_, surface_, interval);
         effectStat_.add(double(nowNs() - effectStart) / 1e6);
     }
+    record(shown);
     // Half a refresh early, so jitter cannot push the frame to the next one.
     if (when > 0 && presentationTime_) presentationTime_(display_, surface_, when - refreshNs / 2);
     if (timestamps_) {
         EGLuint64KHR id = 0;
         if (nextFrameId_(display_, surface_, &id) == EGL_TRUE) {
-            pendingFrames_.push_back({id, refreshNs > 0 ? when : 0, refreshNs, first});
+            pendingFrames_.push_back({id, refreshNs > 0 ? when : 0, refreshNs, first, realSource_, nowNs()});
             while (pendingFrames_.size() > 16) pendingFrames_.pop_front();
         }
     }
+    realSource_ = {};
     const int64_t swapStart = nowNs();
     const EGLBoolean swapped = eglSwapBuffers(display_, surface_);
     const int64_t swapTook = nowNs() - swapStart;
     swapNs_ += swapTook;
     swapStat_.add(double(swapTook) / 1e6);
+    if (when > 0 && refreshNs > 0 && swapTook > refreshNs / 2) ++swapWaits_;
     if (swapped == EGL_TRUE) return true;
     const EGLint error = eglGetError();
     if (error == EGL_BAD_SURFACE || error == EGL_BAD_NATIVE_WINDOW || error == EGL_CONTEXT_LOST) {
@@ -273,6 +277,18 @@ bool Session::present(int64_t when, int64_t refreshNs, bool first) {
         FRAMEGEN_LOG(ANDROID_LOG_WARN, "Window lost (0x%x); frames are dropped until the game recreates it", error);
     }
     return false;
+}
+
+// The screen recorder takes the frame in the window's back buffer, as shown,
+// at the time it is due on the display: the whole window, or the part drawn
+// (an in-between frame of a refresh, before it is upscaled).
+void Session::record(int64_t dueNs, int drawnWidth, int drawnHeight) {
+    EGLint width = drawnWidth, height = drawnHeight;
+    if (robian::recorder::recording() && (width <= 0 || height <= 0)) {
+        eglQuerySurface(display_, surface_, EGL_WIDTH, &width);
+        eglQuerySurface(display_, surface_, EGL_HEIGHT, &height);
+    }
+    robian::recorder::captureGles(display_, surface_, context_, width, height, dueNs);
 }
 
 // The hint for the display's rate is only a hint, and the rate changes while a
@@ -311,6 +327,14 @@ void Session::pollVsync() {
         }
         if (value == EGL_TIMESTAMP_PENDING_ANDROID) break;
         if (value > 0) vsyncRef_ = int64_t(value);
+        const RealSource& source = frame.source;
+        if (value > 0 && source.stamp > 0 && source.takenNs >= source.stamp && frame.presentNs >= source.takenNs &&
+            int64_t(value) >= frame.presentNs && int64_t(value) - source.stamp < 1000000000LL) {
+            inStat_.add(double(source.takenNs - source.stamp) / 1e6);
+            holdStat_.add(double(frame.presentNs - source.takenNs) / 1e6);
+            showStat_.add(double(int64_t(value) - frame.presentNs) / 1e6);
+            pathStat_.add(double(int64_t(value) - source.stamp) / 1e6);
+        }
         if (frame.target > 0) {
             const bool late = value <= 0 || int64_t(value) - frame.target > frame.refreshNs / 2;
             if (value <= 0)
@@ -320,7 +344,7 @@ void Session::pollVsync() {
             else
                 ++framesOnTime_;
             const bool pushed = backlog_.shown(frame.target, value > 0 && late, frame.refreshNs);
-            if (frame.first && !pushed) playout_.firstShown(late, frame.refreshNs);
+            if (frame.first && !pushed) playout_.firstShown(late, frame.refreshNs, aheadMost_);
         }
         pendingFrames_.pop_front();
     }

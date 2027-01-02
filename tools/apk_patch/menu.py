@@ -9,6 +9,7 @@ import zipfile
 from pathlib import Path
 
 import apkzip
+import axml
 
 ENTRY = "Lcom/yassernull/robiangameturbo/core/embed/EmbeddedMenu;"
 # What the menu needs. The app's engine and the virtual environment's files stay out.
@@ -28,6 +29,13 @@ def newest_app(root: Path) -> Path | None:
     apk = max(built, key=lambda path: path.stat().st_mtime)
     sources = [root / "app/build.gradle.kts", *(path for path in (root / "app/src/main").rglob("*") if path.is_file())]
     return apk if apk.stat().st_mtime >= max(path.stat().st_mtime for path in sources) else None
+
+
+def package(app: Path) -> str:
+    """The app's package, as its manifest names it."""
+    with zipfile.ZipFile(app) as apk:
+        manifest = axml.Manifest(apk.read("AndroidManifest.xml"))
+    return str(manifest.value(manifest.first("manifest"), "package"))
 
 
 def pack(app: Path) -> bytes:

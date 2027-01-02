@@ -50,6 +50,9 @@ is on screen. The game's `Application` is not started there (Android 9 and later
 On its first start the game asks once to draw over other apps. If that is refused,
 the menu is a window of the game's activity instead.
 
+While the app is installed and records, the icon also controls its recording, as in the
+app; a game patched before that needs patching again.
+
 Greyed out, as nothing in a patched game can do them: device and CPU identity, DPI,
 touch sensitivity, and what needs root. The engine is compiled from the current
 sources each run.
@@ -59,13 +62,18 @@ sources each run.
 - `AndroidManifest.xml`: one provider for each process the game has activities
   in. Android creates it before the game's code, so the engine hooks the
   graphics calls before the first frame. The compiled file is edited directly.
-  It also gets the menu's service, `SYSTEM_ALERT_WINDOW`, and a component factory
-  that hands everything to the game's own one, if it has one.
+  It also gets the menu's service, `SYSTEM_ALERT_WINDOW`, a component factory
+  that hands everything to the game's own one, if it has one, and the app in its
+  `<queries>`, so the menu can reach it on Android 11 and later (also with
+  `--replace-engine`).
 - A DEX file (`java/`), the library for the ABIs the game has, and the menu
   (`assets/robian/menu.gz`), which is unpacked on the first start (about 50 MB).
 - Everything else stays at its byte offset. The old signature goes.
 
-Settings are kept for each game in its private files (`files/robian/config`).
+Settings are kept for each game in its private files (`files/robian/config`). The menu's
+look, theme and color, the sizes of the menu and of its icon, and the icon's picture, are the same in every game: where the app is installed, the
+menu reads them from it and keeps a change there (`MenuSettingsProvider`). A picture for the
+icon is chosen in the app's own file picker (`IconPickerActivity`), so only there.
 
 ## Limits
 

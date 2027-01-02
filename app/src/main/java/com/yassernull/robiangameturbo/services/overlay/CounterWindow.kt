@@ -29,7 +29,13 @@ import java.util.function.Consumer
  * later, with cross-window blur on); elsewhere a plain tint stands in, darker
  * for the same setting.
  */
-internal class CounterWindow(context: Context, private val window: WindowManager, private val type: Int, private val windowToken: IBinder?) : ContextWrapper(context) {
+internal class CounterWindow(
+    context: Context,
+    private val window: WindowManager,
+    private val type: Int,
+    private val windowToken: IBinder?,
+    private val shown: (View) -> Unit = {},
+) : ContextWrapper(context) {
     private var x = getSharedPreferences(PREFS, 0).getInt("x", dp(12))
     private var y = getSharedPreferences(PREFS, 0).getInt("y", dp(155))
     private val label = TextView(this).apply {
@@ -130,6 +136,7 @@ internal class CounterWindow(context: Context, private val window: WindowManager
             return null
         }
         dialog = created
+        shown(counterWindow.decorView)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val listener = Consumer<Boolean> { enabled ->
                 if (dialog === created) {

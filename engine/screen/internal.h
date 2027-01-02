@@ -13,6 +13,7 @@
 #include "../effects/frame_rate_limits.h"
 #include "../framegen/framegen.h"
 #include "../framegen/switches.h"
+#include "../recorder/recorder.h"
 #include "../hook.h"
 #include "../renderlog/renderlog.h"
 #include <android/configuration.h>
@@ -50,6 +51,10 @@
 #include <android/input.h>
 
 namespace robian::screen {
+// Game windows go through frame generation's presenter when generation is or
+// was on, and while the screen recorder is on: it records the presenter's
+// frames, which with generation off are the game's own (x1).
+inline bool presenterWanted() { return framegen::used() || robian::recorder::wanted(); }
 extern std::atomic<int> requestedWidth, requestedHeight;
 extern std::atomic<bool> androidUiReduced;
 // VIRTUAL_TOUCH_SENSITIVITY: the swipe adjustment, -5 to 10, that Java touches take.

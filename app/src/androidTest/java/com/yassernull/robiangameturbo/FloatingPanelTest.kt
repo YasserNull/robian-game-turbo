@@ -50,6 +50,8 @@ class FloatingPanelTest {
         override fun cpuInfo() = ""
         override fun reset() = Unit
         override suspend fun sessionLog() = ""
+        override val canPickIcon = true
+        override fun pickIcon() = Unit
         override fun setTyping(typing: Boolean) = Unit
         override fun close() {
             closed = true

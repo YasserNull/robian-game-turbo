@@ -27,7 +27,8 @@ int Session::acquireAll() {
             ++dropped;
             continue;
         }
-        inflight_.push_back({image, fence, stamp, fence < 0 ? nowNs() : 0});
+        const int64_t taken = nowNs();
+        inflight_.push_back({image, fence, stamp, fence < 0 ? taken : 0, taken});
         while (inflight_.size() > kInFlight) {
             api.imageDelete(inflight_.front().image, inflight_.front().fence);
             inflight_.pop_front();
@@ -207,7 +208,7 @@ bool Session::takeIn(const InFlight& frame, bool early) {
     releaseImage(frame.image, fence);
     submitNs_ += nowNs() - submitStart;
     if (!copied) return true;
-    next_ = {true, frame.stamp, frame.readyNs};
+    next_ = {true, frame.stamp, frame.readyNs, frame.takenNs};
     ++framesIn_;
     return true;
 }

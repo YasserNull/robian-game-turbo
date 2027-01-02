@@ -61,6 +61,8 @@ fun frameGenTestPanel(
     onChange: (FrameGenTestSettings) -> Unit,
     onClose: () -> Unit,
     onBenchmark: () -> Unit,
+    virtualOn: Boolean,
+    onVirtual: () -> Unit,
 ) {
     Surface(
         color = Color(0xF2101018),
@@ -152,6 +154,16 @@ fun frameGenTestPanel(
             Button(onClick = onBenchmark, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
                 Text(stringResource(R.string.frame_test_benchmark))
             }
+            // This scene on a virtual display, whose picture comes back through frame generation.
+            Button(onClick = onVirtual, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text(stringResource(if (virtualOn) R.string.frame_test_virtual_screen_stop else R.string.frame_test_virtual_screen))
+            }
+            Text(
+                stringResource(R.string.frame_test_virtual_screen_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.padding(top = 4.dp),
+            )
             Text(
                 stringResource(R.string.frame_test_benchmark_note),
                 style = MaterialTheme.typography.bodySmall,

@@ -7,6 +7,7 @@ namespace framegen {
 void Session::showNext() {
     int64_t stamp = next_.stamp;
     const int64_t readyNs = next_.readyNs;
+    const RealSource source{next_.stamp, next_.takenNs};
     next_ = {};
     gpu_.advance();
     if (surfaceLost_) return;
@@ -140,6 +141,7 @@ void Session::showNext() {
         gpu_.drawCurrent(outputWidth, outputHeight);
         submitNs_ += nowNs() - submitStart;
         timer_.end();
+        realSource_ = source;
         if (realOnly) {
             const int64_t target = realOnly_.next(nowNs(), vsyncRef_, refresh);
             present(target, refresh);
@@ -201,7 +203,7 @@ void Session::showNext() {
     for (int frame = 1; frame <= shown; ++frame) {
         const bool real = slots.real(frame);
         const int64_t target = batch.realNs - (batch.refreshes - slots.refresh(frame)) * refresh;
-        if (!waitUntil(target - Playout::aheadRefreshes(refresh) * refresh)) return;
+        if (!waitUntil(target - std::min(Playout::aheadRefreshes(refresh), aheadMost_) * refresh)) return;
         // Merged frames lie evenly around their refresh's time, so its picture
         // does not move; otherwise the last one drawn is the one shown. Alone on
         // its refresh, the real frame has the extra ones drawn before it.
@@ -215,12 +217,12 @@ void Session::showNext() {
         }
         // Too late for its refresh: it would only replace the next one.
         if (!real && (!found || nowNs() > target - refresh)) {
-            if (frame == 1) playout_.firstShown(true, refresh);
+            if (frame == 1) playout_.firstShown(true, refresh, aheadMost_);
             continue;
         }
         if (!real && backlog_.skip(target)) {
             ++framesCaughtUp_;
-            if (backlog_.again) playout_.startEarlier(refresh);
+            if (backlog_.again) playout_.startEarlier(refresh, aheadMost_);
             continue;
         }
         if (!found) parts = 1;
@@ -239,9 +241,15 @@ void Session::showNext() {
             else
                 gpu_.drawPhase(t, outputWidth, outputHeight);
             timer_.end();
+            // The screen shows the last frame of a refresh only; the recorder
+            // takes each of them, at its own time. Blended live, the frames are
+            // averaged into the window and only the result can be taken.
+            if (part < parts && settings.shutter <= 0.f)
+                record(target + int64_t(double(offset) * double(refresh)), outputWidth, outputHeight);
         }
         gpu_.setWeight(1.f);
         submitNs_ += nowNs() - submitStart;
+        if (real) realSource_ = source;
         if (!present(target, refresh, frame == 1)) return;
         pollVsync();
         guessedNs_ = !real && slots.phase(frame) > 1.f ? target : 0;

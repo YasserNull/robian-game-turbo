@@ -40,6 +40,7 @@ MENU_SERVICE = "robian.embed.MenuService"
 MENU_PROCESS = ":robian_menu"
 FACTORY = "robian.embed.Components"
 OVERLAY = "android.permission.SYSTEM_ALERT_WINDOW"
+APP = "com.yassernull.robiangameturbo"  # the app's package, which a game's menu reads settings shared by all games from
 ABIS = ("arm64-v8a", "armeabi-v7a")
 OTHER_COPIES = ("librobian_embed.so",)
 MIN_SDK = 21
@@ -186,7 +187,19 @@ def own_factory(manifest: axml.Manifest) -> str:
     return package + name if name.startswith(".") else name if "." in name or not name else f"{package}.{name}"
 
 
-def patch_manifest(raw: bytes, splits: list[axml.Manifest] = ()) -> tuple[bytes, list[str]]:
+def ask_for_app(manifest: axml.Manifest, app: str) -> bool:
+    """Lets the menu see the app on Android 11 and later, where it reads and keeps the settings shared by all games.
+    False when the manifest has it already."""
+    for position, path in manifest.elements():
+        if path == "manifest/queries/package" and manifest.value(position, "name") == app:
+            return False
+    manifest.add_element(manifest.first("manifest"), "queries", {})
+    queries = [position for position, path in manifest.elements() if path == "manifest/queries"][-1]
+    manifest.add_element(queries, "package", {"name": app})
+    return True
+
+
+def patch_manifest(raw: bytes, splits: list[axml.Manifest] = (), app: str = APP) -> tuple[bytes, list[str]]:
     manifest = axml.Manifest(raw)
     package = manifest.value(manifest.first("manifest"), "package")
     processes = game_processes(manifest, splits)
@@ -203,6 +216,7 @@ def patch_manifest(raw: bytes, splits: list[axml.Manifest] = ()) -> tuple[bytes,
     asked = [manifest.value(position, "name") for position, path in manifest.elements() if path == "manifest/uses-permission"]
     if OVERLAY not in asked:
         manifest.add_element(manifest.first("manifest"), "uses-permission", {"name": OVERLAY})
+    ask_for_app(manifest, app)
     return manifest.pack(), processes
 
 
@@ -302,7 +316,8 @@ def games(parts: dict[str, Part]) -> list[tuple[Part, list[Part]]]:
     return found
 
 
-def app_menu(given: Path | None, tools: Tools) -> bytes:
+def app_menu(given: Path | None, tools: Tools) -> tuple[bytes, str]:
+    """The menu, packed, and the package of the app it is from."""
     app = given or menu.newest_app(ROOT)
     if not app:
         print("Building the app, whose menu the game gets (minutes)")
@@ -311,10 +326,10 @@ def app_menu(given: Path | None, tools: Tools) -> bytes:
         if not app:
             raise PatchError("The app was built, but its APK is not where it was expected")
     print(f"Menu: from {app}")
-    return menu.pack(app)
+    return menu.pack(app), menu.package(app)
 
 
-def add_engine(found: list[tuple[Part, list[Part]]], tools: Tools, work: Path, packed: bytes, replace_engine: bool = False) -> None:
+def add_engine(found: list[tuple[Part, list[Part]]], tools: Tools, work: Path, packed: bytes, app: str, replace_engine: bool = False) -> None:
     """Fills in the files each part gets. A game patched before, with replace_engine, keeps its manifest and gets the
     new engine in the place of the old one."""
     earlier = {}
@@ -326,7 +341,7 @@ def add_engine(found: list[tuple[Part, list[Part]]], tools: Tools, work: Path, p
     places = [library_places(base, splits) for base, splits in found]
     dex = compile_java(tools, work)
     for number, (base, splits) in enumerate(found):
-        engine_files(base, splits, dex, packed, earlier.get(id(base)), ", ".join(places[number]))
+        engine_files(base, splits, dex, packed, earlier.get(id(base)), ", ".join(places[number]), app)
     print("Building the engine (minutes the first time)")
     libraries = build_engine(tools, [abi for abi in ABIS if any(abi in place for place in places)])
     for place in places:
@@ -335,17 +350,22 @@ def add_engine(found: list[tuple[Part, list[Part]]], tools: Tools, work: Path, p
                 part.files[f"lib/{abi}/{LIBRARY}"] = libraries[abi]
 
 
-def engine_files(base: Part, splits: list[Part], dex: bytes, packed: bytes, earlier: tuple[str, str] | None, abis: str = "") -> None:
+def engine_files(base: Part, splits: list[Part], dex: bytes, packed: bytes, earlier: tuple[str, str] | None, abis: str = "",
+                 app: str = APP) -> None:
     """The base's files: the engine's dex, menu and manifest, or for a game patched before (earlier: its old dex and
-    the game's own factory) the new dex and menu in the place of the old ones."""
+    the game's own factory) the new dex and menu in the place of the old ones, and its manifest only where it does not
+    let the menu see the app yet."""
     manifest = base.manifest
     package = manifest.value(manifest.first("manifest"), "package")
     if earlier:
         name, factory = earlier
         print(f"Game: {package}, {abis}, replacing its engine in {name}")
         base.files.update({name: dex, MENU: packed, BUILT: built(factory, packed)})
+        kept = axml.Manifest(base.raw)
+        if ask_for_app(kept, app):
+            base.files["AndroidManifest.xml"] = kept.pack()
         return
-    patched, processes = patch_manifest(base.raw, [part.manifest for part in splits])
+    patched, processes = patch_manifest(base.raw, [part.manifest for part in splits], app)
     print(f"Game: {package}, {abis}, processes: {', '.join(p or 'main' for p in processes)}" + (f", {len(splits)} splits" if splits else ""))
     free = 1
     while f"classes{free if free > 1 else ''}.dex" in base.names:
@@ -367,7 +387,8 @@ def patch(source: Path, output: Path, tools: Tools, app: Path | None, keystore: 
         paths = bundle.extract(source, inner, work) if inner else {source.name: source}
         parts = {name: read_part(path, name) for name, path in paths.items()}
         found = games(parts) if inner else [(next(iter(parts.values())), [])]
-        add_engine(found, tools, work, app_menu(app, tools), replace_engine)
+        packed, app_package = app_menu(app, tools)
+        add_engine(found, tools, work, packed, app_package, replace_engine)
         before = signer(tools, found[0][0].path)
         print("Writing and signing")
         finished, after = work / "finished", None

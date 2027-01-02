@@ -68,10 +68,12 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
@@ -129,6 +131,12 @@ internal interface GameMenuHost {
     /** The game carries the engine itself: nothing outside its own process can be changed. */
     val patched: Boolean
 
+    /** The game is on a separate screen: settings that need code inside it are grayed (FloatingControlsOwner.displayMode). */
+    val displayMode: Boolean get() = false
+
+    /** Frame generation is shown over the game, which gets touches directly (FloatingControlsOwner.overGame). */
+    val overGame: Boolean get() = false
+
     /** The game's switches and logs (a patched or module game), null in the virtual environment. */
     val gameFiles: GameFiles?
 
@@ -138,6 +146,10 @@ internal interface GameMenuHost {
     fun cpuInfo(): String
     fun reset()
     suspend fun sessionLog(): String
+
+    /** The icon's picture can be chosen from the user's files ([pickIcon]). */
+    val canPickIcon: Boolean
+    fun pickIcon()
 
     /** The menu takes the keyboard from the game while a text is edited. */
     fun setTyping(typing: Boolean)
@@ -152,6 +164,15 @@ private const val NOTICE_MS = 2000L
 
 @Composable
 internal fun gameMenu(host: GameMenuHost, style: MenuStyle, picture: ImageBitmap?) {
+    // The menu's size scales all of it, text included; its window follows (FloatingControls).
+    val base = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(base.density * style.menuSize / 100f, base.fontScale)) {
+        menuContent(host, style, picture)
+    }
+}
+
+@Composable
+private fun menuContent(host: GameMenuHost, style: MenuStyle, picture: ImageBitmap?) {
     val material = style.look == MenuLook.MATERIAL
     menuTheme(if (material) style.mode else pictureMode(picture), if (material) style.primary else 0) {
         val colors = MaterialTheme.colorScheme
@@ -361,15 +382,21 @@ internal class MenuActions(
 private fun ColumnScope.menuSection(tab: MenuTab, menu: MenuActions) {
     when (tab) {
         MenuTab.OVERVIEW -> overviewSection(menu)
-        MenuTab.DEVICE -> deviceSection(menu)
+        // The device the game is told of and the memory it sees are answered inside it.
+        MenuTab.DEVICE -> needsGameCode(menu.host.displayMode, menu.host.overGame) { deviceSection(menu) }
         MenuTab.CPU -> cpuSettings(menu.host.values, remember { loadCpuTuningOptions() }, menu.host.rooted, menu::save)
-        MenuTab.RAM -> ramSettings(menu.host.values, onSettingChange = menu::save)
-        MenuTab.FRAMES -> framesSettings(menu.host.values, enabled = true, menu::save)
-        MenuTab.GRAPHICS -> graphicsSettings(menu.host.values, enabled = true, menu::save)
+        MenuTab.RAM -> needsGameCode(menu.host.displayMode, menu.host.overGame) { ramSettings(menu.host.values, onSettingChange = menu::save) }
+        MenuTab.FRAMES -> if (menu.host.displayMode) displayFramesSection(menu) else framesSettings(menu.host.values, enabled = true, menu::save)
+        MenuTab.GRAPHICS -> if (menu.host.displayMode) displayGraphicsSection(menu) else graphicsSettings(menu.host.values, enabled = true, menu::save)
         MenuTab.FILTERS -> filterProfilesSettings(menu.host.values, menu::save, menu::askText)
         MenuTab.SCREEN -> screenSection(menu)
         MenuTab.HUD -> hudSection(menu)
-        MenuTab.TOUCH -> touchSettings(menu.host.values, enabled = true, menu::save)
+        // Over the game, touches go straight to the game, never through the app.
+        MenuTab.TOUCH -> if (menu.host.overGame) {
+            grayed(stringResource(R.string.over_game_touch_note)) { touchSettings(menu.host.values, enabled = true, menu::save) }
+        } else {
+            touchSettings(menu.host.values, enabled = true, menu::save)
+        }
         MenuTab.INTERFACE -> interfaceSection(menu)
         MenuTab.MORE -> moreSection(menu)
         MenuTab.LOGS -> logsSection(menu)

@@ -7,7 +7,8 @@
 
 namespace framegen {
 
-Session::Session(ANativeWindow* window, int width, int height) : window_(window), width_(width), height_(height) {
+Session::Session(ANativeWindow* window, int width, int height, int readerImages)
+    : window_(window), width_(width), height_(height), readerImages_(readerImages) {
     ANativeWindow_acquire(window_);
 }
 
@@ -21,9 +22,10 @@ Session::~Session() { stop(); }
 
 bool Session::start() {
     const Ndk& api = ndk();
+    if (readerImages_ < kReaderImages || readerImages_ > kMaxReaderImages) readerImages_ = kReaderImages;
     wakeFd_ = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     if (wakeFd_ < 0) return false;
-    if (api.readerNew(width_, height_, kFormatPrivate, kUsageSampled | kUsageColorOutput, kReaderImages, &reader_) !=
+    if (api.readerNew(width_, height_, kFormatPrivate, kUsageSampled | kUsageColorOutput, readerImages_, &reader_) !=
             0 ||
         !reader_) {
         reader_ = nullptr;
@@ -51,7 +53,7 @@ bool Session::start() {
         stop();
         return false;
     }
-    FRAMEGEN_LOG(ANDROID_LOG_INFO, "Session %dx%d started", width_, height_);
+    FRAMEGEN_LOG(ANDROID_LOG_INFO, "Session %dx%d started, %d reader images", width_, height_, readerImages_);
     return true;
 }
 
@@ -78,7 +80,20 @@ void Session::wake() {
     if (wakeFd_ >= 0) (void)!write(wakeFd_, &one, sizeof(one));
 }
 
-void Session::onImage(void* context, AImageReader*) { static_cast<Session*>(context)->wake(); }
+// Reader thread. With no hook in the game (countArrivals) a frame counts when it arrives here.
+void Session::onImage(void* context, AImageReader*) {
+    auto* session = static_cast<Session*>(context);
+    if (session->countsArrivals_.load()) {
+        session->queued();
+        if (auto arrived = session->onArrival_.load()) arrived();
+    }
+    session->wake();
+}
+
+void Session::countArrivals(void (*onArrival)()) {
+    onArrival_.store(onArrival);
+    countsArrivals_.store(true);
+}
 
 // Game thread, after its present returned. Never waits: the game runs at its
 // own rate and the presenter takes the newest frame, skipping any it could
@@ -177,6 +192,16 @@ void Session::run() {
             pairs_ = pairsGuessed_ = 0;
             leadNs_ = 0;
             readyStat_.clear();
+            if (pathStat_.count > 0)
+                FRAMEGEN_LOG(ANDROID_LOG_INFO,
+                             "path ms mean/max: queued to taken in %.1f/%.1f, taken in to present %.1f/%.1f, present to "
+                             "display %.1f/%.1f, queued to display %.1f/%.1f, %llu real frames",
+                             inStat_.mean(), inStat_.max, holdStat_.mean(), holdStat_.max, showStat_.mean(),
+                             showStat_.max, pathStat_.mean(), pathStat_.max, (unsigned long long)pathStat_.count);
+            inStat_.clear();
+            holdStat_.clear();
+            showStat_.clear();
+            pathStat_.clear();
             framesOnTime_ = framesLate_ = framesLost_ = framesCaughtUp_ = 0;
             const uint64_t queuedNow = queued_.load();
             const double presents = double(framesIn_ + framesGenerated_);
@@ -267,6 +292,16 @@ void Session::run() {
                 scenesTaken_ = scenesUsed_ = 0;
                 sceneText_.clear();
             }
+            // A window without a free buffer for frames this far ahead holds the presenter in
+            // its swap, and the frames after it come late; one refresh less fits.
+            const double waits = double(swapWaits_) / seconds;
+            if (waits > kSwapWaits && aheadMost_ > 2) {
+                aheadMost_ = 2;
+                FRAMEGEN_LOG(ANDROID_LOG_INFO,
+                             "Frames queued 2 refreshes ahead at most: %.1f swaps a second waited for a free buffer",
+                             waits);
+            }
+            swapWaits_ = 0;
             framesProbed_ = 0;
             busyNs_ = swapNs_ = fenceNs_ = 0;
             framesIn_ = framesGenerated_ = framesSkipped_ = framesCapped_ = 0;

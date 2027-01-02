@@ -103,6 +103,10 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
@@ -131,6 +135,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The recording's notification as a live update (Android 16). -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <application
         android:name=".App"
@@ -154,6 +160,12 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".ui.activities.recordings.RecordingsActivity"
+            android:screenOrientation="sensorLandscape"
+            android:exported="false"
+            android:label="@string/recordings_title"
+            android:theme="@style/Theme.RobianGameTurbo" />
+        <activity
             android:name=".ui.activities.settings.SettingsActivity"
             android:screenOrientation="sensorLandscape"
             android:exported="false"
@@ -170,6 +182,30 @@
             android:screenOrientation="sensorLandscape"
             android:exported="false"
             android:theme="@style/Theme.RobianGameTurbo" />
+        <!-- A game on its separate screen (Shizuku): its own task, so it leaves recents on its own and
+             closing it moves the game to the phone's screen. Never restarted on a turn. -->
+        <activity
+            android:name=".ui.activities.displayGame.DisplayGameActivity"
+            android:exported="false"
+            android:label="@string/display_title"
+            android:taskAffinity="${applicationId}.display"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
+            android:theme="@style/Theme.RobianGameTurbo" />
+        <!-- Android's question to record the whole screen, over the game: no screen of its own. -->
+        <activity
+            android:name=".ui.activities.screenCapture.ScreenCaptureActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Exported: a patched game's menu opens it to choose its icon's picture. -->
+        <activity
+            android:name=".ui.activities.iconPicker.IconPickerActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service
             android:name=".services.VirtualOverlayService"
             android:exported="false"
@@ -178,6 +214,32 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Floating controls shown over the game the user configured" />
         </service>
+        <service
+            android:name=".services.ScreenRecorderTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_screen_recorder_tile"
+            android:label="@string/recorder_title"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+        <!-- Frame generation over the game through Shizuku: its window, menu and engine. -->
+        <service
+            android:name=".services.OverGameService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Frame generation shown over the game the user opened" />
+        </service>
+        <service
+            android:name=".services.RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|camera|mediaProcessing|dataSync|mediaProjection" />
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
@@ -188,6 +250,12 @@
         <meta-data
             android:name="moe.shizuku.client.V3_SUPPORT"
             android:value="true" />
+        <!-- Patched games read and keep the menu's sizes, shared by all games, here. -->
+        <provider
+            android:name=".services.MenuSettingsProvider"
+            android:authorities="${applicationId}.menu"
+            android:exported="true" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.diagnostics"

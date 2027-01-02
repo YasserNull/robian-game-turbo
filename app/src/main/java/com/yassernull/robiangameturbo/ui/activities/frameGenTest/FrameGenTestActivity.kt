@@ -4,10 +4,12 @@ package com.yassernull.robiangameturbo.ui.activities.frameGenTest
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Bundle
+import android.util.Log
 import android.view.Display
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -60,6 +62,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -71,6 +74,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.yassernull.robiangameturbo.R
+import com.yassernull.robiangameturbo.core.display.GameDisplay
+import com.yassernull.robiangameturbo.core.preferences.readAppConfig
+import com.yassernull.robiangameturbo.core.preferences.writeAppConfig
+import com.yassernull.robiangameturbo.services.OverGameService
 import com.yassernull.robiangameturbo.core.framegen.BenchmarkRun
 import com.yassernull.robiangameturbo.core.framegen.BenchmarkVariant
 import com.yassernull.robiangameturbo.core.framegen.FrameGenBenchmark
@@ -84,6 +91,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.niunaijun.blackbox.core.NativeCore
+import java.util.Properties
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -95,6 +103,11 @@ private const val MAX_PITCH = 1.0f
 private const val STATS_INTERVAL_MS = 400L
 
 class FrameGenTestActivity : ComponentActivity() {
+    private val scene by lazy { SceneSurface(this) }
+
+    // Frame generation went on over the whole phone, where the floating menu may have changed its settings.
+    private var wholePhoneRan = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -107,7 +120,42 @@ class FrameGenTestActivity : ComponentActivity() {
         NativeCore.setVirtualDisplayMaxRefreshRate(display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f)
         setContent {
             robianGameTurboTheme {
-                MaterialTheme(colorScheme = darkColorScheme()) { frameGenTestScreen(onBack = { finish() }) }
+                MaterialTheme(colorScheme = darkColorScheme()) { frameGenTestScreen(scene, onBack = { finish() }) }
+            }
+        }
+    }
+
+    // Back here: frame generation over the whole phone stops at once, before this screen's own
+    // virtual display starts again with the view, since the engine runs one display session.
+    override fun onStart() {
+        OverGameService.stopNow()
+        // The whole phone ran with the app's own profile, which the floating menu may have changed:
+        // this screen takes those settings back, so the two never differ.
+        if (wholePhoneRan) {
+            wholePhoneRan = false
+            scene.takeProfile(readAppConfig(this, packageName))
+        }
+        FrameGenTest.apply(scene.settings)
+        super.onStart()
+    }
+
+    // Left for another app with the virtual display on: it goes on over the whole phone.
+    override fun onStop() {
+        super.onStop()
+        if (isFinishing || isChangingConfigurations || !scene.virtualWanted) return
+        scene.release()
+        when {
+            !GameDisplay.available() -> Toast.makeText(this, R.string.frame_test_whole_phone_needs_shizuku, Toast.LENGTH_LONG).show()
+            !android.provider.Settings.canDrawOverlays(this) -> Toast.makeText(this, R.string.frame_test_whole_phone_needs_overlay, Toast.LENGTH_LONG).show()
+            else -> {
+                // These settings become the whole phone's, which the floating menu then changes.
+                val settings = scene.settings.configText().lineSequence()
+                    .mapNotNull { line -> line.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }
+                    .toMap()
+                runCatching { writeAppConfig(this, packageName, settings) }
+                runCatching { OverGameService.startWholePhone(this) }
+                    .onSuccess { wholePhoneRan = true }
+                    .onFailure { Log.w("FrameGenTest", "Could not go on over the whole phone", it) }
             }
         }
     }
@@ -118,15 +166,70 @@ class FrameGenTestActivity : ComponentActivity() {
     }
 }
 
-private class SceneSurface : SurfaceHolder.Callback {
+/**
+ * The test screen's view: the scene drawn into it through frame generation, or, while [virtualOn],
+ * the scene on a virtual display whose picture comes here through frame generation.
+ */
+private class SceneSurface(context: Context) : SurfaceHolder.Callback {
+    private val virtual = TestVirtualDisplay(context)
     private var holder: SurfaceHolder? = null
     private var width = 0
     private var height = 0
 
+    var virtualOn by mutableStateOf(false)
+        private set
+
+    // The button's choice: kept while the view is hidden, so the display comes back with it and goes
+    // on over the whole phone meanwhile.
+    var virtualWanted = false
+        private set
+
+    // The test screen's settings as they are now.
+    var settings = FrameGenTestSettings()
+
+    // Goes up each time the settings are taken from the profile, for the screen to show them.
+    var settingsVersion by mutableIntStateOf(0)
+        private set
+
+    fun takeProfile(profile: Properties) {
+        settings = settings.withProfile(profile)
+        settingsVersion++
+    }
+
     fun restart() {
+        // On the virtual display the session follows the settings as they change.
+        if (virtualOn) return
         NativeCore.stopVirtualTestScene()
         val current = holder ?: return
         if (width > 0 && height > 0 && current.surface.isValid) NativeCore.startVirtualTestScene(current.surface, width, height)
+    }
+
+    /** Main thread. Moves the scene onto a virtual display, or back into the view. False when it could not start. */
+    fun setVirtual(on: Boolean): Boolean {
+        if (on == virtualOn) return true
+        if (!on) {
+            virtualWanted = false
+            virtual.stop()
+            virtualOn = false
+            restart()
+            return true
+        }
+        val current = holder?.takeIf { width > 0 && height > 0 && it.surface.isValid } ?: return false
+        NativeCore.stopVirtualTestScene()
+        if (!virtual.start(current.surface, width, height)) {
+            virtualWanted = false
+            restart()
+            return false
+        }
+        virtualOn = true
+        virtualWanted = true
+        return true
+    }
+
+    fun release() {
+        virtual.stop()
+        virtualOn = false
+        NativeCore.stopVirtualTestScene()
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -135,21 +238,35 @@ private class SceneSurface : SurfaceHolder.Callback {
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         this.holder = holder
+        val resized = width != this.width || height != this.height
         this.width = width
         this.height = height
-        restart()
+        if (!virtualOn && virtualWanted) {
+            // Back from another app: the virtual display again, as the button left it.
+            if (!setVirtual(true)) restart()
+        } else if (!virtualOn) {
+            restart()
+        } else if (resized) {
+            // The display is remade at the view's new size.
+            virtual.stop()
+            if (!virtual.start(holder.surface, width, height)) {
+                virtualOn = false
+                restart()
+            }
+        }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        NativeCore.stopVirtualTestScene()
+        // The view hidden or gone: the virtual display stops with it, and the button shows so.
+        release()
         this.holder = null
     }
 }
 
 @Composable
-private fun frameGenTestScreen(onBack: () -> Unit) {
+private fun frameGenTestScreen(surface: SceneSurface, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val surface = remember { SceneSurface() }
+    val context = LocalContext.current
     var settings by remember { mutableStateOf(FrameGenTestSettings()) }
     var panelOpen by remember { mutableStateOf(false) }
     var yaw by remember { mutableFloatStateOf(0f) }
@@ -167,23 +284,36 @@ private fun frameGenTestScreen(onBack: () -> Unit) {
     fun change(next: FrameGenTestSettings) {
         val restart = next.enabled != settings.enabled
         settings = next
+        surface.settings = next
         FrameGenTest.apply(next)
         if (restart) surface.restart()
     }
 
     LaunchedEffect(Unit) { FrameGenTest.apply(settings) }
+    // Back from the whole phone: the floating menu's settings show here too.
+    LaunchedEffect(surface.settingsVersion) { if (surface.settingsVersion > 0) settings = surface.settings }
     LaunchedEffect(Unit) {
         while (true) {
-            val stats = NativeCore.getVirtualTestStats()
-            if (stats != null && stats.size >= 3) {
-                realFps = stats[0]
-                generatedFps = stats[1]
-                frameMs = stats[2] / 10f
+            // On the virtual display its session counts the frames: {native, generated, shown, tenths of a ms}.
+            if (surface.virtualOn) {
+                val stats = NativeCore.getDisplayGameStats()
+                if (stats != null && stats.size >= 4) {
+                    realFps = stats[0]
+                    generatedFps = stats[1]
+                    frameMs = stats[3] / 10f
+                }
+            } else {
+                val stats = NativeCore.getVirtualTestStats()
+                if (stats != null && stats.size >= 3) {
+                    realFps = stats[0]
+                    generatedFps = stats[1]
+                    frameMs = stats[2] / 10f
+                }
             }
             delay(STATS_INTERVAL_MS)
         }
     }
-    DisposableEffect(Unit) { onDispose { NativeCore.stopVirtualTestScene() } }
+    DisposableEffect(Unit) { onDispose { surface.release() } }
     BackHandler(enabled = panelOpen) { panelOpen = false }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -276,6 +406,12 @@ private fun frameGenTestScreen(onBack: () -> Unit) {
                             benchmarkProgress = null
                             change(base)
                         }
+                    }
+                },
+                virtualOn = surface.virtualOn,
+                onVirtual = {
+                    if (!surface.setVirtual(!surface.virtualOn)) {
+                        Toast.makeText(context, R.string.frame_test_virtual_screen_failed, Toast.LENGTH_LONG).show()
                     }
                 },
             )
