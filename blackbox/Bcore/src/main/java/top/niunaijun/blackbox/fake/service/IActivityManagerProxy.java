@@ -640,7 +640,10 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                 Intent intent = intents[i];
                 switch (type) {
                     case ActivityManagerCompat.INTENT_SENDER_ACTIVITY:
-                        Intent shadow = new Intent();
+                        // Android takes two pending intents for one when action, data, type, package,
+                        // component and categories match. The action carries the target's, or every
+                        // pending intent with the same request code would open the same screen.
+                        Intent shadow = new Intent(intent.cloneFilter().toUri(Intent.URI_INTENT_SCHEME));
                         shadow.setComponent(new ComponentName(BlackBoxCore.getHostPkg(), ProxyManifest.getProxyPendingActivity(BActivityThread.getAppPid())));
                         ProxyPendingRecord.saveStub(shadow, intent, BActivityThread.getUserId());
                         intents[i] = shadow;
