@@ -16,6 +16,7 @@ import android.util.Log;
 import java.lang.reflect.Method;
 import java.util.Set;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -31,6 +32,7 @@ import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.core.env.AppSystemEnv;
 import top.niunaijun.blackbox.fake.FakeCore;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
+import top.niunaijun.blackbox.entity.pm.InstalledPackage;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.hook.ProxyMethod;
 import top.niunaijun.blackbox.fake.hook.ProxyMethods;
@@ -530,11 +532,18 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             int uid = (Integer) args[0];
+            String[] packagesForUid;
             if (uid == BlackBoxCore.getHostUid()) {
-                args[0] = BActivityThread.getBUid();
-                uid = (int) args[0];
+                // All guests share it. The asking one comes first, for apps that look at no other.
+                Set<String> names = new LinkedHashSet<>(Arrays.asList(
+                        BlackBoxCore.getBPackageManager().getPackagesForUid(BActivityThread.getBUid())));
+                for (InstalledPackage installed : BlackBoxCore.getBPackageManager().getInstalledPackagesAsUser(BActivityThread.getUserId())) {
+                    names.add(installed.packageName);
+                }
+                packagesForUid = names.toArray(new String[0]);
+            } else {
+                packagesForUid = BlackBoxCore.getBPackageManager().getPackagesForUid(uid);
             }
-            String[] packagesForUid = BlackBoxCore.getBPackageManager().getPackagesForUid(uid);
             Slog.d(TAG, args[0] + " , " + BActivityThread.getAppProcessName() + " GetPackagesForUid: " + Arrays.toString(packagesForUid));
             return packagesForUid;
         }

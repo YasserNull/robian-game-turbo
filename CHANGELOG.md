@@ -47,6 +47,7 @@
 - Virtual environment: the Play Store and Google's other apps now see the Google account you signed in to, also after the virtual environment restarts. The Play Store asked to sign in again, and then said the account was already there.
 - Virtual environment: apps that ask for all accounts at once now get them. They were told there are none.
 - Virtual environment: apps now find the screens and services of the other apps in the virtual environment. Links to the Play Store found no app, and the Play Store could not read its own saved settings.
+- Virtual environment: the Play Store can answer a game that checks its license. It refused every game, which then asked to install or update Google Play.
 - Corrected the name of the NFC transaction permission.
 
 ## 1.1.0
