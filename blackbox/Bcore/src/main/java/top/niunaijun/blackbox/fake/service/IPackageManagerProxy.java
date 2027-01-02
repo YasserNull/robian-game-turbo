@@ -13,6 +13,8 @@ import android.os.Build;
 import android.util.Log;
 
 import java.lang.reflect.Method;
+import java.util.Set;
+import java.util.HashSet;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -125,6 +127,20 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             return 0;
+        }
+    }
+
+    /**
+     * Hides hardware that no guest can use: Android gives it only to apps with a system permission. Play
+     * services have that on the phone and take it for granted where the feature is there, and crashed.
+     */
+    @ProxyMethod("hasSystemFeature")
+    public static class HasSystemFeature extends MethodHook {
+        private static final Set<String> SYSTEM_ONLY = new HashSet<>(Arrays.asList("android.hardware.uwb"));
+
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            return SYSTEM_ONLY.contains(args[0]) ? false : method.invoke(who, args);
         }
     }
 
