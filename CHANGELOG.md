@@ -32,6 +32,7 @@
 - Virtual environment: Google's servers now accept the virtual device, so signing in no longer fails with a network error. They were sent a made-up IMEI that no phone can have, and refused to register the device.
 - Virtual environment: apps can use content providers that run in another process again on Android 12 and later. Android refused the request and the app was handed an empty answer, which also kept Google Play services from storing the device's number.
 - Virtual environment: Google Play services inside the virtual environment keeps its settings and the device's number in its own storage. It was sent to the phone's Play services, which refused it.
+- Virtual environment: apps are told when data they watch changes, in their own content providers and in the phone's, such as the volume and settings. These notices never arrived: Google sign-in waited for one to learn that the device was registered, and then reported a network error.
 - Corrected the name of the NFC transaction permission.
 
 ## 1.1.0
