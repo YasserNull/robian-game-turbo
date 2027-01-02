@@ -14,6 +14,14 @@ HOOK_JNI(jstring, canonicalize0, JNIEnv *env, jobject obj, jstring path) {
 }
 
 
+// Since Android 15 the native method also takes whether the app targets that version. What it had
+// before is now a Java method, so each version has only one of the two to hook.
+HOOK_JNI(jstring, canonicalize0ForTarget, JNIEnv *env, jobject obj, jstring path, jboolean isAtLeastTargetSdk35) {
+    jstring redirect = IO::redirectPath(env, path);
+    return orig_canonicalize0ForTarget(env, obj, redirect, isAtLeastTargetSdk35);
+}
+
+
 HOOK_JNI(jint, getBooleanAttributes0, JNIEnv *env, jobject obj, jstring abspath) {
     jstring redirect = IO::redirectPath(env, abspath);
     return orig_getBooleanAttributes0(env, obj, redirect);
@@ -75,6 +83,8 @@ void UnixFileSystemHook::init(JNIEnv *env) {
     try {
         JniHook::HookJniFun(env, className, "canonicalize0", "(Ljava/lang/String;)Ljava/lang/String;",
                             (void *) new_canonicalize0, (void **) (&orig_canonicalize0), false);
+        JniHook::HookJniFun(env, className, "canonicalize0", "(Ljava/lang/String;Z)Ljava/lang/String;",
+                            (void *) new_canonicalize0ForTarget, (void **) (&orig_canonicalize0ForTarget), false);
     } catch (...) {
         ALOGD("UnixFileSystemHook: Failed to hook canonicalize0, continuing without it");
     }
