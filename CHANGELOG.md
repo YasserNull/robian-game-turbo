@@ -30,6 +30,7 @@
 - Virtual environment: a service runs once whatever it is asked to do, stops only when its last task is done, and ends when nothing uses it. Each kind of request used to start another copy of it, which left Google's sign-in screen waiting for ever.
 - Virtual environment: apps that ask about the phone's SIM cards, such as Google Play services while it registers the device, no longer crash when Android does not tell them.
 - Virtual environment: Google's servers now accept the virtual device, so signing in no longer fails with a network error. They were sent a made-up IMEI that no phone can have, and refused to register the device.
+- Virtual environment: apps can use content providers that run in another process again on Android 12 and later. Android refused the request and the app was handed an empty answer, which also kept Google Play services from storing the device's number.
 - Corrected the name of the NFC transaction permission.
 
 ## 1.1.0
